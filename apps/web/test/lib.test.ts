@@ -88,7 +88,18 @@ describe("graph", () => {
   });
 
   it("does not put two nodes in one place", () => {
-    const { nodes } = buildGraph(samples.win.view, samples.win.events);
+    const view = {
+      ...samples.win.view,
+      timelines: (samples.win.view.timelines ?? []).flatMap((t) =>
+        t.role === "evaluation"
+          ? [1, 2, 3].map((n) => ({ ...t, timeline_id: `${t.timeline_id}-${n}` }))
+          : t,
+      ),
+    };
+    const { nodes, edges } = buildGraph(view, samples.win.events);
+    expect(nodes.filter((n) => n.kind === "evaluation")).toHaveLength(9);
+    expect(nodes.some((n) => n.title === "Clean copy 2 of 3")).toBe(true);
+    expect(new Set(edges.map((e) => e.id)).size).toBe(edges.length);
     expect(new Set(nodes.map((n) => `${n.x},${n.y}`)).size).toBe(nodes.length);
   });
 });

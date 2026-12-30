@@ -309,7 +309,7 @@ export function Multiverse({
         <div className="space-y-8">
           <div
             className="border border-rule"
-            style={{ height: Math.min(720, Math.max(340, graph.height * 1.1 + 70)) }}
+            style={{ height: Math.min(1040, Math.max(340, graph.height * 1.1 + 70)) }}
           >
             <ReactFlow
               nodes={flow.nodes}

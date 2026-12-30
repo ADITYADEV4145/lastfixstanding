@@ -76,12 +76,14 @@ export function buildGraph(view: ExperimentView, events: ForkcastEvent[]): Graph
   let row = 0;
   for (const lane of lanes) {
     const height = Math.max(1, lane.evaluations.length);
-    const add = (timeline: Timeline, kind: "worker" | "evaluation", x: number, y: number) =>
+    const tests = lane.evaluations.length;
+    const copyName = (i: number) =>
+      tests > 1 ? `Clean copy ${i + 1} of ${tests}` : "Clean copy for testing";
+    const add = (timeline: Timeline, title: string, kind: "worker" | "evaluation", x: number, y: number) =>
       nodes.push({
         id: idOf(timeline),
         kind,
-        title:
-          kind === "evaluation" ? "Clean copy for testing" : lane.title,
+        title,
         subtitle: timeline.sandbox_name ?? "No sandbox yet",
         status: statusOf(timeline),
         state: timeline.state ?? "queued",
@@ -91,7 +93,7 @@ export function buildGraph(view: ExperimentView, events: ForkcastEvent[]): Graph
         y: y * ROW,
       });
     if (lane.worker) {
-      add(lane.worker, "worker", 2, row + (height - 1) / 2);
+      add(lane.worker, lane.title, "worker", 2, row + (height - 1) / 2);
       edges.push({
         id: `fork-${idOf(lane.worker)}`,
         source: "saved",
@@ -103,7 +105,7 @@ export function buildGraph(view: ExperimentView, events: ForkcastEvent[]): Graph
       });
     }
     lane.evaluations.forEach((timeline, i) => {
-      add(timeline, "evaluation", 3, row + i);
+      add(timeline, copyName(i), "evaluation", 3, row + i);
       edges.push({
         id: `fork-${idOf(timeline)}`,
         source: "saved",
