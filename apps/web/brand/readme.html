@@ -1,0 +1,77 @@
+<!doctype html>
+<meta charset="utf-8" />
+<style>
+  @import "../node_modules/@fontsource/barlow-condensed/latin-600.css";
+  @import "../node_modules/@fontsource/b612/latin-400.css";
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1200px; color: #ece8dd; font: 400 25px/1.45 "B612"; background: #0f141c; }
+  section { position: relative; width: 1200px; background: #0f141c; overflow: hidden; }
+  h1, h2, h3, b { font-family: "Barlow Condensed"; font-weight: 600; }
+  small { display: block; font-size: 23px; line-height: 1.4; color: #a9b3c1; }
+  svg { display: block; }
+  .mark { position: absolute; left: 0; top: 0; }
+
+  #banner { height: 470px; }
+  #banner h1 { position: absolute; left: 64px; top: 40px; font-size: 128px; line-height: 1; letter-spacing: -0.01em; }
+  #banner p { position: absolute; left: 68px; top: 184px; font-size: 29px; color: #a9b3c1; }
+
+  #story { display: grid; grid-template-columns: repeat(3, 1fr); }
+  #story div { padding: 40px 32px 38px 40px; border-left: 2px solid #2d3848; }
+  #story div:first-child { border: 0; }
+  #story div:last-child { background: #3a1a1b; }
+  #story h3 { font-size: 34px; line-height: 1.15; height: 80px; }
+  #story svg { height: 178px; margin: 26px 0 14px; }
+  #story b { display: block; font-size: 76px; line-height: 1; margin-bottom: 12px; }
+  .bad { color: #f5735f; }
+  #story div:last-child small { color: #ece8dd; }
+
+  #run { padding: 44px 40px 40px; }
+  #run ol { display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px; padding: 0; list-style: none; }
+  #run h3 { font-size: 38px; line-height: 1.1; margin-bottom: 10px; }
+  #run svg { margin-bottom: 26px; }
+</style>
+<section id="banner">
+  <h1>Last Fix Standing</h1>
+  <p>Rival fixes for one bug. A judge they never meet tries to break them all.</p>
+  <svg class="mark" width="1200" height="470" fill="none">
+    <g stroke-width="8">
+      <path d="M156 348c70 0 50-62 120-62h924" stroke="#845cd4" />
+      <path d="M156 348h574" stroke="#58a6e0" stroke-dasharray="26 10" />
+      <path d="M156 348c70 0 50 62 120 62h170" stroke="#d077b8" stroke-dasharray="8 12" />
+    </g>
+    <path d="M738 326h44v44h-44zM454 388h44v44h-44z" fill="#f5735f" />
+    <path d="m749 337 22 22m0-22-22 22M465 399l22 22m0-22-22 22" stroke="#0f141c" stroke-width="6" />
+    <path d="M67 303h90v90H67z" stroke="#ece8dd" stroke-width="7" />
+    <path d="M87 323h50v50H87z" fill="#ece8dd" />
+  </svg>
+</section>
+<section id="story"></section>
+<section id="run">
+  <svg width="1120" height="230" fill="none">
+    <g stroke-width="7">
+      <path d="M92 115h110" stroke="#ece8dd" />
+      <path d="M202 115c50 0 40-72 92-72h250" stroke="#58a6e0" />
+      <path d="M202 115c50 0 40 72 92 72h250" stroke="#845cd4" stroke-dasharray="24 10" />
+      <path d="M606 43h368" stroke="#58a6e0" />
+      <path d="M606 187h514" stroke="#845cd4" stroke-dasharray="24 10" />
+    </g>
+    <path d="M4 75h80v80H4z" stroke="#ece8dd" stroke-width="7" />
+    <path d="M22 93h44v44H22z" fill="#ece8dd" />
+    <g stroke="#ece8dd" stroke-width="5" fill="#0f141c">
+      <path d="M290 13h60v60h-60zM290 157h60v60h-60zM577 13h60v60h-60zM577 157h60v60h-60z" />
+    </g>
+    <g fill="#ece8dd" font-family="Barlow Condensed" font-weight="600" font-size="38" text-anchor="middle">
+      <text x="320" y="56">A</text><text x="320" y="200">B</text>
+      <text x="607" y="56">A</text><text x="607" y="200">B</text>
+    </g>
+    <g id="ticks"></g>
+    <path d="M974 21h44v44h-44z" fill="#f5735f" />
+    <path d="m985 32 22 22m0-22-22 22" stroke="#0f141c" stroke-width="6" />
+  </svg>
+  <ol>
+    <li><h3>Save the computer</h3><small>The shop with its bug, frozen at one commit. You approve the plan.</small></li>
+    <li><h3>Fork it for each fix</h3><small>Each agent gets its own copy. It never sees the others or the judge.</small></li>
+    <li><h3>Keep the patch</h3><small>It goes onto a clean copy that no agent has touched.</small></li>
+    <li><h3>Try to break it</h3><small>Same requests for all. The judge reads the database and its own payment ledger.</small></li>
+  </ol>
+</section>

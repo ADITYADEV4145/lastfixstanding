@@ -1,180 +1,116 @@
-# Last Fix Standing
+![Last Fix Standing. Rival fixes for one bug. A judge they never meet tries to break them all.](docs/images/banner.png)
 
-Last Fix Standing is a personal engineering agent that takes a bug report, has coding agents write competing fixes in copies of the same computer, and measures every fix with tests the agents never see. It keeps the evidence, remembers what broke, and recommends a patch only when one passed everything.
+You give it a bug. Coding agents each write a different fix, in their own copy of the same computer. Then a separate judge puts every fix through the same trouble, including trouble nobody planned for, and only what survives is recommended.
 
-> **Status, December 30, 2026: complete and tested on one machine, not yet run on Fly.io.**
+![Three pictures. The bug: 15 buyers, 1 hoodie left, sold 15 of 1. A fix passes the test it was built for: sold 1 of 1. Then the shop crashes while somebody pays: lost 1 of 1, nobody paid.](docs/images/story.png)
 
-| Part | What is real today |
-| --- | --- |
-| Shop, evaluator, state machine, evidence, pages | real processes, real requests and real measurements on one machine |
-| Sprites | written from the documentation, tested against a double. No Sprite was ever made |
-| Fixes | prepared in advance. No coding agent has written one during a run yet |
-| GitHub, model, Box, Pinecone, Deepgram | written and tested against doubles. Nothing is connected |
+The second picture is where most of us would merge. The third is why this exists. Both are the same patch, measured on December 30, 2026.
 
-Last Fix Standing was built with Claude Code during Fly.io Hack-mas 2026, under its owner's direction. Claude wrote most of the code, the tests, the prepared fixes and these pages. An agent that had written none of it reviewed it, and [its findings](docs/agents/qa.md) and [what became of them](docs/agents/harden.md) are in the repository.
+> **Where it stands:** complete and tested on one machine. It has not run on Fly.io yet, no connector is live, and the fixes shown here were prepared in advance. No agent has written one during a run so far.
 
-## What makes it different
+## Watch a run
 
-Copying a computer is the easy part. The point of Last Fix Standing is the measurement.
+![The recorded run plays back: the shop is saved once, three fixes branch off, two pass every planned test, one of those loses four of five items in a crash, and one fix is left.](docs/images/replay.gif)
 
-- **The judge did not write the code.** A patch leaves its sandbox as a diff, is checked, and is applied to a clean copy that no agent has touched.
-- **Two independent records.** The evaluator reads the shop's database itself, and it runs the payment stand-in with a ledger of its own. What the application says about itself is compared with both.
-- **It goes beyond the plan.** After the planned cases come scenarios the plan left out, such as a crash in the middle of a payment. A fixed method picks them without seeing the patches. Failures from earlier experiments come back as cases.
-- **Some cases stay hidden.** They are fixed before any patch is written and run last.
-- **"No winner" is an answer.** So are "tie" and "inconclusive". A fast patch that breaks one rule is out.
-- **You approve one exact plan.** Approval is tied to a hash. Change a limit or a test and it has to be approved again.
+A rehearsal from start to decision, played from its own event log. It took 2 min 41 s, and the waiting is cut out.
 
-You could also ask one coding agent for a fix, and often you should. What the same conversation cannot give you is a judge that did not write the code, equal starting points, and a record that somebody else can run again.
+| | Planned tests | Tests it searched for | Hidden tests | Result |
+| --- | --- | --- | --- | --- |
+| No fix | 2 of 7 | 2 of 4 | 0 of 5 | the bug |
+| A. Take stock, then pay | **7 of 7** | **2 of 4** | not reached | broke on a crash during payment |
+| B. Hold, then confirm | 7 of 7 | 4 of 4 | 5 of 5 | **recommended** |
+| C. One till | 6 of 7 | 3 of 4 | not reached | broke with two server processes |
 
-## How it works
+A test counts only when it passed three times out of three. Fix A did everything the plan asked. Then the judge tried a case the plan had left out, and four of five items were gone, neither sold nor in stock.
 
-```mermaid
-flowchart LR
-  owner([Owner]) -->|approves one plan| api
-  visitor([Visitor]) -->|reads the public report| api
+![The branching view of the same run. One saved copy, eleven forks, and a line for each fix that stops at the test that broke it.](docs/images/result.png)
 
-  subgraph controller[Controller, trusted]
-    api[API and pages] --- engine[Orchestrator]
-    engine --- judge[Evaluator]
-    judge --- ledger[Payment stand-in<br/>with its own ledger]
-    engine --- store[(Evidence and<br/>failure memory)]
-  end
+## Try to break it
 
-  subgraph clean[Template, no secrets]
-    base[Pinned commit<br/>and checkpoint]
-  end
+![The page Try to break it. With a crash during a payment, three of four fixes survive.](docs/images/break-it.png)
 
-  subgraph work[Candidates, not trusted]
-    a[Agent and fix A]
-    b[Agent and fix B]
-  end
-
-  subgraph test[Evaluation, not trusted]
-    control[Unfixed shop]
-    ta[Shop with fix A]
-    tb[Shop with fix B]
-  end
-
-  engine -->|prepares| base
-  base -->|fork| a
-  base -->|fork| b
-  a -->|patch only| engine
-  b -->|patch only| engine
-  base -->|fresh fork| control
-  base -->|fresh fork| ta
-  base -->|fresh fork| tb
-  judge -->|same requests| test
-  test -->|asks to charge| ledger
-```
-
-A candidate never sees the evaluator, the hidden cases, another candidate, or the controls for creating computers. In local mode these borders are only folders.
-
-The system under test is LastDrop, a small shop in `demo/lastdrop` with one hoodie left. Its checkout has a planted and documented race: twenty people click buy, and it can sell the hoodie twenty times. There are no real customers or payments.
-
-1. The owner approves a plan: the fixes to try, the cases, the number of trials, the limits and the hash of the hidden suite.
-2. The unfixed shop and every fix get the same requests with the same seeds.
-3. A fix qualifies only when seven rules hold in every trial of every case. Among them: never sell more than there is, one order for each request, one charge of the right amount for each order, and no false answer to a buyer. "Could not be measured" never counts as passed.
-4. Qualified fixes are ranked by 95th percentile response time, then by patch size. A difference inside the noise is a tie, and with fewer than three trials nothing is said about speed.
-5. If nobody qualifies, there is no recommendation. Last Fix Standing never merges or deploys anything.
-
-The full method is in [docs/EXPERIMENT_PROTOCOL.md](docs/EXPERIMENT_PROTOCOL.md).
-
-## Quick start
-
-You need Linux, Git, [uv](https://docs.astral.sh/uv/), and Node 22.12 or newer for the pages. The rehearsal asks no model and needs no cloud account and no key.
+Pick the number of buyers, a double click, a crash, a second server process, and see who is left. Every answer was measured ahead of time by the real judge, 900 trials in all, so nothing runs when you click. Each one opens its patch, its trials and the command that repeats it:
 
 ```
+uv run python -m lastfix.grid replay 15-buyers-one-each-crash take-then-pay
+```
+
+Of 60 combinations, "Hold, then confirm" survives 60. "Take stock, then pay" survives 36, "One till" 35, "Pay, then refund the losers" 24, and the unfixed shop 8.
+
+## How a run works
+
+![Four steps. Save the computer. Fork it for each fix. Keep the patch. Try to break it.](docs/images/run.png)
+
+- **The judge did not write the code.** It reads the shop's database itself and keeps its own payment ledger. What the app says about itself is checked against both.
+- **It looks past the plan.** A fixed method picks cases the plan left out, without seeing the patches. What broke an earlier fix comes back as a test in later runs.
+- **Some tests stay hidden.** They are fixed before any patch is written and run last.
+- **You approve one exact plan.** Change a limit or a test and it needs a new yes.
+- **"No winner" is an answer.** So are "tie" and "could not be measured". Nothing is ever merged or deployed for you.
+
+On Fly.io the saved computer is a Sprite with a checkpoint, and each fix gets its own fork. On one machine the copies are only folders, which is fine for trying it and isolates nothing.
+
+The shop is [LastDrop](demo/lastdrop), made for this, with one hoodie left and a real race in its checkout. No real customers, no real payments. The seven rules a fix has to keep are in the [experiment protocol](docs/EXPERIMENT_PROTOCOL.md).
+
+## Run it
+
+You need Linux, Git, [uv](https://docs.astral.sh/uv/) and Node 22.12 or newer. A rehearsal needs no account, no key and no model.
+
+```
+git clone https://github.com/ADITYADEV4145/lastfix-standing.git
+cd lastfix-standing
 uv sync
 (cd apps/web && npm ci && npm run build)
 scripts/dev.sh
 ```
 
-The script prints a passphrase and an address. Sign in, add a project with any owner and name and the commit from `git rev-parse HEAD`, import issue 1, read the plan, approve it, and watch.
+The script prints an address and a passphrase. Sign in, add a project with any name and the commit from `git rev-parse HEAD`, import issue 1, read the plan, approve it, and watch.
 
-Without the pages:
+In the terminal instead:
 
 ```
-uv run python -m lastfix run --mode rehearsal
+uv run python -m lastfix run --mode rehearsal --candidates 3
 ```
 
-It shows the plan and its hash and waits for a yes. [docs/RUNNING.md](docs/RUNNING.md) has the details and what to do when something fails, and [docs/LIVE_RUN.md](docs/LIVE_RUN.md) the way to a run on Fly.io.
+[RUNNING.md](docs/RUNNING.md) has the details, [LIVE_RUN.md](docs/LIVE_RUN.md) the way to a run on Fly.io.
 
-| Mode | Computers | Fixes come from | Counts as evidence for |
-| --- | --- | --- | --- |
-| `rehearsal` | folders on this machine | four patches prepared in advance, in `rehearsal/` | the evaluator and the interface |
-| `local` | folders on this machine | a coding agent you choose | the agent and the evaluator, not isolation |
-| `sprites` | Fly.io Sprites | a coding agent, inside each candidate or beside the controller | the whole system |
+## Real, and not yet
 
-Every result, event and decision stores where it really ran.
-
-## What a rehearsal measured
-
-Trials passed out of three, on a shared four-core machine on December 30, 2026. The patches were prepared in advance, not written by a coding agent during this run, so this shows that the evaluator can tell fixes apart. It says nothing about what an agent would write.
-
-| | Unfixed | Conditional decrement | Reservation that expires | Lock in the process |
-| --- | --- | --- | --- | --- |
-| Flash sale, one process | 0 | 3 | 3 | 3 |
-| Flash sale, two processes | 0 | 3 | 3 | **0** |
-| Five other planned cases | 6 of 15 | 15 of 15 | 15 of 15 | 15 of 15 |
-| Four generated cases | 6 of 12 | **6 of 12** | 12 of 12 | **9 of 12** |
-| Five held-out cases | 0 of 15 | not reached | 15 of 15 | not reached |
-| 95th percentile, ms | 303 | 261 | 195 | 476 |
-| Lines changed | | 29 | 131 | 7 |
-
-The conditional decrement passed every planned case. Then two cases that the plan had left out stopped the shop in the middle of a payment, and the stock was gone although nobody had bought anything. The run took three minutes.
-
-## Connectors
-
-They go through the Sprites gateway, so no key is stored on a Sprite. None is connected yet.
-
-| Connector | What it does here |
+| Part | Today |
 | --- | --- |
-| GitHub | reads the issue that starts an experiment, read only |
-| Model provider | runs the planner and the coding agents |
-| Box | reads one file with requirements, and stores the finished evidence in an approved folder |
-| Pinecone | finds earlier failures that mean something similar |
-| Deepgram | turns a recorded request into text, no page uses it yet |
+| Shop, judge, evidence, pages | real processes, real requests, real measurements on one machine |
+| Fixes | prepared in advance. The agents are wired in and none has written a patch in a run yet |
+| Fly.io Sprites | written from the documentation and tested against a stand-in. No Sprite was ever made |
+| GitHub, model, Box, Pinecone, Deepgram | written as Sprites connectors and tested against stand-ins. Nothing is connected |
 
-Without them, the issue comes from a file, failures are searched in the local database, and the evidence stays on disk.
+The connectors would bring in the issue from GitHub, run the agents, read requirements from Box and store the evidence there, and find similar past failures in Pinecone. Deepgram can turn a spoken request into text, and no page uses it yet. Keys stay with the gateway and never reach a Sprite.
 
-## Security and cost
-
-- Only the owner can plan, approve, run, cancel or export. Visitors can read one published report and nothing else, and nothing is published on its own.
-- Text from issues, documents and models is treated as data. It cannot change the tests, the limits or the files a patch may touch.
-- A patch may change `demo/lastdrop/app` and nothing else, and not the shop's payment client.
-- The model budget is zero until the operator raises it, and each plan has its own limit on top. Not every coding agent can enforce a spending limit itself, so set one at the provider too.
-- On Fly.io, an experiment is estimated at a few cents of compute. That is arithmetic from published prices, not a measurement.
-
-[docs/SECURITY.md](docs/SECURITY.md) says what was tried and what is not prevented.
+Last Fix Standing was built with Claude Code during Fly.io Hack-mas 2026, under its owner's direction. Claude wrote most of the code, the tests, the prepared fixes and these pages. An agent that had written none of it reviewed it. [Its findings](docs/agents/qa.md) and [what became of them](docs/agents/harden.md) are here.
 
 ## Limits
 
-- It knows one application, LastDrop. Another project needs its own adapter, cases and rules.
-- We planted the bug and wrote the tests, the hidden ones too. The answer to that is the order of events, the hash in the plan, and right fixes of several kinds that pass.
-- Local mode does not isolate anything. A coding agent there runs as you, on your machine.
-- Passing means these cases did not break the patch. It is not a proof. A crash between a charge and its order is not tested, and a patch that recognises the evaluator would pass.
-- The hidden suite is in this repository. It stays hidden from the agents because it is never copied into their sandboxes.
+- It knows one shop. Another project needs its own adapter, cases and rules.
+- We planted the bug and wrote the tests. The answer to that is the order of events: the hidden tests are fixed, and their hash is in the plan you approve, before any fix is written.
+- Surviving means these cases did not break it. It is not a proof.
+- A lock can win by luck. Some failures depend on timing, so trials can differ, and the page shows it when they do.
+- The hidden tests are in this repository. The agents never get them, and you can read them.
 
-[docs/LIMITATIONS.md](docs/LIMITATIONS.md) has the rest.
+More in [LIMITATIONS.md](docs/LIMITATIONS.md) and [SECURITY.md](docs/SECURITY.md).
 
-## Project layout
+## Look around
 
-| Path | Contents |
+| Path | What is there |
 | --- | --- |
-| `apps/web` | the pages, a static Next.js export |
-| `backend/lastfix` | API, orchestrator, planner, coding agents, evaluator, Sprites and connector code |
+| `apps/web` | the pages |
+| `backend/lastfix` | API, orchestrator, agents, judge, Sprites and connectors |
 | `demo/lastdrop` | the shop with the bug |
-| `evaluation` | the payment stand-in, the clean fixture and the held-out cases |
-| `rehearsal` | the prepared patches and a synthetic issue |
-| `infrastructure`, `scripts` | setup, checks and helpers |
-| `docs` | contracts, method, runbooks and status |
+| `evaluation` | payment stand-in and hidden tests |
+| `rehearsal` | the prepared patches and the bug report |
+| `docs` | method, runbooks, [status](docs/STATUS.md) |
 
 ```
 uv run ruff check . && uv run mypy && uv run pytest -q
 ```
 
-About 900 tests, up to a quarter of an hour on four cores. They need no account, only PyPI, because some of them install the shop.
-
-## Licence
+About 900 tests, up to a quarter of an hour on four cores. The pages have their own, in `apps/web`.
 
 MIT, see [LICENSE](LICENSE).

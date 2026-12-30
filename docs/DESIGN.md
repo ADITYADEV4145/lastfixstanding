@@ -18,7 +18,7 @@ The same drawing is the board of the home page, the branching view of the eviden
 
 **The mark.** One saved box, two branches: one carries on past the edge, one stops at a red square. It holds no letters, so a new name does not touch it. It is drawn in `components/glyphs.tsx` and `app/icon.svg`, on whole pixels at 16 and 32.
 
-**The name.** `apps/web/src/lib/brand.ts` holds the product name and the line under it. The titles, the header, the social card and the tests read it from there. Nothing else in the interface spells it out. After a change, run `node brand/render.mjs` for the card.
+**The name.** `apps/web/src/lib/brand.ts` holds the product name and the line under it. The titles, the header, the social card and the tests read it from there. Nothing else in the interface spells it out. After a change, run `node brand/render.mjs` for the card. `node brand/readme.mjs` draws the README's banner, story and steps, and takes the numbers in the story from the measured grid. The other pictures there are a real rehearsal.
 
 ## The replay
 
