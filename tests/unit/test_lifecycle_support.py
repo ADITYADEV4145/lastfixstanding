@@ -187,6 +187,7 @@ class FakeSprites:
         self.planned: list[tuple[str, str, Answer]] = []
         self.commands: dict[str, list[str]] = {}
         self.readers: set[asyncio.Task[Any]] = set()
+        self.grants: list[dict[str, Any]] = []
         self.count = 0
 
     def plan(self, method: str, path: str, answer: Answer | httpx.Response) -> None:
@@ -240,10 +241,22 @@ class FakeSprites:
             prefix = request.url.params.get("prefix", "")
             found = [self.view(n) for n in self.sprites if n.startswith(prefix)]
             return httpx.Response(200, json={"sprites": found, "has_more": False})
+        if path.startswith("/service-grants"):
+            return self.on_grants(request.method, path, body)
         name, _, rest = path.removeprefix("/sprites/").partition("/")
         if name not in self.sprites:
             return refusal(404, "not_found")
         return await self.on_sprite(request.method, name, rest, body)
+
+    def on_grants(self, method: str, path: str, body: Any) -> httpx.Response:
+        if method == "GET":
+            return httpx.Response(200, json={"data": self.grants, "pagination": {}})
+        if method == "POST":
+            self.grants.append(body)
+            return ndjson({"type": "service_grant", **body})
+        service, gone = path.split("/")[2:]
+        self.grants = [g for g in self.grants if (g["service_name"], g["id"]) != (service, gone)]
+        return ndjson({"type": "service_grant_deleted", "id": gone})
 
     async def on_sprite(self, method: str, name: str, rest: str, body: Any) -> httpx.Response:
         sprite = self.sprites[name]
@@ -258,6 +271,9 @@ class FakeSprites:
         if rest == "policy/network":
             sprite["policy"] = body["rules"]
             return httpx.Response(200, json=body)
+        if rest.startswith("services/"):
+            sprite.setdefault("services", {})[rest.removeprefix("services/")] = body
+            return ndjson({"type": "sprite", "name": name})
         if rest == "stop":
             mark = f"FAKE_SPRITE={self.home(name)}".encode()
             for entry in Path("/proc").glob("[0-9]*/environ"):
@@ -327,6 +343,7 @@ class FakeSprites:
         self.readers.add(reading)
         out, err = await asyncio.shield(reading)
         self.sessions.pop(sid, None)
+        out = out.replace(str(self.home(name)).encode(), HOME.encode())
         code = process.returncode or 0
         limit = body["max_output_bytes"]
         return ndjson(

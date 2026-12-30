@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from forkcast.contracts.interfaces import (
     CapacityExceeded,
+    LifecycleError,
     LifecycleProvider,
     OwnershipViolation,
     SandboxNotFound,
@@ -16,6 +17,7 @@ from forkcast.contracts.interfaces import (
 from forkcast.contracts.models import ExecutionMode, SandboxRef
 from forkcast.lifecycle import LocalLifecycle
 from forkcast.lifecycle.errors import InvalidPath
+from forkcast.lifecycle.names import sandbox_name
 from forkcast.lifecycle.treehash import tree_digest
 
 from tests.unit.test_lifecycle_support import running
@@ -251,3 +253,13 @@ def test_the_digest_can_be_repeated_with_coreutils(tmp_path: Path) -> None:
     os.symlink("a.txt", tmp_path / "link")
     with pytest.raises(OSError, match="symbolic link"):
         tree_digest(str(tmp_path))
+
+
+def test_names_stay_inside_the_experiment() -> None:
+    given = "forkcast-exp-00aa-cand-1f2e3d"
+    assert sandbox_name(given, EXP) == given
+    assert sandbox_name("Cand A", EXP) == "forkcast-exp-00aa-cand-a"
+    assert sandbox_name("forkcast-hub", EXP) == "forkcast-exp-00aa-hub"
+    assert "--" not in sandbox_name("a--b__c", EXP)
+    with pytest.raises(LifecycleError):
+        sandbox_name("x" * 60, EXP)

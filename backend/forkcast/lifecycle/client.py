@@ -97,7 +97,7 @@ class SpritesApi:
 
     async def list_sprites(self, prefix: str) -> list[Json]:
         found: list[Json] = []
-        params = {"prefix": prefix, "max_results": "100"}
+        params = {"max_results": "100", **({"prefix": prefix} if prefix else {})}
         for _ in range(50):
             page = await self.get("/sprites", **params)
             found += page["sprites"]
