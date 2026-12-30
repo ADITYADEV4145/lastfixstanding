@@ -55,7 +55,7 @@ class Refused(Exception):
 
 @asynccontextmanager
 async def running(settings: Settings) -> AsyncIterator[Composition]:
-    composition = compose(settings)
+    composition = await compose(settings)
     try:
         await composition.engine.start()
         yield composition
@@ -190,9 +190,7 @@ def show_plan(view: ExperimentView) -> None:
         for risk in hypothesis.risks:
             say(f"     Risk: {clean(risk)}")
     times = "once" if spec.trials == 1 else f"{spec.trials} times"
-    say(
-        f"Cases: {len(spec.initial_cases)} fixed, each {times}. Generated and held-out cases follow."
-    )
+    say(f"Cases: {len(spec.initial_cases)} fixed, each {times}, then generated and held-out ones")
     say(f"Held-out suite: {spec.heldout_suite_version}")
     say(f"Files a fix may change: {', '.join(spec.allowed_paths)}")
     say(

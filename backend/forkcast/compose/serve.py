@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import signal
 import sys
 from collections.abc import AsyncIterator
@@ -38,34 +37,30 @@ def build_app(composition: Composition) -> FastAPI:
     )
 
 
-def serve(settings: Settings) -> int:
-    composition = compose(settings)
-    server = uvicorn.Server(
-        uvicorn.Config(
-            build_app(composition),
-            host=settings.host,
-            port=settings.port,
-            log_level="info",
-            access_log=False,
-            server_header=False,
-            timeout_graceful_shutdown=STREAM_GRACE_S,
+async def serve(settings: Settings) -> int:
+    composition = await compose(settings)
+    try:
+        server = uvicorn.Server(
+            uvicorn.Config(
+                build_app(composition),
+                host=settings.host,
+                port=settings.port,
+                log_level="info",
+                access_log=False,
+                server_header=False,
+                timeout_graceful_shutdown=STREAM_GRACE_S,
+            )
         )
-    )
-    for line in introduction(settings):
-        print(line, file=sys.stderr)
-
-    async def run() -> None:
-        try:
-            await server.serve()
-        finally:
-            # A second Ctrl-C makes uvicorn skip the lifespan, and children must not outlive us.
-            await composition.close()
-
-    # uvicorn raises the signal again once it has stopped. By then there is nothing left to do.
-    for stop in (signal.SIGTERM, signal.SIGINT):
-        signal.signal(stop, lambda *_: None)
-    asyncio.run(run())
-    return 0 if server.started else 1
+        for line in introduction(settings):
+            print(line, file=sys.stderr)
+        # uvicorn raises the signal again once it has stopped. By then nothing is left to do.
+        for stop in (signal.SIGTERM, signal.SIGINT):
+            signal.signal(stop, lambda *_: None)
+        await server.serve()
+        return 0 if server.started else 1
+    finally:
+        # A second Ctrl-C makes uvicorn skip the lifespan, and children must not outlive us.
+        await composition.close()
 
 
 def introduction(settings: Settings) -> list[str]:

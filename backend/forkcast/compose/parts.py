@@ -2,18 +2,20 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 import shutil
 import subprocess
 import sys
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from ..contracts.interfaces import (
     CodingAgent,
     EngineError,
     Evaluator,
+    FailureMemory,
     IssueSource,
     LifecycleProvider,
     PlanModel,
@@ -23,7 +25,13 @@ from ..contracts.models import Capability, ConnectionState, ExperimentView, Plan
 from ..evaluation import HarnessAssets, LastDropEvaluator
 from ..lifecycle import LocalLifecycle, RepositoryTemplateBuilder, lockfile_digest
 from ..orchestrator.config import EngineConfig
-from ..orchestrator.engine import EngineParts, ForkcastEngine
+from ..orchestrator.engine import (
+    CapabilityProvider,
+    EngineParts,
+    Exporter,
+    ForkcastEngine,
+    RequirementProvider,
+)
 from ..orchestrator.store import Store
 from ..planner.models import CliPlanModel, MessagesPlanModel
 from ..planner.profile import lastdrop_profile
@@ -98,21 +106,58 @@ class LimitedEngine(ForkcastEngine):
         return await super().plan(body)
 
 
+@dataclass(frozen=True, slots=True)
+class _Route:
+    """How a coding agent's program reaches its model. `env` may hold a key, so it has no repr."""
+
+    base_url: str | None = None
+    env: Mapping[str, str] = field(default_factory=dict, repr=False)
+    extra_args: tuple[str, ...] = ()
+
+
 @dataclass(slots=True)
 class _Place:
-    """Where the work runs: this machine or Fly.io."""
+    """Where the work runs, this machine or Fly.io, and what can be reached from there."""
 
     lifecycle: LifecycleProvider
     templates: TemplateBuilder
     evaluator: Evaluator
+    capabilities: CapabilityProvider
+    route: _Route | None = None
+    issues: IssueSource | None = None
+    memory: FailureMemory | None = None
+    requirements: RequirementProvider | None = None
+    exporter: Exporter | None = None
     closers: list[Closer] = field(default_factory=list)
 
 
-def compose(settings: Settings, env: Mapping[str, str] = os.environ) -> Composition:
-    """Build the engine. Nothing is contacted and no sandbox is made. The caller starts it."""
+async def compose(settings: Settings, env: Mapping[str, str] = os.environ) -> Composition:
+    """Build the engine. No sandbox is made and no model is asked. The caller starts it."""
+    commit = await asyncio.to_thread(head_commit)
+    store = Store(settings.data_dir / "forkcast.db")
+    try:
+        if settings.mode is Mode.SPRITES:
+            place = await _sprites(settings, env, store)
+        else:
+            place = _local(settings, env)
+        engine = _engine(settings, store, place, commit)
+    except BaseException:
+        store.close()
+        raise
+    return Composition(settings, engine, place.closers)
+
+
+def open_records(settings: Settings) -> ForkcastEngine:
+    """An engine for reading saved experiments. It is never started, so it cannot run any."""
+    changes = {"coding_agent": "none", "planner": "none", "agent_env": ()}
+    settings = settings.model_copy(update=changes)
+    store = Store(settings.data_dir / "forkcast.db")
+    return _engine(settings, store, _local(settings, {}), head_commit())
+
+
+def _engine(settings: Settings, store: Store, place: _Place, commit: str) -> ForkcastEngine:
     fixture = HarnessAssets().fixture()
-    place = _sprites(settings, env) if settings.mode is Mode.SPRITES else _local(settings, env)
-    planner, agent = _minds(settings, place.lifecycle, env)
+    planner, agent = _minds(settings, place)
     parts = EngineParts(
         lifecycle=place.lifecycle,
         templates=place.templates,
@@ -120,23 +165,26 @@ def compose(settings: Settings, env: Mapping[str, str] = os.environ) -> Composit
         profile=lastdrop_profile(
             fixture_id=fixture.fixture_id,
             fixture_digest=fixture.digest,
-            lockfile_digest=lockfile_digest(REPO_ROOT, head_commit()),
+            lockfile_digest=lockfile_digest(REPO_ROOT, commit),
             trials=settings.trials,
         ),
         plan_model=planner,
         agent=agent,
-        issues=_issues(settings),
-        capabilities=_capabilities(settings),
+        issues=place.issues,
+        memory=place.memory,
+        capabilities=place.capabilities,
+        requirements=place.requirements,
+        exporter=place.exporter,
         config=EngineConfig(
             wall_clock_cap_s=settings.max_run_seconds, worker_cap_s=settings.max_agent_seconds
         ),
     )
-    store = Store(settings.data_dir / "forkcast.db")
-    engine = LimitedEngine(store, settings.data_dir, parts, settings)
-    return Composition(settings, engine, place.closers)
+    return LimitedEngine(store, settings.data_dir, parts, settings)
 
 
 def _local(settings: Settings, env: Mapping[str, str]) -> _Place:
+    if unset := [name for name in settings.agent_env if not env.get(name)]:
+        raise SetupError(f"FORKCAST_AGENT_ENV names variables that are not set: {unset}")
     lifecycle = LocalLifecycle(
         settings.data_dir / "machines",
         max_sandboxes=settings.max_sandboxes,
@@ -146,77 +194,71 @@ def _local(settings: Settings, env: Mapping[str, str]) -> _Place:
     # The cache that `uv sync` has just filled, so most packages are not downloaded again.
     install["UV_CACHE_DIR"] = env.get("UV_CACHE_DIR") or str(Path.home() / ".cache" / "uv")
     evaluator = LastDropEvaluator()
-    templates = RepositoryTemplateBuilder(
-        lifecycle, REPO_ROOT, fixture_digest=evaluator.fixture_digest, install_env=install
+    return _Place(
+        lifecycle=lifecycle,
+        templates=RepositoryTemplateBuilder(
+            lifecycle, REPO_ROOT, fixture_digest=evaluator.fixture_digest, install_env=install
+        ),
+        evaluator=evaluator,
+        capabilities=_local_capabilities(settings),
+        route=_Route(settings.model_base_url, {name: env[name] for name in settings.agent_env}),
+        issues=IssueFile(settings.issue_file),
     )
-    return _Place(lifecycle, templates, evaluator)
 
 
-def _sprites(settings: Settings, env: Mapping[str, str]) -> _Place:
+async def _sprites(settings: Settings, env: Mapping[str, str], store: Store) -> _Place:
     raise SetupError(
         "Sprites mode is not put together yet. Nothing was created and nothing was contacted. "
         "docs/agents/compose.md says what is left."
     )
 
 
-def _minds(
-    settings: Settings, lifecycle: LifecycleProvider, env: Mapping[str, str]
-) -> tuple[PlanModel | None, CodingAgent | None]:
+def _minds(settings: Settings, place: _Place) -> tuple[PlanModel | None, CodingAgent | None]:
     """The planner and the coding agent. What was not chosen stays None and is never imitated."""
     if settings.mode is Mode.REHEARSAL:
         fixes = Fixes(settings.rehearsal_set)
-        return RehearsalPlanModel(fixes), RehearsalAgent(lifecycle, fixes)
-    given = {name: env[name] for name in settings.agent_env if name in env}
-    if missing := [name for name in settings.agent_env if name not in env]:
-        raise SetupError(f"FORKCAST_AGENT_ENV names variables that are not set: {missing}")
+        return RehearsalPlanModel(fixes), RehearsalAgent(place.lifecycle, fixes)
+    route = place.route
+    if route is None:
+        return None, None
+    wanted = settings.planner_model or settings.model
     planner: PlanModel | None = None
     agent: CodingAgent | None = None
     if settings.coding_agent != "none":
         name = settings.coding_agent
         options = CliOptions(
             model=settings.model,
-            base_url=settings.model_base_url,
+            base_url=route.base_url,
+            # A local sandbox has a short PATH, so the program is named by its full path there.
             executable=shutil.which(ADAPTERS[name].executable)
             if settings.mode is Mode.LOCAL
             else None,
-            env=given,
+            env=route.env,
+            extra_args=route.extra_args,
             metered=settings.model_metered,
         )
-        agent = CliCodingAgent(name, lifecycle, options)
+        agent = CliCodingAgent(name, place.lifecycle, options)
         if settings.planner == "cli":
-            planner = CliPlanModel(
-                name,
-                CliOptions(
-                    model=settings.planner_model or settings.model,
-                    base_url=settings.model_base_url,
-                    env=given,
-                    metered=settings.model_metered,
-                ),
-                max_usd_per_call=settings.planner_call_usd if settings.model_metered else None,
-            )
-    model = settings.planner_model or settings.model
-    if settings.planner == "messages" and settings.model_base_url and model:
-        planner = MessagesPlanModel(settings.model_base_url, model)
+            limit = settings.planner_call_usd if settings.model_metered else None
+            planner = CliPlanModel(name, replace(options, model=wanted), max_usd_per_call=limit)
+    if settings.planner == "messages" and route.base_url and wanted:
+        planner = MessagesPlanModel(route.base_url, wanted)
     return planner, agent
 
 
-def _issues(settings: Settings) -> IssueSource | None:
-    return None if settings.mode is Mode.SPRITES else IssueFile(settings.issue_file)
-
-
-def _capabilities(settings: Settings) -> Callable[[], Awaitable[list[Capability]]]:
+def _local_capabilities(settings: Settings) -> CapabilityProvider:
     none = ConnectionState.NOT_CONFIGURED
     if settings.mode is Mode.REHEARSAL:
         model = "Rehearsal. No model is used, the patches were written by hand."
     elif settings.coding_agent == "none":
         model = "No coding agent was chosen."
     else:
-        model = f"{settings.coding_agent} was chosen. It has not been tried."
+        model = f"{settings.coding_agent} was chosen. Whether it can reach its model is not tested."
     items = [
         Capability(name="sprites", state=none, detail="Work runs in folders on this machine."),
         Capability(name="github", state=none, detail="Issues come from a file, not from GitHub."),
         Capability(name="model", state=none, detail=model),
-        Capability(name="box", state=none, detail="Not connected."),
+        Capability(name="box", state=none, detail="Connectors only answer on a Sprite."),
         Capability(name="pinecone", state=none, detail="Failures are kept in the local database."),
     ]
 

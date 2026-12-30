@@ -43,7 +43,7 @@ def _dispatch(args: argparse.Namespace) -> int:
     )
     match args.command:
         case "serve":
-            return serve.serve(settings)
+            return asyncio.run(serve.serve(settings))
         case "doctor":
             checks = doctor.examine(settings)
             print(doctor.describe(settings, checks))

@@ -15,7 +15,7 @@ from ..orchestrator.engine import ForkcastEngine
 from ..rehearsal import NOTICE, is_rehearsal
 from ..settings import Settings
 from .headless import Refused, say
-from .parts import compose, head_commit
+from .parts import head_commit, open_records
 
 MAX_REPORT = 50_000_000
 
@@ -25,7 +25,7 @@ def _records(settings: Settings) -> Iterator[ForkcastEngine]:
     """The saved experiments, without starting anything."""
     if not (settings.data_dir / "forkcast.db").is_file():
         raise Refused(f"There are no experiments in {settings.data_dir}. Check --mode.")
-    engine = compose(settings).engine
+    engine = open_records(settings)
     try:
         yield engine
     finally:
