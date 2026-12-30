@@ -64,7 +64,7 @@ A decline or a sold-out answer is a valid business outcome, not an error.
 
 `responses_truthful` also fails when an answer has a status outside the contract, when repeating a finished request does not return 200 with its order, and when a lone buyer is refused while stock is left. Otherwise a shop that always says "sold out" would pass.
 
-Identity and amounts count too. An order must name the buyer, item and quantity that were sent, a charge must be the item's price times the quantity, the stock of every other item must not move, and invalid input (a quantity of zero, a negative quantity, an unknown item) must be refused with 422 or 404 and change nothing. These belong to `responses_truthful`, `charges_match_orders`, `stock_reconciles` and `responses_truthful`.
+Identity and amounts count too. An order must name the buyer, item and quantity that were sent, a charge must be the item's price times the quantity, the stock of any other item may change only by what was bought of it, and invalid input (a quantity of zero, a negative quantity, an unknown item) must be refused with 422 or 404 and change nothing. These belong to `responses_truthful`, `charges_match_orders`, `stock_reconciles` and `responses_truthful`.
 
 A caller that hangs up before the authoriser has decided is not charged. Authorising again after a void makes a new charge.
 

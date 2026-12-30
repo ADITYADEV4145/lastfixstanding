@@ -11,7 +11,7 @@ Marks: **C** needs a computer with a terminal, **P** works on a phone, **A** the
 | Who | What | Time |
 | --- | --- | --- |
 | P | Choose the model, [below](#which-model) | 2 min |
-| P | Have the private GitHub repository with one issue that describes the overselling | 5 min |
+| P | Have the GitHub repository with one issue that describes the overselling | 5 min |
 | C | `git`, [uv](https://docs.astral.sh/uv/) and Node 22.12 or newer, and this repository | 10 min |
 | C | `curl -L https://fly.io/install.sh \| sh`, then `fly auth login` | 3 min |
 

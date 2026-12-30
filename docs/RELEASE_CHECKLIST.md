@@ -8,17 +8,17 @@ Deadline: Saturday, January 2, 2027, 1:29 PM IST (January 1, 11:59 PM Pacific). 
 
 ## Code
 
-- [ ] The pages build from a fresh clone. The missing field in `apps/web/fixtures/build.ts` belongs to the interface's branch, check after its merge
-- [ ] `npm run typecheck`, `npm run lint` and `npm test` are clean after that merge
+- [x] The pages build from a fresh clone of the public repository (December 30)
+- [x] `npm run typecheck`, `npm run lint` and `npm test` are clean, 169 tests, and 113 browser tests pass (December 30)
 - [x] In a fresh clone: `uv sync`, `doctor`, `ruff check`, `ruff format --check`, `mypy`, and the README's rehearsal without the pages, 143 s (hardening, December 30)
-- [x] 902 backend tests pass, none is skipped or expected to fail, 6 live ones are left out (hardening, December 30)
+- [x] 907 backend tests pass in a fresh clone of the public repository, 6 live ones are left out (December 30)
 - [x] The reference fixes were measured again with the final evaluator, `lastdrop-1.1.0+269bdf385229` (hardening, December 30). The rename afterwards changed names inside the evaluator files, so its version is now `lastdrop-1.1.0+a56efe12f9fa`, with the same rules
 - [x] A rehearsal of both sets, three fixes and three trials each, ends with the expected decision: 183 s and 157 s (hardening, December 30)
 - [x] Every critical and high finding of `docs/agents/qa.md` is fixed in the backend and the documents, see `docs/agents/harden.md`
 - [x] `npm audit` and `pip-audit` reported nothing (QA, December 30, lock files unchanged since)
 - [x] The history holds no secret by pattern (hardening, December 30)
-- [ ] The page's label for a rehearsal also looks at the planner, so that a rehearsal that stops before its first patch has one (`apps/web/src/lib/provenance.ts`)
-- [ ] The pages, the drawings and the sample data say "prepared in advance", nowhere "by hand"
+- [x] The page's label for a rehearsal also looks at the planner, so that a rehearsal that stops before its first patch has one (`apps/web/src/lib/provenance.ts`)
+- [x] The pages, the drawings and the sample data say "prepared in advance", nowhere "by hand"
 - [x] Final name: Last Fix Standing (owner, December 30)
 - [ ] All of this again at the release commit, in a new clone, the page build included
 
@@ -63,8 +63,8 @@ The Free plan needs 2 sandboxes, 1 agent at a time and about 2400 seconds. The f
 - [ ] **[owner]** Decide whether the held-out cases go public before or after the final run. After is better
 - [x] The README says how the project was built and who directed it (December 30). **[owner]** Read that paragraph and correct it if it is not how you would say it
 - [ ] Box at the top of the README, connector table and `docs/SPONSOR_EVIDENCE.md` match the final run
-- [ ] **[owner]** Repository created and pushed
-- [ ] Cloned from the public address and set up by following the README
+- [x] Repository created by the owner and pushed, public (December 30)
+- [x] Cloned from the public address and set up by following the README (December 30). Again at the release commit
 
 ## The entry
 

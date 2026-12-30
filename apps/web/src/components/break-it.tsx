@@ -465,7 +465,7 @@ export function BreakItSection() {
     if (data && location.hash === "#break") document.getElementById("break")?.scrollIntoView();
   }, [data]);
   return (
-    <section id="break" aria-labelledby="break-title" className="page scroll-mt-12">
+    <section id="break" aria-labelledby="break-title" className="page scroll-mt-12 max-sm:scroll-mt-24">
       <h2 id="break-title" className="figure text-head-l">
         Try to break it
       </h2>
