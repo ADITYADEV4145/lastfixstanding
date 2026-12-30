@@ -1,5 +1,6 @@
 import type {
   CandidateSummary,
+  ComparisonView,
   Decision,
   ExperimentView,
   MetricId,
@@ -7,6 +8,8 @@ import type {
   Objective,
 } from "@/api/types";
 import { joinWords } from "./format";
+import { lanesOf } from "./lanes";
+import { failuresOf, withNames } from "./names";
 import { metricWords } from "./words";
 
 export type OutcomeTone = "pass" | "hold" | "fail" | "none";
@@ -17,30 +20,58 @@ export interface Headline {
   detail: string;
 }
 
-export function headlineOf(view: ExperimentView): Headline | null {
+/** The decision in plain words, put together from the recorded results. */
+export function explain(view: ExperimentView, comparison: ComparisonView | null): string {
   const { decision } = view;
-  const title = (id: string) =>
-    id === "control"
-      ? "No fix"
-      : (view.spec.hypotheses.find((h) => h.candidate_id === id)?.title ?? id);
+  if (!decision) return "";
+  if (!comparison) return withNames(decision.explanation, view, null);
+  const lanes = lanesOf(view);
+  const good = new Set([decision.recommended_candidate, ...(decision.tied_candidates ?? [])]);
+  const passed = lanes.filter((l) => good.has(l.id));
+  const lines: string[] = [];
+  if (decision.outcome === "recommended")
+    for (const { tag } of passed)
+      lines.push(
+        `Fix ${tag} passed all ${comparison.cases.length} tests, ${view.spec.trials ?? 3} times each.`,
+      );
+  if (decision.outcome === "tie")
+    lines.push(
+      `Fixes ${joinWords(passed.map((l) => l.tag))} passed all ${comparison.cases.length} tests. Their speed is too close to call.`,
+    );
+  if (decision.outcome === "no_winner") lines.push("No fix passed every test.");
+  if (decision.outcome === "inconclusive")
+    return withNames(decision.explanation, view, comparison);
+  for (const lane of lanes.slice(1)) {
+    const [first] = failuresOf(lane.id, comparison);
+    if (first) lines.push(`Fix ${lane.tag} failed \u201c${first.name}\u201d: ${first.what}.`);
+  }
+  return lines.join(" ");
+}
+
+export function headlineOf(
+  view: ExperimentView,
+  comparison: ComparisonView | null = null,
+): Headline | null {
+  const { decision } = view;
+  const title = (id: string) => lanesOf(view).find((l) => l.id === id)?.title ?? id;
   if (decision) {
     switch (decision.outcome) {
       case "recommended":
         return {
           tone: "pass",
           title: `Recommended: ${title(decision.recommended_candidate ?? "")}`,
-          detail: decision.explanation,
+          detail: explain(view, comparison),
         };
       case "tie":
         return {
           tone: "hold",
           title: `Tie: ${joinWords((decision.tied_candidates ?? []).map(title))}`,
-          detail: decision.explanation,
+          detail: explain(view, comparison),
         };
       case "no_winner":
-        return { tone: "fail", title: "No winner", detail: decision.explanation };
+        return { tone: "fail", title: "No winner", detail: explain(view, comparison) };
       case "inconclusive":
-        return { tone: "hold", title: "Inconclusive", detail: decision.explanation };
+        return { tone: "hold", title: "Inconclusive", detail: explain(view, comparison) };
     }
   }
   if (view.state === "failed")

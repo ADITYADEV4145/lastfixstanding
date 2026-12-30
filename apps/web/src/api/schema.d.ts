@@ -242,6 +242,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/memory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Memory Records */
+        get: operations["memory_records_api_memory_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/memory/search": {
         parameters: {
             query?: never;
@@ -480,7 +497,7 @@ export interface components {
          * CandidateState
          * @enum {string}
          */
-        CandidateState: "queued" | "provisioning" | "implementing" | "patch_ready" | "verifying" | "qualified" | "rejected" | "error" | "cancelled";
+        CandidateState: "queued" | "provisioning" | "implementing" | "patch_ready" | "verifying" | "qualified" | "rejected" | "measured" | "error" | "cancelled";
         /** CandidateSummary */
         CandidateSummary: {
             /** Candidate Id */
@@ -512,10 +529,10 @@ export interface components {
             owner_authenticated: boolean;
             /**
              * Schema Version
-             * @default 1.0.0
+             * @default 1.1.0
              * @constant
              */
-            schema_version: "1.0.0";
+            schema_version: "1.1.0";
         };
         /** Capability */
         Capability: {
@@ -572,7 +589,7 @@ export interface components {
             /** Seed */
             seed: number;
             /** Source Tree Sha256 */
-            source_tree_sha256: string;
+            source_tree_sha256: string | null;
             /**
              * Started At
              * Format: date-time
@@ -589,6 +606,21 @@ export interface components {
             verdict: components["schemas"]["Verdict"];
             /** Workload Digest */
             workload_digest: string;
+        };
+        /** CheckpointRef */
+        CheckpointRef: {
+            /** Checkpoint Id */
+            checkpoint_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+            mode: components["schemas"]["ExecutionMode"];
+            /** Source Sandbox */
+            source_sandbox: string;
+            /** Tree Sha256 */
+            tree_sha256?: string | null;
         };
         /** ComparisonView */
         ComparisonView: {
@@ -692,8 +724,6 @@ export interface components {
          */
         DemoReport: {
             comparison: components["schemas"]["ComparisonView"];
-            /** Connector Evidence */
-            connector_evidence?: components["schemas"]["ConnectorEvidence"][];
             /** Events */
             events: components["schemas"]["Event"][];
             experiment: components["schemas"]["ExperimentView"];
@@ -703,8 +733,8 @@ export interface components {
              * @constant
              */
             is_replay: true;
-            /** Memory Matches */
-            memory_matches?: components["schemas"]["FailureMatch"][];
+            /** Patch Texts */
+            patch_texts?: components["schemas"]["PatchText"][];
             /**
              * Recorded At
              * Format: date-time
@@ -712,10 +742,10 @@ export interface components {
             recorded_at: string;
             /**
              * Schema Version
-             * @default 1.0.0
+             * @default 1.1.0
              * @constant
              */
-            schema_version: "1.0.0";
+            schema_version: "1.1.0";
             /** Source Commit */
             source_commit: string;
         };
@@ -749,10 +779,10 @@ export interface components {
             mode: components["schemas"]["ExecutionMode"];
             /**
              * Schema Version
-             * @default 1.0.0
+             * @default 1.1.0
              * @constant
              */
-            schema_version: "1.0.0";
+            schema_version: "1.1.0";
             /** Seq */
             seq: number;
             /** Timeline Id */
@@ -817,10 +847,10 @@ export interface components {
             project_id: string;
             /**
              * Schema Version
-             * @default 1.0.0
+             * @default 1.1.0
              * @constant
              */
-            schema_version: "1.0.0";
+            schema_version: "1.1.0";
             /**
              * Trials
              * @default 3
@@ -844,9 +874,16 @@ export interface components {
              * @default false
              */
             cancel_requested: boolean;
+            checkpoint?: components["schemas"]["CheckpointRef"] | null;
+            /** Connector Evidence */
+            connector_evidence?: components["schemas"]["ConnectorEvidence"][];
             decision?: components["schemas"]["Decision"] | null;
             /** Error */
             error?: string | null;
+            /** Facts */
+            facts?: {
+                [key: string]: unknown;
+            };
             /** Generated Cases */
             generated_cases?: components["schemas"]["WorkloadCase"][];
             /**
@@ -854,10 +891,13 @@ export interface components {
              * @default 0
              */
             last_event_seq: number;
+            /** Memory Matches */
+            memory_matches?: components["schemas"]["FailureMatch"][];
             /** Patches */
             patches?: components["schemas"]["PatchArtifact"][];
             spec: components["schemas"]["ExperimentSpec"];
             state: components["schemas"]["ExperimentState"];
+            template?: components["schemas"]["SandboxRef"] | null;
             /** Timelines */
             timelines?: components["schemas"]["Timeline"][];
         };
@@ -1019,6 +1059,8 @@ export interface components {
             p95_ms?: number | null;
             /** Samples */
             samples: number;
+            /** Values Ms */
+            values_ms?: number[];
         };
         /**
          * MetricId
@@ -1095,6 +1137,17 @@ export interface components {
             size_bytes: number;
             validation?: components["schemas"]["PatchValidation"] | null;
         };
+        /** PatchText */
+        PatchText: {
+            /** Candidate Id */
+            candidate_id: string;
+            /** Patch Id */
+            patch_id: string;
+            /** Sha256 */
+            sha256: string;
+            /** Text */
+            text: string;
+        };
         /** PatchValidation */
         PatchValidation: {
             /** Accepted */
@@ -1160,6 +1213,30 @@ export interface components {
         RunRequest: {
             /** Idempotency Key */
             idempotency_key: string;
+        };
+        /** SandboxRef */
+        SandboxRef: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+            /** Experiment Id */
+            experiment_id: string;
+            /** Labels */
+            labels?: string[];
+            mode: components["schemas"]["ExecutionMode"];
+            /** Name */
+            name: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "template" | "control" | "candidate" | "evaluation";
+            /** Sandbox Id */
+            sandbox_id: string;
+            /** Workdir */
+            workdir: string;
         };
         /**
          * ScenarioParams
@@ -1749,6 +1826,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Timeline"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    memory_records_api_memory_get: {
+        parameters: {
+            query: {
+                project_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FailureRecord"][];
                 };
             };
             /** @description Validation Error */

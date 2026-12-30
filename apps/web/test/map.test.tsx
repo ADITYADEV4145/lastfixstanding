@@ -8,13 +8,19 @@ vi.mock("@/hooks/use-media", () => ({ useMedia: () => true }));
 
 describe("the map", () => {
   it("draws every fork with its real sandbox name", () => {
-    const { view, comparison, events } = samples.win;
+    const { view, comparison } = samples.win;
     const html = renderToStaticMarkup(
-      <Multiverse view={view} comparison={comparison} events={events} />,
+      <Multiverse view={view} comparison={comparison} />,
     );
     for (const timeline of view.timelines ?? []) expect(html).toContain(timeline.sandbox_name);
-    expect(html.match(/class="react-flow__node[ "]/g)).toHaveLength(8);
-    expect(html).toContain("Timeline A. Take the stock in one statement. sample-atomic-update. Qualified.");
+    expect(html.match(/class="react-flow__node[ "]/g)).toHaveLength(7);
+    expect(html).toContain("Timeline B. Reserve with a time limit. fcx-cand-sample-2. Qualified.");
+  });
+
+  it("calls the control measured, not failed", () => {
+    const { view, comparison } = samples.win;
+    const html = renderToStaticMarkup(<Multiverse view={view} comparison={comparison} />);
+    expect(html).toContain("Timeline 0. No fix. fcx-ctrl-sample-1. Measured.");
   });
 });
 

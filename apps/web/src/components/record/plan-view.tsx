@@ -1,22 +1,21 @@
 import type { ExperimentView } from "@/api/types";
 import { describeObjective } from "@/lib/decision";
-import { formatMoment, formatSeconds, plural } from "@/lib/format";
+import { formatMoment, formatSeconds, plainText, plural } from "@/lib/format";
 import { lanesOf } from "@/lib/lanes";
 import { describeScenario, invariantWords, modeWords } from "@/lib/words";
 import { LaneTag } from "../glyphs";
 import { Code, Facts, Heading, Nothing } from "../states";
 
 export function allowanceOf(view: ExperimentView): string[] {
+  const words = modeWords[view.spec.mode];
   const { budget, hypotheses, trials, initial_cases, allowed_paths } = view.spec;
   const list = [
-    `Fork up to ${plural(budget?.max_live_sandboxes ?? 3, "computer")} at a time, the saved one included, on: ${
-      modeWords[view.spec.mode].name
-    }.`,
+    `Keep up to ${plural(budget?.max_live_sandboxes ?? 3, words.one, words.many)} alive at a time, the saved one included.`,
     `Let a coding agent write ${plural(hypotheses.length, "fix", "fixes")}, with up to ${formatSeconds(
       budget?.per_worker_seconds ?? 300,
     )} for each.`,
     `Let the agents change only ${allowed_paths.join(", ")}.`,
-    `Run ${plural(initial_cases.length, "planned case")} ${plural(trials, "time")} each on every timeline, then a search for counterexamples and the held-out cases.`,
+    `Run ${plural(initial_cases.length, "planned test")} ${plural(trials, "time")} each on every timeline, then a search for a test that breaks them, then the held-out tests.`,
     `Stop after ${formatSeconds(budget?.wall_clock_seconds ?? 900)} in total.`,
   ];
   const usd = budget?.max_model_usd ?? 0;
@@ -49,7 +48,7 @@ export function PlanView({ view, children }: { view: ExperimentView; children?: 
                   ({spec.issue.repo_owner}/{spec.issue.repo_name}, issue {spec.issue.number})
                 </span>
               </p>
-              {spec.issue.body && <p className="mt-2 whitespace-pre-wrap">{spec.issue.body}</p>}
+              {spec.issue.body && <p className="mt-2 whitespace-pre-wrap">{plainText(spec.issue.body)}</p>}
             </blockquote>
             <p className="mt-3 text-sm text-dim">
               {spec.issue.source === "sprites_connector"
@@ -114,7 +113,7 @@ export function PlanView({ view, children }: { view: ExperimentView; children?: 
         </section>
 
         <section aria-labelledby="cases">
-          <Heading id="cases">Planned cases</Heading>
+          <Heading id="cases">Planned tests</Heading>
           <ul className="border-b border-rule">
             {spec.initial_cases.map((c) => (
               <li key={c.case_id} className="border-t border-rule py-3">
@@ -124,7 +123,7 @@ export function PlanView({ view, children }: { view: ExperimentView; children?: 
             ))}
           </ul>
           <p className="mt-3 max-w-[68ch] text-sm text-dim">
-            More cases come from a held-out suite that was written before the fixes. Its contents
+            More tests come from a held-out suite that was written before the fixes. Its contents
             stay sealed. Its fingerprint is <Code>{spec.heldout_suite_digest}</Code>.
           </p>
         </section>

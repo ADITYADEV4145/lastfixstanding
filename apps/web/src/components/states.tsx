@@ -56,11 +56,11 @@ export function Heading({
 
 export function Facts({ rows }: { rows: [string, React.ReactNode][] }) {
   return (
-    <dl className="grid grid-cols-1 gap-x-6 sm:grid-cols-[minmax(8rem,auto)_minmax(0,1fr)]">
+    <dl className="grid grid-cols-1 border-b border-rule sm:grid-cols-[minmax(8rem,auto)_minmax(0,1fr)]">
       {rows.map(([name, value]) => (
         <div key={name} className="contents">
-          <dt className="pt-2 text-sm text-dim sm:border-t sm:border-rule sm:pb-2">{name}</dt>
-          <dd className="min-w-0 border-b border-rule pb-2 sm:border-t sm:border-b-0 sm:pt-2">
+          <dt className="border-t border-rule pt-2 text-sm leading-6 text-dim sm:pr-8 sm:pb-2">{name}</dt>
+          <dd className="min-w-0 pb-2 sm:border-t sm:border-rule sm:pt-2">
             {value}
           </dd>
         </div>

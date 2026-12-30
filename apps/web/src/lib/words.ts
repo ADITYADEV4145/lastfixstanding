@@ -9,20 +9,38 @@ import type {
   MetricId,
   ScenarioParams,
   Verdict,
+  WorkloadCase,
 } from "@/api/types";
+import { sentence } from "./format";
 
-export const modeWords: Record<ExecutionMode, { name: string; detail: string }> = {
+/** `one` and `many` name the thing a fork is. Only a Sprite may be called a Sprite. */
+export const modeWords: Record<
+  ExecutionMode,
+  { name: string; place: string; detail: string; saved: string; one: string; many: string }
+> = {
   sprites: {
-    name: "Real Fly.io Sprites",
+    name: "Ran on Fly.io Sprites",
+    place: "Fly.io Sprites",
     detail: "Every timeline ran on its own Sprite, forked from one checkpoint.",
+    saved: "saved computer",
+    one: "Sprite",
+    many: "Sprites",
   },
   local: {
-    name: "Local machine, no isolation",
-    detail: "Real code and real measurements, in separate folders on one machine.",
+    name: "Ran in local copies on one machine",
+    place: "Local copies on one machine",
+    detail: "Real code and real measurements, in separate folders with no isolation between them.",
+    saved: "saved copy",
+    one: "local copy",
+    many: "local copies",
   },
   fake: {
-    name: "Test double",
+    name: "Test double, nothing really ran",
+    place: "Test double",
     detail: "No real computer, agent or measurement was involved.",
+    saved: "saved computer",
+    one: "fork",
+    many: "forks",
   },
 };
 
@@ -31,7 +49,7 @@ export const originWords: Record<CaseOrigin, { name: string; detail: string }> =
   memory: { name: "From memory", detail: "Added because a past experiment failed this way." },
   generated: {
     name: "Searched",
-    detail: "Proposed during the run while looking for a counterexample. Exploratory.",
+    detail: "Picked during the run to look for a break. Not in the approved plan.",
   },
   heldout: {
     name: "Held out",
@@ -53,8 +71,18 @@ export const invariantWords: Record<InvariantId, string> = {
   stock_reconciles: "Stock and orders add up",
   idempotent_requests: "One order per request",
   no_orphan_order: "Every order came from a buyer",
-  charges_match_orders: "Every charge has one order",
+  charges_match_orders: "Every order has one charge",
   responses_truthful: "Buyers are told the truth",
+};
+
+export const brokenWords: Record<InvariantId, string> = {
+  stock_never_negative: "stock went below zero",
+  sales_within_stock: "it sold more than it had",
+  stock_reconciles: "stock went missing",
+  idempotent_requests: "one request became several orders",
+  no_orphan_order: "an order came from nowhere",
+  charges_match_orders: "charges and orders did not match",
+  responses_truthful: "a buyer was told something untrue",
 };
 
 export const experimentStateWords: Record<ExperimentState, string> = {
@@ -80,6 +108,7 @@ export const timelineStateWords: Record<CandidateState, string> = {
   verifying: "Being tested",
   qualified: "Qualified",
   rejected: "Rejected",
+  measured: "Measured",
   error: "Error",
   cancelled: "Cancelled",
 };
@@ -108,6 +137,24 @@ export const capabilityWords: Record<Capability["name"], { name: string; purpose
   deepgram: { name: "Deepgram", purpose: "Voice input" },
   workos: { name: "WorkOS", purpose: "Sign-in" },
 };
+
+/** The search names a case after everything in it. This is the short version, from the same facts. */
+export function caseName(c: WorkloadCase): string {
+  if (c.origin === "fixed" || c.origin === "heldout") return c.title;
+  const p = c.params;
+  const parts = [
+    p.restart_during_auth && "crash during payment",
+    (p.auth_error_first ?? 0) > 0 && "payment errors",
+    (p.auth_decline_first ?? 0) > 0 && "declined cards",
+    p.duplicate_timing === "after_timeout" && "impatient buyers",
+    p.duplicate_timing === "concurrent" && "copies sent at once",
+    p.duplicate_timing === "sequential" && "repeated requests",
+    (p.quantity ?? 1) > 1 && `${p.quantity} items each`,
+    (p.server_workers ?? 1) > 1 && `${p.server_workers} processes`,
+  ].filter((x): x is string => Boolean(x));
+  const name = parts.join(", ");
+  return name ? sentence(name) : c.title;
+}
 
 const terminal = new Set<ExperimentState>(["completed", "inconclusive", "failed", "cancelled"]);
 export const isTerminal = (state: ExperimentState) => terminal.has(state);

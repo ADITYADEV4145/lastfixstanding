@@ -7,7 +7,8 @@ import { api, type ApiError, toApiError } from "@/api/client";
 import type { Budget, Capabilities, ExperimentView, IssueRef, Project } from "@/api/types";
 import { useLoad } from "@/hooks/use-load";
 import { headlineOf } from "@/lib/decision";
-import { formatMoment } from "@/lib/format";
+import { formatMoment, plainText } from "@/lib/format";
+import { isRehearsal } from "@/lib/provenance";
 import { recordHref } from "@/lib/tabs";
 import { capabilityWords, connectionWords, experimentStateWords, modeWords } from "@/lib/words";
 import { VerdictGlyph } from "./glyphs";
@@ -22,10 +23,16 @@ const connectionGlyph = {
   failed: "fail",
 } as const;
 
+const modeNow = {
+  sprites: "New experiments run on Fly.io Sprites.",
+  local: "New experiments run in local copies on this machine, with no isolation between them.",
+  fake: "This server is a test double. Nothing it starts is real.",
+};
+
 function Connections({ capabilities }: { capabilities: Capabilities }) {
   return (
     <section aria-labelledby="connections">
-      <Heading id="connections" note={`New experiments run on: ${modeWords[capabilities.mode].name}.`}>
+      <Heading id="connections" note={modeNow[capabilities.mode]}>
         Connections
       </Heading>
       <ul className="border-b border-rule">
@@ -67,12 +74,17 @@ function ExperimentList({ experiments }: { experiments: ExperimentView[] }) {
           <li key={id} className="border-t border-rule">
             <Link href={recordHref("/experiment", { id })} className="block px-2 py-3 hover:bg-panel">
               <span className="block leading-snug font-bold">{titleOf(view)}</span>
-              <span className="block text-sm">
+              <span className="block">
                 {headline?.title ?? experimentStateWords[view.state]}
               </span>
               <span className="block text-sm text-dim">
-                {formatMoment(view.spec.created_at)}, {modeWords[view.spec.mode].name.toLowerCase()}
+                {formatMoment(view.spec.created_at)}. {modeWords[view.spec.mode].place}
               </span>
+              {isRehearsal(view) && (
+                <span className="mt-1.5 inline-block bg-hold px-2 text-sm font-bold text-ink">
+                  Rehearsal, patches written by hand
+                </span>
+              )}
             </Link>
           </li>
         );
@@ -170,7 +182,7 @@ const limits: {
   { key: "max_candidates", label: "Fixes to try", min: 1, max: 3 },
   { key: "max_live_sandboxes", label: "Computers at once", min: 1, max: 8 },
   { key: "max_concurrent_workers", label: "Agents at once", min: 1, max: 3 },
-  { key: "per_worker_seconds", label: "Seconds for each agent", min: 30, max: 900 },
+  { key: "per_worker_seconds", label: "Seconds for each agent", min: 30, max: 580 },
   { key: "wall_clock_seconds", label: "Seconds in total", min: 60, max: 3600 },
   { key: "max_model_usd", label: "Model spending limit, US dollars", min: 0, max: 20, step: "0.01" },
 ];
@@ -272,7 +284,7 @@ function NewExperiment({ projects, onProject }: { projects: Project[]; onProject
       </div>
 
       <div className="flex items-end gap-3">
-        <Labelled label="Issue number" hint="Optional. Read from GitHub.">
+        <Labelled label="Issue number" hint="Optional">
           <input
             className="field"
             type="number"
@@ -298,7 +310,7 @@ function NewExperiment({ projects, onProject }: { projects: Project[]; onProject
         <blockquote role="status" className="border-l-4 border-edge pl-4">
           <p className="font-bold">{issue.title}</p>
           {issue.body && (
-            <p className="mt-1 max-h-48 overflow-y-auto whitespace-pre-wrap text-dim">{issue.body}</p>
+            <p className="mt-1 max-h-48 overflow-y-auto whitespace-pre-wrap text-dim">{plainText(issue.body)}</p>
           )}
           <p className="mt-2 text-sm text-dim">
             Issue {issue.number},{" "}

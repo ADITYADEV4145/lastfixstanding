@@ -1,7 +1,7 @@
 import type { ExperimentState } from "@/api/types";
 
 export const tabs = {
-  replay: "Replay",
+  replay: "Tests",
   multiverse: "Multiverse",
   comparison: "Comparison",
   plan: "Plan",

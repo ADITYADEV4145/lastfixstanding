@@ -1,11 +1,11 @@
-import type { CandidateState, ExperimentView, ForkcastEvent, Timeline } from "@/api/types";
+import type { CandidateState, ExperimentView, Timeline } from "@/api/types";
 import { type Lane, type LaneTone, lanesOf } from "./lanes";
-import { timelineStateWords } from "./words";
+import { modeWords, timelineStateWords } from "./words";
 
-export const NODE_WIDTH = 224;
-export const NODE_HEIGHT = 92;
-const COLUMN = 300;
-const ROW = 132;
+export const NODE_WIDTH = 240;
+export const NODE_HEIGHT = 108;
+const COLUMN = 340;
+const ROW = 152;
 
 export interface GraphNode {
   id: string;
@@ -41,35 +41,23 @@ export interface Graph {
 const working = new Set<CandidateState>(["provisioning", "implementing", "verifying"]);
 export const isWorking = (state: CandidateState | null) => state !== null && working.has(state);
 
-/** Nothing was proposed for the control, and a test fork is not a proposal, so neither is "rejected". */
+/** The fork where a patch is tested is not a proposal, so it passes or fails and is never "rejected". */
 function statusOf(timeline: Timeline): string {
   const state = timeline.state ?? "queued";
-  if (timeline.role !== "candidate") {
-    if (state === "qualified") return "Passed every check";
-    if (state === "rejected") return "Failed a check";
+  if (timeline.role === "evaluation") {
+    if (state === "qualified") return "Passed every test";
+    if (state === "rejected") return "Failed a test";
   }
   return timelineStateWords[state];
 }
 
 const idOf = (t: Timeline) => t.timeline_id ?? `${t.role}-${t.candidate_id}`;
 
-function fromEvent(events: ForkcastEvent[], type: ForkcastEvent["type"], keys: string[]) {
-  const event = events.findLast((e) => e.type === type);
-  for (const key of keys) {
-    const value = event?.data?.[key];
-    if (typeof value === "string" && value) return value;
-  }
-  return null;
-}
-
 /** Only timelines the server reported become nodes. A planned fix without one is not drawn. */
-export function buildGraph(view: ExperimentView, events: ForkcastEvent[]): Graph {
+export function buildGraph(view: ExperimentView): Graph {
   const lanes = lanesOf(view).filter((l) => l.worker || l.evaluations.length > 0);
-  const checkpoint =
-    view.spec.checkpoint_id ??
-    view.timelines?.find((t) => t.checkpoint_id)?.checkpoint_id ??
-    fromEvent(events, "checkpoint.created", ["checkpoint_id"]);
-  const savedSandbox = fromEvent(events, "template.ready", ["sandbox_name", "name"]);
+  const checkpoint = view.checkpoint?.checkpoint_id ?? view.spec.checkpoint_id ?? null;
+  const savedSandbox = view.template?.name ?? view.checkpoint?.source_sandbox ?? null;
   const nodes: GraphNode[] = [];
   const edges: GraphEdge[] = [];
 
@@ -78,7 +66,7 @@ export function buildGraph(view: ExperimentView, events: ForkcastEvent[]): Graph
     const height = Math.max(1, lane.evaluations.length);
     const tests = lane.evaluations.length;
     const copyName = (i: number) =>
-      tests > 1 ? `Clean copy ${i + 1} of ${tests}` : "Clean copy for testing";
+      tests > 1 ? `Clean fork ${i + 1} of ${tests}` : "Clean fork with only the patch";
     const add = (timeline: Timeline, title: string, kind: "worker" | "evaluation", x: number, y: number) =>
       nodes.push({
         id: idOf(timeline),
@@ -134,7 +122,7 @@ export function buildGraph(view: ExperimentView, events: ForkcastEvent[]): Graph
   nodes.unshift({
     id: "saved",
     kind: "saved",
-    title: "The saved computer",
+    title: `The ${modeWords[view.spec.mode].saved}`,
     subtitle: checkpoint ?? "Not saved yet",
     status: checkpoint ? "Saved" : "Not ready",
     state: null,
@@ -164,7 +152,7 @@ export function buildGraph(view: ExperimentView, events: ForkcastEvent[]): Graph
     under: null,
     active: false,
   });
-  return { nodes, edges, savedSandbox, checkpoint, height: (row - 1) * ROW + NODE_HEIGHT + 18 };
+  return { nodes, edges, savedSandbox, checkpoint, height: (Math.max(1, row) - 1) * ROW + NODE_HEIGHT + 18 };
 }
 
 export function underPath(

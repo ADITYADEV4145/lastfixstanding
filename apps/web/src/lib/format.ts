@@ -47,6 +47,12 @@ export function formatSeconds(seconds: number): string {
   return rest ? `${Math.floor(whole / 60)} min ${rest} s` : `${whole / 60} min`;
 }
 
+/** Minutes and seconds, for a running clock. */
+export function formatElapsed(seconds: number): string {
+  const whole = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+}
+
 export function formatNumber(value: number | null | undefined, unit = ""): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return NOT_MEASURED;
   const digits = Number.isInteger(value) || Math.abs(value) >= 100 ? 0 : 1;
@@ -68,3 +74,13 @@ export function joinWords(items: string[]): string {
   if (items.length < 2) return items.join("");
   return `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 }
+
+export const sentence = (text: string) => (text ? `${text[0]?.toUpperCase()}${text.slice(1)}` : text);
+
+/** Issues are written in Markdown. This drops the marks and keeps every word. */
+export const plainText = (markdown: string) =>
+  markdown.replace(/\*\*(.+?)\*\*/g, "$1").replace(/^#{1,6}\s+/gm, "");
+
+/** Names of forks differ at the end, so a long one loses its middle. */
+export const shortName = (name: string, most = 26) =>
+  name.length <= most ? name : `${name.slice(0, 12)}\u2026${name.slice(12 + 1 - most)}`;

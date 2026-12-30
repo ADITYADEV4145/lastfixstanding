@@ -5,7 +5,7 @@ import type { CaseResult, ComparisonView, ExperimentView, InvariantId } from "@/
 import { formatSeconds, joinWords, plural, shortHash } from "@/lib/format";
 import { type Lane, lanesOf } from "@/lib/lanes";
 import { groupByCase, headlineCase } from "@/lib/outcomes";
-import { describeScenario, invariantWords, originWords, verdictWords } from "@/lib/words";
+import { caseName, describeScenario, invariantWords, originWords, verdictWords } from "@/lib/words";
 import { LaneTag, VerdictGlyph } from "../glyphs";
 import { Code, Heading, Nothing } from "../states";
 import { CaseMatrix } from "./case-matrix";
@@ -164,7 +164,7 @@ export function ReplayLab({
     return (
       <Nothing title="Nothing has been tested yet">
         <p>
-          Results show up here as each case finishes. Until then there is nothing to replay.
+          Results show up here as each test finishes. Until then there is nothing to replay.
         </p>
       </Nothing>
     );
@@ -208,7 +208,7 @@ export function ReplayLab({
         />
       </div>
       <label className="block xl:hidden">
-        <span className="mb-1 block text-sm text-dim">Case</span>
+        <span className="mb-1 block text-sm text-dim">Test</span>
         <select
           className="field"
           value={workload.case_id}
@@ -216,7 +216,7 @@ export function ReplayLab({
         >
           {rows.map((r) => (
             <option key={r.workload.case_id} value={r.workload.case_id}>
-              {r.workload.title} ({originWords[r.workload.origin].name.toLowerCase()})
+              {caseName(r.workload)} ({originWords[r.workload.origin].name.toLowerCase()})
             </option>
           ))}
         </select>
@@ -227,12 +227,13 @@ export function ReplayLab({
           <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
             <div className="max-w-[62ch] min-w-0">
               <h2 id="case-title" className="figure text-[2rem]">
-                {workload.title}
+                {caseName(workload)}
               </h2>
               <p className="mt-2">{describeScenario(workload.params)}</p>
               <p className="mt-2 text-sm text-dim">
                 <strong className="text-paper">{origin.name}.</strong> {origin.detail}{" "}
                 {workload.rationale}
+                {caseName(workload) !== workload.title && ` Full name: ${workload.title.toLowerCase()}.`}
                 {workload.source_failure_id && (
                   <>
                     {" "}
@@ -243,7 +244,8 @@ export function ReplayLab({
               {counterexamples.has(workload.case_id) && (
                 <p className="mt-3 inline-flex items-center gap-2 border border-fail px-3 py-1 text-sm font-bold">
                   <VerdictGlyph verdict="fail" size={13} />
-                  {broken.length ? `Counterexample: it broke ${joinWords(broken)}` : "Counterexample"}
+                  {broken.length ? `Counterexample: nobody planned this test, and it broke fix ${joinWords(broken)}`
+                    : "Counterexample: nobody planned this test, and it broke a fix"}
                 </p>
               )}
             </div>
@@ -287,7 +289,7 @@ export function ReplayLab({
                 result={result}
                 workload={workload}
                 headings={i === 0}
-                waiting={running ? "Waiting for this case to run here." : undefined}
+                waiting={running ? "Waiting for this test to run here." : undefined}
               />
             ))}
           </div>
@@ -303,7 +305,7 @@ export function ReplayLab({
                   <VerdictGlyph verdict="unknown" />
                 </span>
                 {plural(undescribed.length, "more result")} cannot be replayed, because this record
-                does not describe the case: {[...new Set(undescribed.map((r) => r.case_id))].join(", ")}.
+                does not describe the test: {[...new Set(undescribed.map((r) => r.case_id))].join(", ")}.
               </p>
             )}
           </div>

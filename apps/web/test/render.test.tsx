@@ -3,7 +3,11 @@ import { describe, expect, it, vi } from "vitest";
 import { Story } from "@/components/home";
 import { DecisionBlock } from "@/components/record/comparison";
 import { Record } from "@/components/record/record";
-import { RecordedBar } from "@/components/recorded-bar";
+import { RehearsalNote, RunBar } from "@/components/run-bar";
+import { RunStage } from "@/components/stage/run-stage";
+import { sceneOf } from "@/components/stage/scenes";
+import { progressOf } from "@/lib/board";
+import { framesOf, stopsOf } from "@/lib/replay";
 import type { Tab } from "@/lib/tabs";
 import { type SampleName, samples, toDemo } from "../fixtures/build";
 
@@ -26,7 +30,14 @@ function show(name: SampleName, tab: Tab, { owner = false, caseId = "" } = {}) {
   query = new URLSearchParams({ tab, ...(caseId && { case: caseId }) }).toString();
   const { view, comparison, events } = samples[name];
   return renderToStaticMarkup(
-    <Record base="/evidence" view={view} comparison={comparison} events={events} owner={owner} />,
+    <Record
+      base="/evidence"
+      view={view}
+      comparison={comparison}
+      events={events}
+      owner={owner}
+      patchTexts={owner ? [] : toDemo(samples[name]).patch_texts}
+    />,
   );
 }
 
@@ -41,27 +52,69 @@ describe("public page", () => {
     const html = renderToStaticMarkup(<Story report={toDemo(samples.win)} />);
     expect(lane(html, "control")).toContain("Sold 20 of 1");
     expect(lane(html, "control")).toContain("19 sold that did not exist");
-    expect(lane(html, "atomic-update")).toContain("Sold 1 of 1");
-    expect(lane(html, "atomic-update")).toContain("19 sold out");
+    expect(lane(html, "leased-reservation")).toContain("Sold 1 of 1");
+    expect(lane(html, "leased-reservation")).toContain("19 sold out");
   });
 
   it("shows the counterexample only when the decision has one", () => {
     const won = text(renderToStaticMarkup(<Story report={toDemo(samples.win)} />));
-    expect(won).toContain("It found one: orders of two against a stock of three");
+    expect(won).toContain("Fix A passed all 7 planned tests. Then the shop crashed.");
+    expect(won).toContain("Lost 4 of 5");
     const tied = text(renderToStaticMarkup(<Story report={toDemo(samples.tie)} />));
-    expect(tied).not.toContain("went looking for a way to break");
+    expect(tied).not.toContain("Then the shop crashed");
   });
 
   it("says when and where the recording was made", () => {
-    const report = toDemo(samples.win);
-    expect(text(renderToStaticMarkup(<RecordedBar report={report} />))).toMatch(
-      /Recorded run 30 December 2026, 09:07 UTC Test double/,
-    );
-    report.experiment = {
-      ...report.experiment,
-      spec: { ...report.experiment.spec, mode: "sprites" },
+    const { experiment, recorded_at } = toDemo(samples.win);
+    const bar = (mode: "fake" | "local" | "sprites") =>
+      text(
+        renderToStaticMarkup(
+          <RunBar
+            view={{ ...experiment, spec: { ...experiment.spec, mode } }}
+            recordedAt={recorded_at}
+          />,
+        ),
+      );
+    expect(bar("fake")).toMatch(/Recorded run 30 December 2026, 09:07 UTC Test double/);
+    expect(bar("sprites")).toContain("Ran on Fly.io Sprites");
+    expect(bar("local")).toContain("Ran in local copies on one machine");
+    expect(bar("local")).not.toContain("Sprite");
+  });
+
+  it("labels a rehearsal on public and owner pages, and only a rehearsal", () => {
+    const { view } = samples.win;
+    const label = "Rehearsal: these patches were written by hand, not by a coding agent.";
+    const real = {
+      ...view,
+      patches: view.patches?.map((p) => ({ ...p, origin: "coding_agent" as const })),
+      agent_runs: view.agent_runs?.map((r) => ({ ...r, adapter: "claude-code" as const })),
     };
-    expect(renderToStaticMarkup(<RecordedBar report={report} />)).toContain("Real Fly.io Sprites");
+    expect(renderToStaticMarkup(<RunBar view={view} recordedAt="" />)).toContain(label);
+    expect(renderToStaticMarkup(<RehearsalNote view={view} />)).toContain(label);
+    expect(renderToStaticMarkup(<RunBar view={real} recordedAt="" />)).not.toContain("Rehearsal");
+    expect(renderToStaticMarkup(<RehearsalNote view={real} />)).toBe("");
+    const page = text(
+      renderToStaticMarkup(<Story report={{ ...toDemo(samples.win), experiment: real }} />),
+    );
+    expect(page).toContain("Written by Claude Code");
+    expect(page).not.toMatch(/by hand/i);
+  });
+
+  it("never says Sprite about a local run", () => {
+    const report = structuredClone(toDemo(samples.win));
+    report.experiment.spec.mode = "local";
+    expect(text(renderToStaticMarkup(<Story report={report} />))).not.toMatch(/\bSprites?\b/);
+    for (const { scene } of framesOf(report))
+      expect(
+        text(renderToStaticMarkup(<>{Object.values(sceneOf(report, scene, progressOf(report.experiment, report.comparison, [])))}</>)),
+      ).not.toMatch(/\bSprites?\b/);
+  });
+
+  it("says what happened before anything is pressed", () => {
+    const page = text(renderToStaticMarkup(<RunStage report={toDemo(samples.win)} />));
+    expect(page).toContain("The shop had 1 item. It sold 20.");
+    expect(page).toContain("Play the run");
+    expect(page).toContain("The run took 5 min 55 s.");
   });
 
   it("offers a visitor nothing that needs the owner", () => {
@@ -79,22 +132,22 @@ describe("public page", () => {
 describe("replay", () => {
   it("draws one mark for each request", () => {
     const html = show("win", "replay", { caseId: "flash-sale" });
-    const control = html.slice(html.indexOf('data-lane="control"'), html.indexOf('data-lane="atomic-update"'));
+    const control = html.slice(html.indexOf('data-lane="control"'), html.indexOf('data-lane="atomic-decrement"'));
     expect(control.match(/class="arrive"/g)).toHaveLength(20);
     expect(control.match(/class="spill"/g)).toHaveLength(20);
   });
 
   it("says what was not measured", () => {
     const html = show("inconclusive", "replay", { caseId: "flash-sale" });
-    const broken = lane(html, "atomic-update");
+    const broken = lane(html, "atomic-decrement");
     expect(broken).toContain("Not measured");
     expect(broken).toContain("Could not run");
     expect(broken).not.toMatch(/Sold \d/);
   });
 
   it("names the counterexample and what it broke", () => {
-    const page = text(show("win", "replay", { caseId: "bulk-order-two-workers" }));
-    expect(page).toContain("Counterexample: it broke B");
+    const page = text(show("win", "replay", { caseId: "probe-d0e92d3f" }));
+    expect(page).toContain("Counterexample: nobody planned this test, and it broke fix A");
     expect(page).toContain("Searched.");
   });
 
@@ -105,13 +158,13 @@ describe("replay", () => {
     const html = renderToStaticMarkup(
       <Record base="/e" view={view} comparison={cut} events={[]} owner />,
     );
-    expect(text(html)).toContain("9 more results cannot be replayed");
-    expect(text(html)).toContain("heldout-three-left");
+    expect(text(html)).toContain("18 more results cannot be replayed");
+    expect(text(html)).toContain("heldout-crowd-three-workers");
   });
 
   it("says that nothing has run before anything has", () => {
     expect(text(show("approval", "replay"))).toContain("Nothing has been tested yet");
-    expect(text(show("running", "replay", { caseId: "steady-sale" }))).toContain("Waiting for this case");
+    expect(text(show("running", "replay", { caseId: "steady-sale" }))).toContain("Waiting for this test");
   });
 });
 
@@ -131,9 +184,42 @@ describe("result", () => {
     expect(page).toContain("The sandbox stopped answering, so the required checks never ran.");
   });
 
-  it("does not pretend to have the patch text in the public copy", () => {
-    expect(text(show("win", "comparison"))).toContain("not its text");
-    expect(show("win", "comparison", { owner: true })).toContain("Download atomic-update.patch");
+  it("shows visitors the real diff, and says so when the text is missing", () => {
+    const page = show("win", "comparison");
+    expect(text(page)).toContain("order_id = store.reserve(conn, body)");
+    expect(page).toContain("Download leased-reservation.patch");
+    expect(page).not.toContain("/api/");
+    const { view, comparison } = samples.win;
+    query = "tab=comparison";
+    const without = renderToStaticMarkup(
+      <Record base="/e" view={view} comparison={comparison} events={[]} owner={false} />,
+    );
+    expect(text(without)).toContain("The text of this patch is not in the record");
+    expect(show("win", "comparison", { owner: true })).toContain("Download leased-reservation.patch");
+  });
+
+  it("shows receipts, remembered failures and the check of the original to the owner too", () => {
+    const page = text(show("win", "log", { owner: true }));
+    expect(page).toContain("issues.get");
+    expect(page).toContain("The real service was not called");
+    expect(page).toContain("A retry sent after the buyer gave up");
+    expect(page).toContain("No. Its files had the same fingerprint before and after");
+    expect(page).toContain("Yes, up to 2 at once");
+  });
+});
+
+describe("every scene of every replay", () => {
+  it.each(["win", "three", "no-winner", "tie", "inconclusive"] as const)("%s", (name) => {
+    const report = toDemo(samples[name]);
+    const frames = framesOf(report);
+    for (const stop of stopsOf(frames)) {
+      const scene = frames[stop]?.scene;
+      if (!scene) continue;
+      const { said, shown } = sceneOf(report, scene, progressOf(report.experiment, report.comparison, null));
+      const copy = text(renderToStaticMarkup(<>{[<p key="a">{said}</p>, <p key="b">{shown}</p>]}</>));
+      expect(copy.length, scene.id).toBeGreaterThan(30);
+      expect(copy).not.toMatch(/\u2014|undefined|null|NaN|\[object/);
+    }
   });
 });
 

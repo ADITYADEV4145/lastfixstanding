@@ -11,6 +11,7 @@ import { useLoad } from "@/hooks/use-load";
 import { runKey } from "@/lib/run-key";
 import { experimentStateWords, isTerminal, modeWords } from "@/lib/words";
 import { Record, titleOf } from "./record/record";
+import { RehearsalNote } from "./run-bar";
 import { Code, Loading, Nothing, Problem } from "./states";
 
 const streamWords: { [key in StreamStatus]: string } = {
@@ -169,10 +170,11 @@ function Live({ id }: { id: string }) {
     );
   return (
     <>
+      <RehearsalNote view={view} />
       <div className="mb-6 flex flex-wrap items-start justify-between gap-x-10 gap-y-4">
         <div className="min-w-0">
           <p className="text-sm text-dim">
-            {modeWords[view.spec.mode].name}. <span className="text-paper">{experimentStateWords[view.state]}</span>
+            {modeWords[view.spec.mode].place}. <span className="text-paper">{experimentStateWords[view.state]}</span>
           </p>
           <h1 className="figure mt-1 text-[clamp(2rem,5vw,3rem)]">{titleOf(view)}</h1>
           <div className="mt-2">

@@ -12,11 +12,12 @@ import {
   type NodeProps,
   Position,
   ReactFlow,
+  type ReactFlowInstance,
 } from "@xyflow/react";
-import { useMemo, useState } from "react";
-import type { ComparisonView, ExperimentView, ForkcastEvent } from "@/api/types";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { ComparisonView, ExperimentView } from "@/api/types";
 import { useMedia } from "@/hooks/use-media";
-import { formatMoment, formatSeconds, formatSpan, joinWords, plural } from "@/lib/format";
+import { formatMoment, formatSeconds, formatSpan, joinWords, plainText, plural, shortName } from "@/lib/format";
 import {
   buildGraph,
   type Graph,
@@ -35,9 +36,16 @@ import { tally } from "./case-matrix";
 type FlowNode = Node<{ item: GraphNode }, "stage">;
 type FlowEdge = Edge<{ item: GraphEdge }, "link">;
 
+const Measured = () => (
+  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" className="shrink-0">
+    <path d="M1 4.5h12v5H1zM4 4.5v2.5m3-2.5v3.5m3-3.5v2.5" fill="none" stroke="var(--color-base)" strokeWidth="1.5" />
+  </svg>
+);
+
 export function StateMark({ node }: { node: GraphNode }) {
   if (node.state === "qualified") return <VerdictGlyph verdict="pass" size={14} />;
   if (node.state === "rejected") return <VerdictGlyph verdict="fail" size={14} />;
+  if (node.state === "measured") return <Measured />;
   if (node.state === "error") return <VerdictGlyph verdict="infra_error" size={14} />;
   const color = node.lane ? toneColor[node.lane.tone] : "var(--color-base)";
   return (
@@ -76,9 +84,9 @@ export function StageBody({ node, selected }: { node: GraphNode; selected: boole
     >
       <div className="flex items-center gap-2">
         {node.lane && <LaneTag tag={node.lane.tag} tone={node.lane.tone} small />}
-        <span className="truncate text-sm font-bold">{node.title}</span>
+        <span className="line-clamp-2 text-sm leading-tight font-bold">{node.title}</span>
       </div>
-      <span className="truncate font-mono text-xs text-dim">{node.subtitle}</span>
+      <span className="truncate font-mono text-xs text-dim">{shortName(node.subtitle)}</span>
       <span className="flex items-center gap-2 text-xs">
         <StateMark node={node} />
         <span className="truncate">{node.status}</span>
@@ -120,6 +128,7 @@ function Link(props: EdgeProps<FlowEdge>) {
   );
 }
 
+const fit = { padding: { x: "28px", y: "24px" }, maxZoom: 1.1 } as const;
 const nodeTypes = { stage: Stage };
 const edgeTypes = { link: Link };
 
@@ -190,7 +199,7 @@ function Inspector({
       ],
       ["Commit", <Code key="c">{view.spec.base_commit}</Code>],
       ["Starting data", <Code key="f">{view.spec.fixture_digest}</Code>],
-      ["Ran on", modeWords[view.spec.mode].name],
+      ["Where", modeWords[view.spec.mode].place],
     );
   } else if (timeline && lane) {
     const run = (view.agent_runs ?? []).find((r) => r.agent_run_id === timeline.agent_run_id);
@@ -205,7 +214,7 @@ function Inspector({
       ["Timeline ID", <Code key="t">{timeline.timeline_id}</Code>],
       ["Started", timeline.started_at ? formatMoment(timeline.started_at) : "Not started"],
       ["Took", timeline.ended_at ? formatSpan(timeline.started_at, timeline.ended_at) : "Not finished"],
-      ["Ran on", modeWords[timeline.mode].name],
+      ["Where", modeWords[timeline.mode].place],
     );
     if (run)
       rows.push([
@@ -230,15 +239,15 @@ function Inspector({
         <p className="mt-3 border-l-4 border-hold bg-panel px-4 py-2">{timeline.error}</p>
       )}
       <p className="mt-2 mb-4 max-w-[68ch] text-dim">
-        {node.kind === "issue" && (view.spec.issue?.body || view.spec.goal)}
+        {node.kind === "issue" && plainText(view.spec.issue?.body || view.spec.goal)}
         {node.kind === "saved" &&
           "The shop, its packages and its data, saved once. Every timeline is a fork of this and none of them can change it."}
         {node.kind === "worker" &&
           (lane?.hypothesis?.approach ?? "The shop with no change, to measure the bug itself.")}
         {node.kind === "evaluation" &&
           (lane?.id === "control"
-            ? "A fresh fork of the saved computer, tested as it is."
-            : "A fresh fork of the saved computer with only the patch applied. The agent never had access to it.")}
+            ? "A fresh fork of the checkpoint, tested as it is."
+            : "A fresh fork of the checkpoint with only the patch applied. Whatever wrote the patch never had access to it.")}
       </p>
       <Facts rows={rows} />
     </div>
@@ -248,16 +257,15 @@ function Inspector({
 export function Multiverse({
   view,
   comparison,
-  events,
 }: {
   view: ExperimentView;
   comparison: ComparisonView | null;
-  events: ForkcastEvent[];
 }) {
   const wide = useMedia("(min-width: 64rem)");
   const [asked, setAsked] = useState<"map" | "list" | null>(null);
   const [selected, setSelected] = useState("saved");
-  const graph = useMemo(() => buildGraph(view, events), [view, events]);
+  const [canvas, setCanvas] = useState<ReactFlowInstance<FlowNode, FlowEdge> | null>(null);
+  const graph = useMemo(() => buildGraph(view), [view]);
   const flow = useMemo(() => toFlow(graph, selected), [graph, selected]);
   const layout = wide ? (asked ?? "map") : "list";
   const node =
@@ -266,6 +274,23 @@ export function Multiverse({
   const inspector = node && (
     <Inspector node={node} graph={graph} view={view} comparison={comparison} />
   );
+  const count = graph.nodes.length;
+  const frame = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Forks keep arriving while an experiment runs, so the view has to make room for them. The
+    // layout is known here, which spares waiting for the new boxes to be measured.
+    const box = frame.current?.getBoundingClientRect();
+    if (!canvas || !box) return;
+    const width = Math.max(...graph.nodes.map((n) => n.x)) + NODE_WIDTH;
+    const zoom = Math.min(1.1, (box.width - 56) / width, (box.height - 48) / graph.height);
+    void canvas.setViewport({
+      x: (box.width - width * zoom) / 2,
+      y: (box.height - graph.height * zoom) / 2,
+      zoom,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a change of state must not undo a zoom
+  }, [canvas, count, graph.height, layout]);
+  const words = modeWords[view.spec.mode];
   const forks = graph.nodes.filter((n) => n.timeline).length;
 
   return (
@@ -274,12 +299,12 @@ export function Multiverse({
         <div>
           <h2 id="multiverse" className="figure text-[1.75rem]">
             {forks === 0
-              ? "One computer, not forked yet"
-              : `One saved computer, ${plural(forks, "fork")}`}
+              ? `One ${words.saved}, not forked yet`
+              : `One ${words.saved}, ${plural(forks, "fork")}`}
           </h2>
           <p className="mt-2 max-w-[68ch] text-dim">
-            Agents work in one set of forks. Their patches are then tried in clean forks of the same
-            checkpoint. Dotted white lines are patches being carried across.
+            A fix is never tested in the fork it was written in. Only its patch, the dotted line,
+            goes on to a clean fork of the same checkpoint.
           </p>
         </div>
         {wide && (
@@ -308,6 +333,7 @@ export function Multiverse({
       {layout === "map" ? (
         <div className="space-y-8">
           <div
+            ref={frame}
             className="border border-rule"
             style={{ height: Math.min(1040, Math.max(340, graph.height * 1.1 + 70)) }}
           >
@@ -321,8 +347,8 @@ export function Multiverse({
                   if (change.type === "select" && change.selected) setSelected(change.id);
               }}
               onNodeClick={(_, clicked) => setSelected(clicked.id)}
-              fitView
-              fitViewOptions={{ padding: 0.08, maxZoom: 1.1 }}
+              onInit={setCanvas}
+              fitViewOptions={fit}
               minZoom={0.4}
               maxZoom={1.6}
               nodesDraggable={false}

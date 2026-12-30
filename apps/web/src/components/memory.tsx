@@ -5,7 +5,7 @@ import { type FormEvent, useState } from "react";
 import { api } from "@/api/client";
 import { useLoad } from "@/hooks/use-load";
 import { plural } from "@/lib/format";
-import { Matches } from "./matches";
+import { Failures, Matches } from "./matches";
 import { Loading, Nothing, Problem } from "./states";
 
 export function Memory() {
@@ -17,6 +17,9 @@ export function Memory() {
     api.searchMemory(asked?.project ?? "", asked?.q ?? "", signal),
   );
   const project = projects.data?.find((p) => p.project_id === chosen) ?? projects.data?.[0];
+  const kept = useLoad(project?.project_id ? `all/${project.project_id}` : null, (signal) =>
+    api.memory(project?.project_id ?? "", signal),
+  );
   const search = (event: FormEvent) => {
     event.preventDefault();
     if (project?.project_id) setAsked({ project: project.project_id, q: text.trim() });
@@ -66,12 +69,41 @@ export function Memory() {
               onChange={(e) => setText(e.target.value)}
             />
           </label>
-          <button type="submit" className="button button-main">
-            Search
-          </button>
+          <div className="flex gap-3">
+            <button type="submit" className="button button-main">
+              Search
+            </button>
+            {asked && (
+              <button
+                type="button"
+                className="button"
+                onClick={() => {
+                  setAsked(null);
+                  setText("");
+                }}
+              >
+                Show all
+              </button>
+            )}
+          </div>
         </form>
       )}
       <div className="mt-10" aria-live="polite">
+        {!asked && kept.loading && <Loading what="failures" />}
+        {!asked && kept.error && <Problem error={kept.error} retry={kept.reload} />}
+        {!asked && kept.data?.length === 0 && (
+          <Nothing title="Nothing has been remembered yet">
+            <p>The first confirmed failure of an experiment shows up here.</p>
+          </Nothing>
+        )}
+        {!asked && kept.data && kept.data.length > 0 && (
+          <section aria-labelledby="kept">
+            <h2 id="kept" className="figure mb-4 text-[1.75rem]">
+              {plural(kept.data.length, "failure")} on record
+            </h2>
+            <Failures records={kept.data} />
+          </section>
+        )}
         {found.loading && <Loading what="matches" />}
         {found.error && <Problem error={found.error} retry={found.reload} />}
         {found.data?.length === 0 && (

@@ -1,7 +1,7 @@
 import type { CaseResult, Verdict } from "@/api/types";
 import type { Lane } from "@/lib/lanes";
 import type { CaseVerdicts } from "@/lib/outcomes";
-import { originWords, verdictWords } from "@/lib/words";
+import { caseName, originWords, verdictWords } from "@/lib/words";
 import { LaneTag, VerdictGlyph } from "../glyphs";
 
 const severity: Verdict[] = ["fail", "infra_error", "unknown", "unsupported", "pass"];
@@ -27,12 +27,12 @@ export function CaseMatrix({
   return (
     <table className="w-full border-collapse text-sm">
       <caption className="sr-only">
-        Trials passed for each case, by timeline. Choose a case to replay it.
+        Trials passed for each test, by timeline. Choose a test to replay it.
       </caption>
       <thead>
         <tr className="align-bottom">
           <th scope="col" className="pb-2 text-left font-normal text-dim">
-            Case
+            Test
           </th>
           {lanes.map((lane) => (
             <th key={lane.id} scope="col" className="w-11 pb-2">
@@ -61,10 +61,10 @@ export function CaseMatrix({
                     active ? "border-paper" : "border-transparent"
                   }`}
                 >
-                  <span className="block leading-snug">{workload.title}</span>
+                  <span className="block leading-snug">{caseName(workload)}</span>
                   <span className="text-xs text-dim">
                     {originWords[workload.origin].name}
-                    {counterexamples.has(workload.case_id) && ", counterexample"}
+                    {counterexamples.has(workload.case_id) && ", broke a fix"}
                   </span>
                 </button>
               </th>

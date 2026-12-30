@@ -1,71 +1,67 @@
 # Handoff: interface
 
 ```text
-status: PARTIAL. Every screen is built, type checked and tested below the browser.
-        No page has been seen in a browser yet: see "Not verified".
-branch/commit: agent/interface, see `git log`
+status: READY for a real run. Every screen was looked at in Chromium 158 at both sizes, with sample
+        data and with a real local rehearsal. No run on Sprites and no model-written patch exists yet.
+branch: agent/interface, see `git log`
 owned files: apps/web, tests/e2e/ui_server.py, docs/DESIGN.md, docs/agents/interface.md
-interface versions: contracts 1.0.0, unchanged. Types generated from schemas/openapi.json
-next gate: G2, one local run of the real engine behind this interface, then screenshots
+interface versions: contracts 1.1.0, unchanged. Types generated from schemas/openapi.json
+next gate: G2, one real run on Sprites behind this interface, then new screenshots
 ```
 
 ## Commands
 
-Run in `apps/web`, Node 22.12 or newer.
+Run in `apps/web`, Node 22.12 or newer. Results from December 30, 2026.
 
-| Command | What it does | Result on December 30, 2026 |
+| Command | What it does | Result |
 | --- | --- | --- |
-| `npm ci` | locked install | 0 known vulnerabilities |
+| `npm ci` | locked install | clean |
+| `npm audit` | known vulnerabilities | 0 |
 | `npm run types:check` | generated types match the contract | clean |
 | `npm run typecheck` | strict TypeScript | clean |
 | `npm run lint` | ESLint, no warnings allowed | clean |
-| `npm test` | unit and server-rendered tests | 90 passed |
-| `npm run test:build` | production build, then 8 checks on it, 3 of them over HTTP | 8 passed |
-| `npm run e2e` | Playwright, 48 tests | **not run**, no browser here |
+| `npm test` | unit and server-rendered tests | 122 passed |
+| `npm run test:build` | production build, then checks on it, some over HTTP | 8 passed |
+| `npm run e2e` | Playwright, both builds must exist | 73 passed |
 
-`npm run build` writes `apps/web/out`. Pass that folder to `create_app(..., web_dir=...)`.
+```text
+npm run build && npm run build:fixtures && CHROMIUM_PATH=/path/to/chrome npm run e2e
+```
 
-`npm run types` regenerates the types after a contract change. `npm run build:fixtures` builds the sample data variant into `out-fixtures`.
+`npm run build` writes `apps/web/out`. Pass that folder to `create_app(..., web_dir=...)`. Set `FORKCAST_SITE_URL` to the public address when you build for release. Link previews need full addresses, so without it the pages carry no picture for them.
+
+`node brand/render.mjs` draws the social card and the touch icon again after a change in `brand/card.html` or `src/app/icon.svg`.
+
+## What the browser tests cover
+
+- every screen at 1440x900 and 390x844: axe, no sideways scrolling, an empty console
+- the replay at both sizes and with two and three fixes: every scene, its height, axe, the rehearsal label in view
+- the replay by itself from start to end in real time, with a pause, and the true time at the end
+- keyboard only: the map, the list, the replay
+- reduced motion: nothing moves
+- the owner's path through the real HTTP layer, with the event stream broken once at event 40: no event lost, none shown twice
+- downloads by the owner and by a visitor
 
 ## Live, mock, skipped
 
-Nothing here touched Fly.io, a connector or a model. The HTTP tests use the real `create_app`, real cookies, the real plan digest and the real event stream, with a test double for the engine in mode `fake` (`tests/e2e/ui_server.py`). That test signs in, adds a project, imports an issue, plans, is refused for an early start and for a wrong digest, approves, starts twice with one key, survives a broken event stream without losing or repeating an event, reads the decision and downloads the patch.
+Nothing here touched Fly.io, a connector or a model.
 
-The sample data passes the Pydantic models, validators included.
+The browser tests use sample data, or the real `create_app` with a test double for the engine.
 
-## Not verified
+Separately, a scratch merge of `agent/core`, `agent/partners`, `agent/compose` and this branch was driven by hand. A rehearsal with three hand-written fixes ran for real in local mode (162 results, 240 events) and was exported and read through the production build. The replay of that run plays from start to end in 72 seconds. Then the owner's path was run three times in a browser against that server, from sign-in to the decision. That is where these were found and fixed: counterexample events name their fixes in `candidate_ids`, a later fix is forked after an earlier one is written, four rows did not fit on the first screen, and the map did not make room for new forks. This check is not in the test suite.
 
-`/opt/pw-browsers` does not exist on this machine, no other browser is installed and browser downloads are switched off. So these requirements are open:
+## Contract notes
 
-- screenshots at 1440x900 and 390x844, and the two rounds of improvement based on them
-- axe checks in a real page
-- no horizontal scroll at 390 pixels
-- focus order, keyboard use of the map, reduced motion, downloads and hydration in a real page
+The six changes asked for last time are in 1.1.0 and are used. Wanted now, none of them blocking:
 
-What was done instead, and does not replace them: the drawn parts (requests, shelf, marks, graph lines) were rendered from their SVG to PNG and looked at; text widths were calculated from the bundled fonts to set the breakpoints; contrast is computed in a test; and the rendered text of the main screens was read through once.
-
-To close it on a machine with Chromium that matches Playwright 1.63:
-
-```text
-cd apps/web && npm ci && npm run build && npm run build:fixtures && npm run e2e
-```
-
-Set `CHROMIUM_PATH` to use another Chromium. Screenshots go to `apps/web/e2e/shots`, which git ignores. The Playwright files live in `apps/web/e2e`, not `tests/e2e`, so that they share the lockfile. They have been type checked and listed but never executed, so expect a few selectors to need fixing.
-
-## Contract changes wanted
-
-1. **Patch text in the public copy.** `DemoReport.patch_texts: list[PatchText]` with `patch_id`, `sha256` and `text`. Without it a visitor sees which files changed and the fingerprint, but not the diff. The viewer is ready for it.
-2. **The keys of `CaseResult.status_counts`.** Please fix the vocabulary. The interface reads 201, 200, 409, 402, any other three-digit code as an error, and everything else as "no answer". A total below `requests_total` also shows as "no answer".
-3. **The saved computer.** `ExperimentView.template: SandboxRef | None` and `checkpoint: CheckpointRef | None`. Its name is only guessed at today from `template.ready` event data (`sandbox_name` or `name`).
-4. **Event data.** Document that `experiment.state` and `timeline.state` carry `data.state`. The interface applies it at once and then refetches.
-5. **Receipts and memory for the owner.** `connector_evidence` and `memory_matches` exist only in `DemoReport`, so the owner's own log page cannot show them.
-6. **A list of verified failures.** `GET /api/memory?project_id=`. Only search exists, so the memory page starts empty until something is typed.
-
-`ComparisonView.cases` has to hold every case that has results, generated and held-out ones included. If one is missing, the replay says how many results it cannot show.
+1. `Timeline` keeps only the last sandbox name, while a test timeline is forked once for each phase. The map therefore shows fewer forks than the log. The page counts forks from the log.
+2. `facts` has no fixed keys. The page reads `template_tree_before`, `template_tree_after`, `parallelism` and `peak_live_sandboxes`, and lists the rest as they are.
+3. The time at which each request ended is not recorded, so marks are grouped by answer and not by order.
 
 ## Known gaps
 
+- The specification's Replay laboratory is the tab called Tests, because the public page now has the real replay.
 - The live page refetches the experiment and the comparison after events, at most once every 400 ms.
 - "Export to Box" appears when Box is connected or tested and a decision exists. It has only met the test double.
 - Voice input and WorkOS sign-in are not built.
-- The multiverse has been laid out for up to three timelines with three test forks each.
+- Only Chromium was used. Safari and Firefox were not.
