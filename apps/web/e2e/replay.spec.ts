@@ -1,8 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { REHEARSAL, REHEARSAL_SHORT } from "../src/lib/provenance.ts";
+import { samples as base } from "./servers.ts";
 
-const base = "http://127.0.0.1:8771";
 const scene = (page: Page) => page.locator("[data-scene]");
 test.describe.configure({ timeout: 120_000 });
 
