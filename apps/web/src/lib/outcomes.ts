@@ -1,6 +1,15 @@
 import type { CaseResult, ComparisonView, Decision, WorkloadCase } from "@/api/types";
 
-export type OutcomeKind = "confirmed" | "repeat" | "sold_out" | "declined" | "error" | "silent";
+export type OutcomeKind =
+  | "confirmed"
+  | "repeat"
+  | "sold_out"
+  | "declined"
+  | "unavailable"
+  | "error"
+  | "gave_up"
+  | "cut_off"
+  | "silent";
 
 export interface Outcome {
   kind: OutcomeKind;
@@ -13,18 +22,24 @@ export const outcomeWords: Record<OutcomeKind, string> = {
   confirmed: "confirmed",
   repeat: "given the same order",
   sold_out: "sold out",
-  declined: "payment declined",
+  declined: "card declined",
+  unavailable: "payment unavailable",
   error: "error",
-  silent: "no answer",
+  gave_up: "stopped waiting",
+  cut_off: "cut off",
+  silent: "no answer recorded",
 };
 
-const order: OutcomeKind[] = ["confirmed", "repeat", "sold_out", "declined", "error", "silent"];
+const order = Object.keys(outcomeWords) as OutcomeKind[];
 
 const byCode: Record<string, OutcomeKind> = {
   "200": "repeat",
   "201": "confirmed",
   "402": "declined",
   "409": "sold_out",
+  "503": "unavailable",
+  timeout: "gave_up",
+  disconnected: "cut_off",
 };
 
 export function outcomeOf(code: string): OutcomeKind {
@@ -60,7 +75,8 @@ export interface Ledger {
   charges: number | null;
   orders: number | null;
   oversold: number;
-  unaccounted: number | null;
+  lost: number;
+  extraOrders: number;
 }
 
 /** Units come from the database the evaluator read, never from what the shop answered. */
@@ -70,6 +86,7 @@ export function ledgerOf(result: CaseResult, workload: WorkloadCase | undefined)
   const quantity = workload?.params.quantity ?? null;
   const sold = orders === null || quantity === null ? null : orders * quantity;
   const left = result.final_stock ?? null;
+  const buyers = workload?.params.buyers ?? null;
   return {
     initial,
     sold,
@@ -77,8 +94,23 @@ export function ledgerOf(result: CaseResult, workload: WorkloadCase | undefined)
     orders,
     charges: result.charges_captured ?? null,
     oversold: initial === null || sold === null ? 0 : Math.max(0, sold - initial),
-    unaccounted: initial === null || sold === null || left === null ? null : initial - left - sold,
+    lost: initial === null || sold === null || left === null ? 0 : Math.max(0, initial - left - sold),
+    extraOrders: orders === null || buyers === null ? 0 : Math.max(0, orders - buyers),
   };
+}
+
+/** The one figure that says what happened to the stock, or null when it was not measured. */
+export function figureOf(
+  result: CaseResult,
+  workload: WorkloadCase | undefined,
+): { text: string; bad: boolean } | null {
+  const { initial, sold, orders, oversold, lost, extraOrders } = ledgerOf(result, workload);
+  if (initial === null || sold === null) return null;
+  if (oversold) return { text: `Sold ${sold} of ${initial}`, bad: true };
+  if (lost) return { text: `Lost ${lost} of ${initial}`, bad: true };
+  if (extraOrders)
+    return { text: `${orders} orders from ${workload?.params.buyers} buyers`, bad: true };
+  return { text: `Sold ${sold} of ${initial}`, bad: false };
 }
 
 export interface CaseVerdicts {
@@ -101,7 +133,7 @@ export function groupByCase(cases: WorkloadCase[], results: CaseResult[]): CaseV
   return [...rows.values()];
 }
 
-/** The case where the unpatched shop oversold the most, or simply the first one that ran. */
+/** The case where the unpatched shop oversold the most for the stock it had, or the first one that ran. */
 export function headlineCase(
   cases: WorkloadCase[],
   results: CaseResult[],
@@ -110,9 +142,9 @@ export function headlineCase(
   const byId = new Map(cases.map((c) => [c.case_id, c]));
   for (const result of results) {
     if (result.candidate_id !== "control") continue;
-    const { oversold } = ledgerOf(result, byId.get(result.case_id));
-    if (!best || oversold > best.score)
-      best = { caseId: result.case_id, trial: result.trial, score: oversold };
+    const { sold, initial, oversold } = ledgerOf(result, byId.get(result.case_id));
+    const score = oversold && sold && initial ? sold / initial : 0;
+    if (!best || score > best.score) best = { caseId: result.case_id, trial: result.trial, score };
   }
   if (best) return { caseId: best.caseId, trial: best.trial };
   const first = results[0];
@@ -123,13 +155,14 @@ export function headlineCase(
 export function brokenBy(
   decision: Decision | null | undefined,
   comparison: ComparisonView,
-): { workload: WorkloadCase; trial: number } | null {
+): { workload: WorkloadCase; trial: number; candidateId: string } | null {
   for (const id of decision?.counterexample_case_ids ?? []) {
     const workload = comparison.cases.find((c) => c.case_id === id);
     const failure = comparison.results.find(
       (r) => r.case_id === id && r.candidate_id !== "control" && r.verdict === "fail",
     );
-    if (workload && failure) return { workload, trial: failure.trial };
+    if (workload && failure)
+      return { workload, trial: failure.trial, candidateId: failure.candidate_id };
   }
   return null;
 }
