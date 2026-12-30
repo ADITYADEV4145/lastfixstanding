@@ -17,6 +17,9 @@ class HarnessTiming:
     settle_after_restart_ms: int = 5_000
     quiet_ms: int = 60
     crash_wait_ms: int = 2_000
+    # One uvicorn worker can accept a whole burst before the others wake up. A small gap between
+    # connections lets all of them take part.
+    worker_gap_ms: int = 4
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,6 +36,7 @@ class Trace:
     buyers: tuple[Buyer, ...]
     quantity: int
     copies: int
+    copy_gap_ms: int
     duplicate_timing: str
     give_up_ms: int | None
     probe_request_id: str
@@ -43,7 +47,9 @@ def build_trace(case: WorkloadCase, seed: int, timing: HarnessTiming) -> Trace:
     p = case.params
     rng = random.Random(f"{seed}:{case.case_id}")  # noqa: S311
     ids = [f"{rng.getrandbits(64):016x}" for _ in range(2 * p.buyers + 1)]
-    starts = [0.0] * p.buyers
+    gap = timing.worker_gap_ms if p.server_workers > 1 else 0
+    copies_at_once = p.duplicates_per_request if p.duplicate_timing == "concurrent" else 1
+    starts = [float(i * gap * copies_at_once) for i in range(p.buyers)]
     if p.arrival == "staggered":
         starts = [float(i * p.stagger_ms) for i in range(p.buyers)]
     elif p.arrival == "shuffled":
@@ -66,6 +72,7 @@ def build_trace(case: WorkloadCase, seed: int, timing: HarnessTiming) -> Trace:
         buyers=buyers,
         quantity=p.quantity,
         copies=p.duplicates_per_request,
+        copy_gap_ms=gap,
         duplicate_timing=p.duplicate_timing,
         give_up_ms=give_up,
         probe_request_id=f"r-{ids[-1]}",

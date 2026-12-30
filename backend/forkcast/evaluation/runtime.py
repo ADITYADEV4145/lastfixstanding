@@ -24,6 +24,7 @@ from .tree import UnsafeTreeError, tree_digest
 START_TIMEOUT_S = 20
 LOG_TAIL_BYTES = 2_000
 READY_LINE = b"Application startup complete"
+BOUND_LINE = b"Uvicorn running on"
 
 
 def read_store(path: Path, fixture: Fixture, initial_stock: int) -> StoreState:
@@ -209,8 +210,10 @@ class LocalRuntime:
                     if "address already in use" in tail.lower():
                         raise InfrastructureError("the chosen port was taken")
                     raise ApplicationStartError(f"the application exited at start: {tail[-400:]}")
-                # Every worker has to be up, or a two-process case would quietly run on one.
-                if self._log.read_bytes().count(READY_LINE) >= self._workers:
+                # Every worker has to be up, or a two-process case would quietly run on one. The
+                # port has to be ours, or another application there would answer the health check.
+                log = self._log.read_bytes()
+                if BOUND_LINE in log and log.count(READY_LINE) >= self._workers:
                     with contextlib.suppress(httpx.HTTPError):
                         if (await client.get("/health")).status_code == 200:
                             return
@@ -238,7 +241,19 @@ class LocalRuntime:
         if self._process is None:
             raise InfrastructureError("the application was not running when it was to be killed")
         await self._kill()
+        await self._port_released()
         await self._launch()
+
+    async def _port_released(self) -> None:
+        for _ in range(100):
+            with socket.socket() as sock:
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                try:
+                    sock.bind(("127.0.0.1", self._port))
+                    return
+                except OSError:
+                    await asyncio.sleep(0.02)
+        raise InfrastructureError("the port of the killed application was not released")
 
     async def read_state(self) -> StoreState:
         return await asyncio.to_thread(read_store, self._db, self._fixture, self._initial_stock)

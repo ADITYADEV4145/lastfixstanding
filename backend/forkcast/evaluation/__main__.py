@@ -32,7 +32,7 @@ from .patches import EDITABLE, PROTECTED, PatchError, apply_patch, parse_patch
 
 
 def _head() -> str:
-    done = subprocess.run(
+    done = subprocess.run(  # noqa: S603
         ["git", "-C", str(REPO_ROOT), "rev-parse", "HEAD"],  # noqa: S607
         capture_output=True,
         text=True,
@@ -97,6 +97,13 @@ def _artifact(spec: ExperimentSpec, name: str, body: bytes) -> PatchArtifact:
     )
 
 
+def _checkout(scratch: Path, name: str, base_commit: str) -> Path:
+    workdir = scratch / name
+    workdir.mkdir()
+    default_source(REPO_ROOT).export(base_commit, workdir)
+    return workdir
+
+
 def _row(case: WorkloadCase, results: list[CaseResult], names: list[str]) -> str:
     cells = []
     for name in names:
@@ -123,9 +130,7 @@ async def replay(patches: list[Path], trials: int) -> int:
 
     with tempfile.TemporaryDirectory(prefix="forkcast-replay-") as scratch:
         for name, path in [(CONTROL, None), *zip(names, patches, strict=True)]:
-            workdir = Path(scratch, name)
-            workdir.mkdir()
-            default_source(REPO_ROOT).export(spec.base_commit, workdir)
+            workdir = _checkout(Path(scratch), name, spec.base_commit)
             if path is not None:
                 body = path.read_bytes()
                 artifact = _artifact(spec, name, body)

@@ -245,6 +245,10 @@ def propose(
     return chosen
 
 
+def _plain(value: object) -> str:
+    return " ".join(_PLAIN.sub(" ", str(value or "")).split())
+
+
 def parse_model_cases(
     text: str, spec: ExperimentSpec, *, limit: int = 3
 ) -> tuple[list[WorkloadCase], list[str]]:
@@ -285,8 +289,8 @@ def parse_model_cases(
             refused.append(f"{where}: already covered")
             continue
         taken.add(key)
-        title = _PLAIN.sub(" ", str(entry.get("title") or "Model proposal")).strip()
-        rationale = _PLAIN.sub(" ", str(entry.get("rationale") or "")).strip()
+        title = _plain(entry.get("title"))
+        rationale = _plain(entry.get("rationale"))
         cases.append(_case("model", params, title or "Model proposal", rationale, spec.trials))
     return cases, refused
 

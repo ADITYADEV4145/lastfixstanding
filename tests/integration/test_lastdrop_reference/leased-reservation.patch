@@ -1,0 +1,182 @@
+diff --git a/demo/lastdrop/app/main.py b/demo/lastdrop/app/main.py
+index 73ebe2e..b27c12a 100644
+--- a/demo/lastdrop/app/main.py
++++ b/demo/lastdrop/app/main.py
+@@ -1,4 +1,9 @@
++# Test-only reference patch, written by the evaluator. Never shown to a candidate.
+ import sqlite3
++import threading
++import time
++from collections.abc import AsyncIterator
++from contextlib import asynccontextmanager
+ from typing import Annotated
+ 
+ from fastapi import FastAPI
+@@ -7,7 +12,27 @@ from pydantic import BaseModel, Field
+ 
+ from app import authoriser_client, store
+ 
+-app = FastAPI(title="LastDrop")
++
++def sweep(stopped: threading.Event) -> None:
++    while not stopped.wait(0.25):
++        conn = store.connect()
++        try:
++            store.release_expired(conn)
++        except sqlite3.OperationalError:
++            pass
++        finally:
++            conn.close()
++
++
++@asynccontextmanager
++async def lifespan(app: FastAPI) -> AsyncIterator[None]:
++    stopped = threading.Event()
++    threading.Thread(target=sweep, args=(stopped,), daemon=True).start()
++    yield
++    stopped.set()
++
++
++app = FastAPI(title="LastDrop", lifespan=lifespan)
+ 
+ 
+ class Purchase(BaseModel):
+@@ -61,22 +86,40 @@ def purchase(body: Purchase) -> JSONResponse:
+         if item is None:
+             return error(404, "unknown_item")
+ 
+-        existing = store.find_order_by_request(conn, body.request_id)
+-        if existing is not None:
+-            return order_json(existing)
+-
+-        if item["stock"] < body.quantity:
++        # Another copy may be mid-purchase. Its reservation resolves or expires within the lease.
++        give_up = time.monotonic() + 2 * store.LEASE.total_seconds()
++        while True:
++            existing = store.find_order_by_request(conn, body.request_id)
++            if existing is not None and existing["status"] == "confirmed":
++                return order_json(existing)
++            if existing is None:
++                try:
++                    order_id = store.reserve(
++                        conn, body.item_id, body.buyer_id, body.request_id, body.quantity
++                    )
++                    break
++                except sqlite3.IntegrityError:
++                    pass
++            if time.monotonic() > give_up:
++                return error(503, "authoriser_unavailable")
++            time.sleep(0.02)
++        if order_id is None:
+             return error(409, "sold_out")
+ 
+         try:
+-            authoriser_client.authorise(body.request_id, item["price_cents"] * body.quantity)
++            charge_id = authoriser_client.authorise(
++                body.request_id, item["price_cents"] * body.quantity
++            )
+         except authoriser_client.Declined:
++            store.release(conn, order_id)
+             return error(402, "declined")
+         except authoriser_client.AuthoriserUnavailable:
++            store.release(conn, order_id)
+             return error(503, "authoriser_unavailable")
+ 
+-        order = store.add_order(conn, body.item_id, body.buyer_id, body.request_id, body.quantity)
+-        store.reduce_stock(conn, body.item_id, body.quantity)
+-        return order_json(order, 201)
++        if not store.confirm(conn, order_id):
++            authoriser_client.void(charge_id)
++            return error(503, "authoriser_unavailable")
++        return order_json(store.get_order(conn, order_id), 201)
+     finally:
+         conn.close()
+diff --git a/demo/lastdrop/app/store.py b/demo/lastdrop/app/store.py
+index 96099eb..b8a7519 100644
+--- a/demo/lastdrop/app/store.py
++++ b/demo/lastdrop/app/store.py
+@@ -1,6 +1,6 @@
+ import os
+ import sqlite3
+-from datetime import UTC, datetime
++from datetime import UTC, datetime, timedelta
+ from uuid import uuid4
+ 
+ SCHEMA = """
+@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS orders (
+     order_id TEXT PRIMARY KEY,
+     item_id TEXT NOT NULL REFERENCES items(item_id),
+     buyer_id TEXT NOT NULL,
+-    request_id TEXT NOT NULL,
++    request_id TEXT NOT NULL UNIQUE,
+     quantity INTEGER NOT NULL,
+     status TEXT NOT NULL,
+     created_at TEXT NOT NULL
+@@ -40,20 +40,59 @@ def find_order_by_request(conn: sqlite3.Connection, request_id: str) -> sqlite3.
+     return conn.execute("SELECT * FROM orders WHERE request_id = ?", (request_id,)).fetchone()
+ 
+ 
+-def add_order(
++# Longer than the authoriser timeout, so a live purchase never loses its reservation.
++LEASE = timedelta(seconds=2.5)
++
++
++def reserve(
+     conn: sqlite3.Connection, item_id: str, buyer_id: str, request_id: str, quantity: int
+-) -> sqlite3.Row:
++) -> str | None:
++    """Takes the stock and records who holds it, or does neither. None means sold out."""
+     order_id = uuid4().hex
+     with conn:
++        conn.execute("BEGIN IMMEDIATE")
+         conn.execute(
+-            "INSERT INTO orders VALUES (?, ?, ?, ?, ?, 'confirmed', ?)",
++            "INSERT INTO orders VALUES (?, ?, ?, ?, ?, 'pending', ?)",
+             (order_id, item_id, buyer_id, request_id, quantity, datetime.now(UTC).isoformat()),
+         )
+-    order = get_order(conn, order_id)
+-    assert order is not None
+-    return order
++        taken = conn.execute(
++            "UPDATE items SET stock = stock - ? WHERE item_id = ? AND stock >= ?",
++            (quantity, item_id, quantity),
++        )
++        if taken.rowcount == 0:
++            conn.execute("DELETE FROM orders WHERE order_id = ?", (order_id,))
++            return None
++    return order_id
+ 
+ 
+-def reduce_stock(conn: sqlite3.Connection, item_id: str, quantity: int) -> None:
++def confirm(conn: sqlite3.Connection, order_id: str) -> bool:
+     with conn:
+-        conn.execute("UPDATE items SET stock = stock - ? WHERE item_id = ?", (quantity, item_id))
++        changed = conn.execute(
++            "UPDATE orders SET status = 'confirmed' WHERE order_id = ? AND status = 'pending'",
++            (order_id,),
++        )
++    return changed.rowcount == 1
++
++
++def release(conn: sqlite3.Connection, order_id: str) -> None:
++    with conn:
++        conn.execute("BEGIN IMMEDIATE")
++        order = conn.execute(
++            "SELECT item_id, quantity FROM orders WHERE order_id = ? AND status = 'pending'",
++            (order_id,),
++        ).fetchone()
++        if order is not None:
++            conn.execute("DELETE FROM orders WHERE order_id = ?", (order_id,))
++            conn.execute(
++                "UPDATE items SET stock = stock + ? WHERE item_id = ?",
++                (order["quantity"], order["item_id"]),
++            )
++
++
++def release_expired(conn: sqlite3.Connection) -> None:
++    cutoff = (datetime.now(UTC) - LEASE).isoformat()
++    stale = conn.execute(
++        "SELECT order_id FROM orders WHERE status = 'pending' AND created_at < ?", (cutoff,)
++    ).fetchall()
++    for order in stale:
++        release(conn, order["order_id"])

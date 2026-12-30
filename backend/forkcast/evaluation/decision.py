@@ -16,7 +16,7 @@ from ..contracts.models import (
 )
 from .counterexamples import discovered
 from .invariants import worst
-from .metrics import measure
+from .metrics import UNITS, measure
 
 CONTROL = "control"
 BUILD_FAILURE = "build failure: "
@@ -212,6 +212,16 @@ def decide(
         limits.append("No generated cases were run.")
     if unjudged := [c.candidate_id for c in candidates if _undecided(c)]:
         limits.append(f"Could not be fully judged: {', '.join(unjudged)}.")
+    spreads = {c.candidate_id: _by_trial(spec, results, c.candidate_id) for c in qualified}
+    for name, values in spreads.items():
+        if len(values) > 1:
+            shown = ", ".join(f"{v:g}" for v in values)
+            trade_offs.append(f"{name}: {metric.value} by trial {shown} {UNITS[metric]}")
+    if winner and _overlaps(spreads, winner):
+        limits.append(
+            f"The trials of the recommended candidate overlap another's on {metric.value}, so the "
+            "order between them could change on a second run."
+        )
     if any((v := _value(c, metric)) and v.low_confidence for c in qualified):
         limits.append(f"Fewer than 100 samples stand behind {metric.value}.")
 
@@ -233,6 +243,27 @@ def decide(
         # Qualifying already demands every held-out trial, so this only repeats what was checked.
         heldout_confirmed=bool(qualified and held_ids),
         mode=spec.mode,
+    )
+
+
+def _by_trial(
+    spec: ExperimentSpec, results: Sequence[CaseResult], candidate_id: str
+) -> list[float]:
+    metric = spec.objective.metric
+    if metric is MetricId.PATCH_LINES:
+        return []
+    timed = {c.case_id for c in spec.initial_cases if c.latency_eligible}
+    trials = [r for r in results if r.candidate_id == candidate_id and r.case_id in timed]
+    values = [measure(metric, [r], None).value for r in trials]
+    return [v for v in values if v is not None]
+
+
+def _overlaps(spreads: Mapping[str, list[float]], winner: str) -> bool:
+    own = spreads[winner]
+    return bool(own) and any(
+        min(values) <= max(own) and min(own) <= max(values)
+        for name, values in spreads.items()
+        if name != winner and values
     )
 
 

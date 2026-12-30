@@ -1,0 +1,71 @@
+diff --git a/demo/lastdrop/app/main.py b/demo/lastdrop/app/main.py
+index 73ebe2e..d5d3ef9 100644
+--- a/demo/lastdrop/app/main.py
++++ b/demo/lastdrop/app/main.py
+@@ -1,3 +1,4 @@
++# Test-only reference patch, written by the evaluator. Never shown to a candidate.
+ import sqlite3
+ from typing import Annotated
+ 
+@@ -57,6 +58,7 @@ def read_order(order_id: str) -> JSONResponse:
+ def purchase(body: Purchase) -> JSONResponse:
+     conn = store.connect()
+     try:
++        conn.execute("BEGIN IMMEDIATE")
+         item = store.get_item(conn, body.item_id)
+         if item is None:
+             return error(404, "unknown_item")
+@@ -77,6 +79,7 @@ def purchase(body: Purchase) -> JSONResponse:
+ 
+         order = store.add_order(conn, body.item_id, body.buyer_id, body.request_id, body.quantity)
+         store.reduce_stock(conn, body.item_id, body.quantity)
++        conn.execute("COMMIT")
+         return order_json(order, 201)
+     finally:
+         conn.close()
+diff --git a/demo/lastdrop/app/store.py b/demo/lastdrop/app/store.py
+index 96099eb..f892466 100644
+--- a/demo/lastdrop/app/store.py
++++ b/demo/lastdrop/app/store.py
+@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS orders (
+     order_id TEXT PRIMARY KEY,
+     item_id TEXT NOT NULL REFERENCES items(item_id),
+     buyer_id TEXT NOT NULL,
+-    request_id TEXT NOT NULL,
++    request_id TEXT NOT NULL UNIQUE,
+     quantity INTEGER NOT NULL,
+     status TEXT NOT NULL,
+     created_at TEXT NOT NULL
+@@ -23,7 +23,9 @@ CREATE TABLE IF NOT EXISTS orders (
+ 
+ 
+ def connect() -> sqlite3.Connection:
+-    conn = sqlite3.connect(os.environ.get("LASTDROP_DB", "lastdrop.db"), timeout=5)
++    conn = sqlite3.connect(
++        os.environ.get("LASTDROP_DB", "lastdrop.db"), timeout=30, isolation_level=None
++    )
+     conn.row_factory = sqlite3.Row
+     return conn
+ 
+@@ -44,16 +46,14 @@ def add_order(
+     conn: sqlite3.Connection, item_id: str, buyer_id: str, request_id: str, quantity: int
+ ) -> sqlite3.Row:
+     order_id = uuid4().hex
+-    with conn:
+-        conn.execute(
+-            "INSERT INTO orders VALUES (?, ?, ?, ?, ?, 'confirmed', ?)",
+-            (order_id, item_id, buyer_id, request_id, quantity, datetime.now(UTC).isoformat()),
+-        )
++    conn.execute(
++        "INSERT INTO orders VALUES (?, ?, ?, ?, ?, 'confirmed', ?)",
++        (order_id, item_id, buyer_id, request_id, quantity, datetime.now(UTC).isoformat()),
++    )
+     order = get_order(conn, order_id)
+     assert order is not None
+     return order
+ 
+ 
+ def reduce_stock(conn: sqlite3.Connection, item_id: str, quantity: int) -> None:
+-    with conn:
+-        conn.execute("UPDATE items SET stock = stock - ? WHERE item_id = ?", (quantity, item_id))
++    conn.execute("UPDATE items SET stock = stock - ? WHERE item_id = ?", (quantity, item_id))

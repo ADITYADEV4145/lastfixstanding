@@ -83,7 +83,10 @@ class Replayer:
         latency_ms = (time.perf_counter() - started) * 1000
         return Answer(buyer_id, request_id, outcome, parsed, latency_ms)
 
-    async def _attempt(self, out: Replay, buyer: Buyer, timeout_ms: int | None = None) -> None:
+    async def _attempt(
+        self, out: Replay, buyer: Buyer, timeout_ms: int | None = None, delay_ms: int = 0
+    ) -> None:
+        await asyncio.sleep(delay_ms / 1000)
         answer = await self.send(buyer.buyer_id, buyer.request_id, self._trace.quantity, timeout_ms)
         out.answers.append(answer)
         if answer.outcome == DISCONNECTED and self.expect_restart:
@@ -97,8 +100,9 @@ class Replayer:
         copies = self._trace.copies
         if self._trace.duplicate_timing == "concurrent":
             async with asyncio.TaskGroup() as group:
-                for _ in range(copies):
-                    group.create_task(self._attempt(out, buyer))
+                for copy in range(copies):
+                    delay_ms = copy * self._trace.copy_gap_ms
+                    group.create_task(self._attempt(out, buyer, delay_ms=delay_ms))
             return
         for copy in range(copies):
             last = copy == copies - 1
