@@ -8,6 +8,7 @@
             "claude-code",
             "codex",
             "gemini-cli",
+            "forkcast-loop",
             "fake"
           ],
           "title": "Adapter",

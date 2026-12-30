@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import asyncio
 import logging
+import re
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -36,6 +38,7 @@ from ..security.hashing import spec_digest
 
 log = logging.getLogger("forkcast.api")
 MAX_BODY = 64_000
+_EVENT_ID = re.compile(r"[0-9]{1,15}")
 
 
 class SignIn(Contract):
@@ -54,6 +57,18 @@ class PlanDigest(Contract):
 class Health(Contract):
     status: Literal["ok"] = "ok"
     mode: str
+
+
+def secured(response: Response) -> Response:
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+        "script-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; "
+        "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    )
+    return response
 
 
 def create_app(
@@ -86,9 +101,9 @@ def create_app(
         return fail("invalid_request", f"These fields are not valid: {where}", 422)
 
     @app.exception_handler(Exception)
-    async def unexpected(_: Request, exc: Exception) -> JSONResponse:
+    async def unexpected(_: Request, exc: Exception) -> Response:
         log.error("unhandled error: %s", type(exc).__name__)
-        return fail("internal_error", "Something went wrong on the server.", 500)
+        return secured(fail("internal_error", "Something went wrong on the server.", 500))
 
     @app.middleware("http")
     async def guard(request: Request, call_next):  # type: ignore[no-untyped-def]
@@ -100,15 +115,7 @@ def create_app(
                 return fail("length_required", "A content length is required.", 411)
             if request.headers.get(CSRF_HEADER) != "1":
                 return fail("csrf", "The request header is missing.", 403)
-        response = await call_next(request)
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["Referrer-Policy"] = "no-referrer"
-        response.headers["X-Frame-Options"] = "DENY"
-        response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
-            "script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; "
-            "base-uri 'none'; form-action 'self'"
-        )
+        response = secured(await call_next(request))
         if request.url.path.startswith("/api/"):
             response.headers.setdefault("Cache-Control", "no-store")
         return response
@@ -151,10 +158,9 @@ def create_app(
 
     @public.post("/api/session")
     async def sign_in(body: SignIn, response: Response) -> SessionView:
-        if auth.locked():
-            raise EngineError("locked", "Too many attempts. Wait five minutes.", 429)
         token = auth.sign_in(body.passphrase)
         if token is None:
+            await asyncio.sleep(auth.penalty_seconds())
             raise EngineError("unauthorized", "That passphrase is not right.", 401)
         response.set_cookie(
             COOKIE,
@@ -256,16 +262,21 @@ def create_app(
     async def events(
         experiment_id: str,
         request: Request,
-        after: Annotated[int, Query(ge=0)] = 0,
+        after: Annotated[int, Query(ge=0, lt=10**15)] = 0,
         last_event_id: Annotated[str | None, Header()] = None,
     ) -> StreamingResponse:
         await engine.get(experiment_id)
-        cursor = int(last_event_id) if last_event_id and last_event_id.isdigit() else after
+        cursor = after
+        if last_event_id and _EVENT_ID.fullmatch(last_event_id):
+            cursor = int(last_event_id)
 
         async def stream() -> AsyncIterator[str]:
             seq = cursor
             yield "retry: 2000\n\n"
             while not await request.is_disconnected():
+                if not is_owner(request):
+                    yield "event: signed-out\ndata: {}\n\n"
+                    return
                 batch = await engine.events_after(experiment_id, seq)
                 for event in batch:
                     seq = event.seq
@@ -294,6 +305,8 @@ def create_app(
         async def web(path: str) -> Response:
             if path.startswith("api/"):
                 raise EngineError("not_found", "No such route.", 404)
+            if "\0" in path or len(path) > 512:
+                raise EngineError("not_found", "No such page.", 404)
             for name in (path, f"{path}.html", f"{path.rstrip('/')}/index.html".lstrip("/")):
                 target = (root / name).resolve()
                 if target.is_relative_to(root) and target.is_file():

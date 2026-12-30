@@ -39,9 +39,8 @@ def test_known_shapes_are_hidden(name: str) -> None:
     assert secret(HIDDEN[name]) not in redact(HIDDEN[name])
 
 
-@pytest.mark.xfail(strict=True, reason="security/redact.py has no pattern for this shape")
 @pytest.mark.parametrize("name", GAPS)
-def test_shapes_that_get_through(name: str) -> None:
+def test_shapes_the_review_found(name: str) -> None:
     assert secret(GAPS[name]) not in redact(GAPS[name])
 
 
@@ -54,3 +53,18 @@ def test_the_public_report_hides_usual_folders(path: str) -> None:
 @pytest.mark.parametrize("path", ["/workspace/ada/notes.md", "/mnt/disk/ada/x", "/data/ada/run/x"])
 def test_the_public_report_hides_other_folders(path: str) -> None:
     assert path not in _clean(f"failed in {path}")
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "+    token = secrets.token_urlsafe(32)",
+        "+    authorization = client.authorise(request_id, amount)",
+        "+    authorization: Charge | None = None",
+        '+    reservation_token = row["token"]',
+        "+    api_key: str",
+        "input_tokens: 12345",
+    ],
+)
+def test_ordinary_code_survives(line: str) -> None:
+    assert redact(line) == line

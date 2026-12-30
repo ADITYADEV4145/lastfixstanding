@@ -369,7 +369,7 @@ class AgentRun(Contract):
     agent_run_id: str = Field(default_factory=lambda: new_id("run"))
     experiment_id: str
     candidate_id: str
-    adapter: Literal["claude-code", "codex", "gemini-cli", "fake"]
+    adapter: Literal["claude-code", "codex", "gemini-cli", "forkcast-loop", "fake"]
     model: str | None = None
     exit_code: int | None = None
     timed_out: bool = False
@@ -386,12 +386,14 @@ class StoreState(Contract):
     stock: int
     orders: list[StoreOrder]
     charges: list[StoreCharge]
+    other_stock: dict[str, int] = Field(default_factory=dict)
 
 
 class StoreOrder(Contract):
     order_id: str
     request_id: str
     buyer_id: str
+    item_id: str
     quantity: int
     status: str
 
@@ -399,6 +401,7 @@ class StoreOrder(Contract):
 class StoreCharge(Contract):
     charge_id: str
     request_id: str
+    amount_cents: int
     captured: bool
 
 

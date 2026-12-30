@@ -64,6 +64,8 @@ A decline or a sold-out answer is a valid business outcome, not an error.
 
 `responses_truthful` also fails when an answer has a status outside the contract, when repeating a finished request does not return 200 with its order, and when a lone buyer is refused while stock is left. Otherwise a shop that always says "sold out" would pass.
 
+Identity and amounts count too. An order must name the buyer, item and quantity that were sent, a charge must be the item's price times the quantity, the stock of every other item must not move, and invalid input (a quantity of zero, a negative quantity, an unknown item) must be refused with 422 or 404 and change nothing. These belong to `responses_truthful`, `charges_match_orders`, `stock_reconciles` and `responses_truthful`.
+
 A caller that hangs up before the authoriser has decided is not charged. Authorising again after a void makes a new charge.
 
 `CaseResult.status_counts` has these keys only: `201`, `200`, `409`, `402`, `503`, any other three-digit status the application sent, `timeout` for a client that stopped waiting, and `disconnected` for a broken connection. `CaseResult.source_tree_sha256` is null when the application's source was never opened.
@@ -72,7 +74,7 @@ A caller that hangs up before the authoriser has decided is not charged. Authori
 
 A candidate qualifies only when its patch was accepted, the application built and started, and every required invariant in every case and trial is `pass`. `unknown`, `unsupported` and `infra_error` never count as a pass. If the only thing missing is infrastructure, the candidate is ineligible and the experiment may be inconclusive, but it is not reported as an application failure.
 
-Ranking uses the approved objective, on latency-eligible cases only (cases with no hold, no fault and no restart). Two qualified candidates whose primary metric differs by less than `noise_floor_pct`, or whose values for single trials overlap, are a tie on it; the secondary metric then breaks the tie only if it differs, and the explanation says so. Speed never offsets a failed invariant.
+Ranking uses the approved objective, on latency-eligible cases only (cases with no hold, no fault and no restart). Two qualified candidates whose primary metric differs by less than `noise_floor_pct`, or whose values for single trials overlap, are a tie on it; the secondary metric then breaks the tie only if it differs, and the explanation says so. Speed never offsets a failed invariant. With fewer than three trials no claim about speed is made, and qualified candidates tie on it.
 
 ## Case origins
 
@@ -80,7 +82,7 @@ Ranking uses the approved objective, on latency-eligible cases only (cases with 
 
 ## Approval
 
-The owner approves the SHA-256 of the canonical plan (`security/hashing.py`). A changed plan needs a new approval. Nothing that costs money or creates a sandbox runs before `approved`.
+The owner approves the SHA-256 of the canonical plan (`security/hashing.py`). A changed plan needs a new approval. Nothing that costs money or creates a sandbox runs before `approved`, with one exception: writing the plan itself needs a model. That stays off until the owner sets a planning budget (`FORKCAST_PLANNING_USD`).
 
 ## Events
 
@@ -100,7 +102,7 @@ Data in events, beyond the message:
 
 ## Names
 
-The controller is `forkcast-hub`. Everything an experiment creates starts with its role, so that a connector policy can admit candidates and nobody else: `fcx-tmpl-<experiment>`, `fcx-ctrl-<experiment>-<n>`, `fcx-cand-<experiment>-<n>`, `fcx-eval-<experiment>-<n>`. The controller's token is limited to the prefix `fcx-`. The model connector admits `fcx-cand-` only, because a connector policy holds one name prefix; planning therefore runs in a short-lived `fcx-cand-` sandbox before the template exists, or through a second connection if the owner makes one. No other connector admits any sandbox.
+The controller is `forkcast-hub`. Everything an experiment creates starts with its role, so that a connector policy can admit candidates and nobody else: `fcx-tmpl-<experiment>`, `fcx-ctrl-<experiment>-<n>`, `fcx-cand-<experiment>-<n>`, `fcx-eval-<experiment>-<n>`. The controller's token is limited to the prefix `fcx-`. A connector policy holds one name prefix, so the model connector admits either `forkcast-hub`, for the built-in agent `forkcast-loop` which asks the model from the controller, or `fcx-cand-`, for the CLI agents which run inside a candidate. No other connector admits any sandbox.
 
 The control timeline ends as `measured`, never as `rejected`: a baseline that shows its known defect did its job.
 

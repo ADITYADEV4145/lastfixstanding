@@ -9,6 +9,7 @@
               "claude-code",
               "codex",
               "gemini-cli",
+              "forkcast-loop",
               "fake"
             ],
             "title": "Adapter",
@@ -3112,6 +3113,7 @@
             "required": false,
             "schema": {
               "default": 0,
+              "exclusiveMaximum": 1000000000000000,
               "minimum": 0,
               "title": "After",
               "type": "integer"

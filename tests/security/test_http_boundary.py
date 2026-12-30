@@ -122,9 +122,6 @@ async def test_large_and_unmeasured_bodies_are_refused(client: httpx.AsyncClient
     assert (await client.post("/api/session", content=chunks())).status_code == 411
 
 
-@pytest.mark.xfail(
-    strict=True, reason="api/app.py: resolve() raises on a null byte and stat() on a long name"
-)
 @pytest.mark.parametrize("path", ["/%00", "/" + "a" * 5_000])
 async def test_an_odd_page_address_is_not_a_server_error(
     client: httpx.AsyncClient, path: str
@@ -132,9 +129,6 @@ async def test_an_odd_page_address_is_not_a_server_error(
     assert (await client.get(path)).status_code == 404
 
 
-@pytest.mark.xfail(
-    strict=True, reason="api/app.py: the 500 handler runs outside the middleware that adds them"
-)
 async def test_a_server_error_keeps_the_security_headers(
     client: httpx.AsyncClient, lab: Lab, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -148,18 +142,12 @@ async def test_a_server_error_keeps_the_security_headers(
     assert "content-security-policy" in answer.headers
 
 
-@pytest.mark.xfail(
-    strict=True, reason="security/auth.py: ten wrong tries by anyone lock the owner out, repeatably"
-)
 async def test_a_stranger_cannot_lock_the_owner_out(client: httpx.AsyncClient) -> None:
     for _ in range(12):
         await client.post("/api/session", json={"passphrase": "wrong wrong wrong"})
     assert (await sign_in(client)).status_code == 200
 
 
-@pytest.mark.xfail(
-    strict=True, reason="api/app.py: the event stream checks the session only when it opens"
-)
 async def test_an_open_event_stream_ends_with_the_session(tmp_path: Path) -> None:
     lab = Lab(tmp_path / "lab")
     auth = OwnerAuth(hashlib.sha256(PHRASE.encode()).hexdigest())
