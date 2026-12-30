@@ -49,10 +49,14 @@ def test_the_public_report_hides_usual_folders(path: str) -> None:
     assert path not in _clean(f"failed in {path}")
 
 
-@pytest.mark.xfail(strict=True, reason="artifacts/demo.py: only six top folders are known")
 @pytest.mark.parametrize("path", ["/workspace/ada/notes.md", "/mnt/disk/ada/x", "/data/ada/run/x"])
 def test_the_public_report_hides_other_folders(path: str) -> None:
     assert path not in _clean(f"failed in {path}")
+
+
+@pytest.mark.parametrize("text", ["demo/lastdrop/data/x.py", "GET /items/last-drop", "a/code/b"])
+def test_the_public_report_keeps_paths_inside_the_project(text: str) -> None:
+    assert _clean(text) == text
 
 
 @pytest.mark.parametrize(

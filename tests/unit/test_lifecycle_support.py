@@ -43,8 +43,9 @@ STORE_APP = {
         "db.executescript('CREATE TABLE items(item_id, name, stock, price_cents);'\n"
         "  'CREATE TABLE orders(order_id, item_id, buyer_id, request_id, quantity, status,'\n"
         "  ' created_at);')\n"
-        "db.execute('INSERT INTO items VALUES (?,?,?,?)', \n"
-        "  ('last-drop', 'Last Drop Hoodie', int(sys.argv[2]), 4900))\n"
+        "db.executemany('INSERT INTO items VALUES (?,?,?,?)', [\n"
+        "  ('last-drop', 'Last Drop Hoodie', int(sys.argv[2]), 4900),\n"
+        "  ('canvas-tote', 'Canvas Tote', 12, 1800)])\n"
         "db.commit()\n"
     ),
     "app/main.py": "app = None\n",

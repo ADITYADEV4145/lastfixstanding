@@ -10,7 +10,7 @@
       "rationale": "The database decides who gets the last unit, so it does not matter how many processes serve buyers.",
       "expected_strength": "Short transactions and little waiting.",
       "risks": ["If the process dies while a payment is open, nobody puts the units back."],
-      "differs_by": "The stock leaves the shelf first and is returned by hand when something goes wrong."
+      "differs_by": "The stock leaves the shelf first and is put back by the code when something goes wrong."
     },
     "hold-then-confirm": {
       "title": "hold, then confirm",

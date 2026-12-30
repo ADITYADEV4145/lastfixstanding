@@ -21,7 +21,7 @@ It follows the replay on the public page. The replay takes about 60 to 72 second
 | 0:28 | Snapshot, Forks | "The shop is set up once and saved. Then one Sprite is forked for every fix, so all start from the same disk." |
 | 0:38 | Patches | "In each fork a coding agent writes its fix. This one is `[agent and model]`. The agents do not get the tests." |
 | 0:50 | Tests | "Now a separate evaluator takes over. It puts each patch on a fresh fork, sends the same requests, and reads the database and the payment record itself. We line up the twenty buyers on purpose, so the race happens every time." |
-| 1:05 | Search, and the break if there is one | "Then it goes beyond the plan, for example with a crash in the middle of a payment. `[broken fix]` had passed every planned test. Here it lost the stock." |
+| 1:05 | Search, and the break if there is one | "Now it runs scenarios the plan left out, for example a crash in the middle of a payment. `[broken fix]` had passed every planned test. Here it lost the stock." |
 | 1:18 | Held out | "Last come cases that were written before the fixes and kept back." |
 | 1:25 | Decision | "It recommends `[winner]`. It would also say no winner, or a tie." |
 | 1:33 | **Read the whole patch**, then the tab **Log** with the Sprite names | "This is the patch as the agent wrote it, and every Sprite by name. Nothing was merged. That stays my decision." |
@@ -33,7 +33,7 @@ If no fix broke in the search, say at 1:05: "The extra tests found nothing new t
 ## Sentences to avoid
 
 - "It proves the fix is correct." It passed these cases.
-- "The AI found the counterexample." A fixed method chose the case.
+- "The AI found the counterexample", or "it went looking for a way to break the patch". A fixed method runs what the plan left out, and it never sees the patch.
 - "In parallel", unless the log shows forks at work at the same time. On the Free plan they take turns.
 - "X percent faster", unless three trials each stand behind it and the page itself says so.
 - "Better than a coding agent alone." Nobody measured that.
@@ -48,10 +48,11 @@ If no fix broke in the search, say at 1:05: "The extra tests found nothing new t
 
 | Question | Honest answer |
 | --- | --- |
-| You wrote the bug, the tests and the hidden tests. Isn't this rigged? | The bug is documented and planted. The tests were fixed before the patches existed, and their hash is in the approved plan. A separate reviewer, also an AI agent, wrote five different right fixes, and all five passed. |
+| You wrote the bug, the tests and the hidden tests. Isn't this rigged? | The bug is documented and planted. The tests were fixed before the patches existed, and their hash is in the approved plan. A separate reviewer, also an AI agent, wrote right fixes of five kinds, which passed, and wrong ones, which made us tighten the checks. |
 | Does it always find that crash? | Yes, for a fix that cannot survive one. The planned cases leave crashes out, and the search tries what they left out. What is new each time is which fixes survive. |
 | Couldn't a patch cheat? | Lying about the database or the answers was tried and caught, because the payment record is ours. A patch that recognises the evaluator would pass. `docs/LIMITATIONS.md` says so. |
 | Are the hidden tests hidden? | They are not in the agents' Sprites. They are in the public repository. |
 | Why not ask the agent for three versions and run my tests? | You can. This adds equal starting points, a judge that did not write the code, and a record. |
-| Who wrote Forkcast? | An AI assistant wrote most of it, directed by the owner. The commits say so. |
+| Who wrote Forkcast? | The owner directed it and Claude Code wrote most of it during Hack-mas. The README and the commits say so. |
+| Did you change the evaluator? | Yes, once, before any agent wrote a patch. A review showed that it accepted a fix that charges one cent. The change and every new number are in `docs/EXPERIMENT_PROTOCOL.md`. |
 | Does it work for my project? | Not yet. It knows this one shop. |

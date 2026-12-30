@@ -1,10 +1,10 @@
 # The live day
 
-One page, from an empty Fly.io account to a finished experiment on real Sprites. **Nothing here has run on Fly.io yet.** Times are estimates from the mocked API and Fly.io's pages. Costs of Fly.io are upper bounds from its published rates.
+One page, from an empty Fly.io account to a finished experiment on real Sprites. **Nothing here has run on Fly.io yet.** Times are estimates. Costs of Fly.io are upper bounds from its published rates.
 
 Submissions close on January 1, 2027 before midnight Pacific time, which is Saturday, January 2, 13:30 in India. Start at least four hours before.
 
-Marks: **C** needs a computer with a terminal, **P** works on a phone, **A** the agent can do it once it may reach `api.sprites.dev`. If that access never comes, the owner runs the **A** steps on the same computer. The commands are the same, and pasting their output back is enough. No output holds a token.
+Marks: **C** needs a computer with a terminal, **P** works on a phone, **A** the agent can do it once it may reach `api.sprites.dev`. Without that access the owner runs the **A** steps on the same computer. No output holds a token.
 
 ## Before you start
 
@@ -38,7 +38,7 @@ Expect `Done. The hub serves commit ...` and an address. Keep the address.
 | a step `ended with exit code` | Run the same command again. It goes on from there |
 | `not set` at the spending limit | Dashboard, `forkcast-hub`, Spend limit, 1 dollar |
 
-A change of model later is the same command with another `--model` and `--yes`.
+To change the model later, run the same command with another `--model`.
 
 ### 2. Connect GitHub and the model (P, 5 min, free)
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ipaddress
+import os
 from collections.abc import Mapping
 from enum import StrEnum
 from pathlib import Path
@@ -11,6 +12,12 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from .contracts.models import ExecutionMode
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def default_data_root() -> Path:
+    """Outside the checkout, because a coding agent in local mode works in a folder below it."""
+    base = os.environ.get("XDG_DATA_HOME")
+    return Path(base or Path.home() / ".local" / "share") / "forkcast"
 
 
 class SettingsError(Exception):
@@ -55,7 +62,7 @@ class Settings(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid", hide_input_in_errors=True)
 
     mode: Mode = Field(Mode.LOCAL, alias="FORKCAST_MODE")
-    data_root: Path = Field(REPO_ROOT / "var", alias="FORKCAST_DATA_DIR")
+    data_root: Path = Field(default_factory=default_data_root, alias="FORKCAST_DATA_DIR")
     web_dir: Path = Field(REPO_ROOT / "apps" / "web" / "out", alias="FORKCAST_WEB_DIR")
     issue_file: Path = Field(REPO_ROOT / "rehearsal" / "issue.md", alias="FORKCAST_ISSUE_FILE")
     host: Annotated[str, Field(min_length=1, max_length=255)] = Field(

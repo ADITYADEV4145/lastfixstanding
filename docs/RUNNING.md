@@ -38,11 +38,11 @@ cp .env.example .env
 uv run --env-file .env python -m forkcast serve
 ```
 
-A wrong setting stops the program with the name of the variable. The value is not printed. Each mode has its own folder below the data folder, for example `var/rehearsal`, so rehearsals never mix with real runs.
+A wrong setting stops the program with the name of the variable. The value is not printed. Each mode has its own folder below the data folder, for example `~/.local/share/forkcast/rehearsal`, so rehearsals never mix with real runs. `FORKCAST_DATA_DIR` moves it. Keep it outside this checkout, because in local mode an agent works in a folder below it.
 
 ## Rehearsal
 
-A complete experiment with no model and no cloud. The fixes were written by hand and everything else is real. `rehearsal/README.md` says what is a stand-in.
+A complete experiment that asks no model and needs no cloud. The fixes were prepared in advance, not written by a coding agent during this run, and everything else is real. `rehearsal/README.md` says what is a stand-in.
 
 ### In the browser
 
@@ -58,9 +58,9 @@ uv run python -m forkcast serve --mode rehearsal
 2. Add a project. Any owner and name will do, for example `local` and `forkcast`. The commit has to exist in this checkout, so use the output of `git rev-parse HEAD`.
 3. Import issue 1. It is the synthetic one from `rehearsal/issue.md`, and there is no other.
 4. Make a plan, read it and approve it. The default is two fixes. With three you also see the one that fails with two processes.
-5. Start it. Two fixes with one trial each take about a minute and a half on a four-core machine, three fixes with three trials about five minutes.
+5. Start it. On a four-core machine two fixes with three trials each took two and a half minutes, and three fixes three.
 
-Options for `serve` and `run`: `--trials 1` is faster and less certain. `--no-winner` uses three fixes that all fail.
+Options for `serve` and `run`: `--no-winner` uses three fixes that all fail. `--trials 1` is a quick look at what passes and what breaks. Below three trials Forkcast says nothing about which fix is faster.
 
 ### In the terminal
 
@@ -137,7 +137,7 @@ uv run python -m forkcast import-demo demo.json                  # on the hub
 uv run python -m forkcast serve --mode local --host 0.0.0.0
 ```
 
-The exported file is `var/<mode>/public/demo.json`. Stop the server before exporting, because the database belongs to one process at a time. Without `--yes`, `export-demo` only says what it would publish. A rehearsal is refused unless you add `--allow-rehearsal`, and its page still says that the patches were written by hand.
+The exported file is `<mode>/public/demo.json` in the data folder. `import-demo` cannot check where a report came from. It says so, and the page shows it among the limits. Stop the server before exporting, because the database belongs to one process at a time. Without `--yes`, `export-demo` only says what it would publish. A rehearsal is refused unless you add `--allow-rehearsal`, and its page still says that the patches were prepared in advance.
 
 ## Measuring again
 
@@ -162,9 +162,9 @@ It writes the recorded patches to a folder and prints the command for the evalua
 | "the lockfile is not the one in the plan" | the project's commit has other shop packages than the current commit. Check that commit out |
 | "The evaluator or setup changed since approval" | plan and approve again |
 | "GitHub is not connected. The only issue here is number 1" | import issue 1 |
-| The baseline is inconclusive, or many "infrastructure" results | the machine is overloaded. Close other work or use `--trials 1` |
+| The baseline is inconclusive, or many "infrastructure" results | the machine is overloaded. Close other work and run it again |
 | "This may take N model requests, and M are left" | the limit for 24 hours is too low for this plan. Take one fix, wait, or lower `FORKCAST_LOOP_REQUESTS` |
 | "AgentRun.adapter ... does not list" | the contract does not know the built-in agent yet, so its runs could not be saved |
 | The run ended at its time limit | raise the seconds in the plan. `FORKCAST_MAX_RUN_SECONDS` is the ceiling |
 
-Stopping the server with Ctrl-C or SIGTERM ends a running experiment, removes its sandboxes and records why. If the process is killed instead, the next start does the same clean-up.
+Stopping the server with Ctrl-C or SIGTERM ends a running experiment, removes its sandboxes and records why. If the process is killed instead, the shops under test end by themselves, and the next start removes the sandboxes, ends what an agent may have left running, and closes the experiment as failed.

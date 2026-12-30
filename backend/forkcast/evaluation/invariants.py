@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import NamedTuple
 
 from ..contracts.models import InvariantId, InvariantResult, StoreOrder, StoreState, Verdict
+from .assets import Fixture
 from .replay import DISCONNECTED, NO_ANSWER, Answer
 
 CONTRACT_ANSWERS: dict[int, str | None] = {
@@ -16,13 +18,22 @@ CONTRACT_ANSWERS: dict[int, str | None] = {
 }
 
 
+class Wish(NamedTuple):
+    """What one request asked for. The order, the answer and the charge all have to say the same."""
+
+    buyer_id: str
+    item_id: str
+    quantity: int
+
+
 @dataclass(frozen=True, slots=True)
 class Observation:
     """Everything the checks may look at. None of it is the application's own account of itself."""
 
+    fixture: Fixture
     state: StoreState
     answers: Sequence[Answer]
-    requests: dict[str, tuple[str, int]]
+    requests: Mapping[str, Wish]
     restarted: bool = False
     loses_answers: bool = False
     probe_problems: list[str] = field(default_factory=list)
@@ -39,8 +50,29 @@ class Observation:
         return [o for o in self.state.orders if o.status == "confirmed"]
 
     @property
+    def shelves(self) -> list[Shelf]:
+        others = self.state.other_stock
+        shelves = [
+            (self.fixture.item_id, self.state.initial_stock, self.state.stock),
+            *((i.item_id, i.stock, others.get(i.item_id, 0)) for i in self.fixture.others),
+        ]
+        return [
+            Shelf(name, before, after, [o for o in self.confirmed if o.item_id == name])
+            for name, before, after in shelves
+        ]
+
+
+class Shelf(NamedTuple):
+    """One item: what there was, what is left, and the confirmed orders for it."""
+
+    item_id: str
+    initial: int
+    stock: int
+    orders: list[StoreOrder]
+
+    @property
     def sold(self) -> int:
-        return sum(o.quantity for o in self.confirmed)
+        return sum(o.quantity for o in self.orders)
 
 
 Finding = tuple[bool, str, str]
@@ -51,25 +83,34 @@ def _few(items: Sequence[str]) -> str:
     return shown if len(items) <= 3 else f"{shown} and {len(items) - 3} more"
 
 
+def _worst_shelf(seen: Observation, wrong: Callable[[Shelf], bool]) -> tuple[bool, Shelf, str]:
+    """The first item that breaks a rule, or the scarce one. Only other items are named."""
+    shelves = seen.shelves
+    bad = next((s for s in shelves if wrong(s)), None)
+    shelf = bad or shelves[0]
+    return bad is None, shelf, f"{shelf.item_id}: " if shelf is not shelves[0] else ""
+
+
 def _stock_never_negative(seen: Observation) -> Finding:
-    return seen.state.stock >= 0, "final stock of zero or more", f"final stock {seen.state.stock}"
+    held, shelf, name = _worst_shelf(seen, lambda s: s.stock < 0)
+    return held, "final stock of zero or more", f"{name}final stock {shelf.stock}"
 
 
 def _sales_within_stock(seen: Observation) -> Finding:
-    initial = seen.state.initial_stock
+    held, shelf, name = _worst_shelf(seen, lambda s: s.sold > s.initial)
     return (
-        seen.sold <= initial,
-        f"at most {initial} sold",
-        f"{seen.sold} sold in {len(seen.confirmed)} confirmed orders",
+        held,
+        f"{name}at most {shelf.initial} sold",
+        f"{name}{shelf.sold} sold in {len(shelf.orders)} confirmed orders",
     )
 
 
 def _stock_reconciles(seen: Observation) -> Finding:
-    initial, stock = seen.state.initial_stock, seen.state.stock
+    held, shelf, name = _worst_shelf(seen, lambda s: s.initial != s.stock + s.sold)
     return (
-        initial == stock + seen.sold,
-        f"stock plus confirmed quantity equals {initial}",
-        f"stock {stock} plus confirmed {seen.sold} is {stock + seen.sold}",
+        held,
+        f"{name}stock plus confirmed quantity equals {shelf.initial}",
+        f"{name}stock {shelf.stock} plus confirmed {shelf.sold} is {shelf.stock + shelf.sold}",
     )
 
 
@@ -90,7 +131,7 @@ def _no_orphan_order(seen: Observation) -> Finding:
     strangers = [
         o.order_id
         for o in seen.confirmed
-        if seen.requests.get(o.request_id) != (o.buyer_id, o.quantity)
+        if seen.requests.get(o.request_id) != (o.buyer_id, o.item_id, o.quantity)
     ]
     return (
         not strangers,
@@ -108,10 +149,29 @@ def _charges_match_orders(seen: Observation) -> Finding:
         problems.append(f"{unpaid.total()} confirmed orders without a live charge")
     if unfilled:
         problems.append(f"{unfilled.total()} live charges without an order")
+    owed = {
+        name: seen.fixture.price(wish.item_id) * wish.quantity
+        for name, wish in seen.requests.items()
+    }
+    wrong = [
+        f"{c.amount_cents} instead of {owed[c.request_id]}"
+        for c in seen.state.charges
+        if c.captured and c.amount_cents != owed.get(c.request_id, c.amount_cents)
+    ]
+    if wrong:
+        problems.append(f"{len(wrong)} charges of a wrong amount in cents, such as {wrong[0]}")
     return (
         not problems,
-        "live charges and confirmed orders match one to one",
+        "live charges and confirmed orders match one to one, each for price times quantity",
         "; ".join(problems) or f"{ordered.total()} orders, {charged.total()} live charges",
+    )
+
+
+def describes(body: Mapping[str, object], order_id: str, request_id: str, wish: Wish) -> bool:
+    """True when an answer holds the six agreed fields with what was asked for."""
+    agreed = {"request_id": request_id, "status": "confirmed", **wish._asdict()}
+    return str(body.get("order_id")) == order_id and all(
+        body.get(name) == value for name, value in agreed.items()
     )
 
 
@@ -123,13 +183,10 @@ def _responses_truthful(seen: Observation) -> Finding:
         body = answer.body or {}
         if answer.status in (200, 201):
             order = orders.get(str(body.get("order_id")))
+            wish = seen.requests.get(answer.request_id)
             if order is None or order.request_id != answer.request_id:
                 problems.append(f"{answer.outcome} names an order that is not in the database")
-            elif (body.get("status"), body.get("quantity"), body.get("request_id")) != (
-                "confirmed",
-                order.quantity,
-                order.request_id,
-            ):
+            elif wish is None or not describes(body, order.order_id, order.request_id, wish):
                 problems.append(f"{answer.outcome} describes its order wrongly")
             told.add(answer.request_id)
         elif answer.status is not None:

@@ -25,6 +25,7 @@ def coding_prompt(task: AgentTask, *, app_dir: str, test_command: Sequence[str])
     return "\n".join(
         [
             "Implement one design in the application in the current directory.",
+            "Read its README.md first. It states everything that the service has to keep true.",
             "",
             f"Base commit: {spec.base_commit}",
             f"You have about {task.timeout_s} seconds. Finish early with a complete change.",

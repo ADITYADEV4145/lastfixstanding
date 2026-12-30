@@ -16,7 +16,8 @@ from .patches import (
     apply_patch,
     parse_patch,
 )
-from .runtime import LocalRuntime, LocalRuntimeFactory, read_store
+from .runtime import LocalRuntime, LocalRuntimeFactory
+from .store import read_store
 from .tree import tree_digest
 from .workload import HarnessTiming
 

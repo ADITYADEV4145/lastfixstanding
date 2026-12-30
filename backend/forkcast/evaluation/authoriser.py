@@ -26,6 +26,7 @@ class Ledger:
     max_in_flight: int
     abandoned: int
     voids: int
+    refused: int
     opened_by: str | None
     idle_ms: int
 
@@ -85,7 +86,10 @@ class HttpAuthoriserChannel:
         raw = (await self._call("GET")).json()
         charges = [
             StoreCharge(
-                charge_id=c["charge_id"], request_id=c["request_id"], captured=c["captured"]
+                charge_id=c["charge_id"],
+                request_id=c["request_id"],
+                amount_cents=c["amount_cents"],
+                captured=c["captured"],
             )
             for c in raw.pop("charges")
         ]

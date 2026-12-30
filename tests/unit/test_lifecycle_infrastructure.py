@@ -1,9 +1,14 @@
 """Mocked: checks the scripts' decisions against FakeSprites. Nothing here reaches Fly.io."""
 
+# ruff: noqa: S603, S607
+
 from __future__ import annotations
 
 import asyncio
 import shlex
+import signal
+import subprocess
+import time
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -50,6 +55,7 @@ async def test_the_smoke_script_cleans_up_after_a_failure(fake: FakeSprites) -> 
 
 
 INSTALL, SECRET = sprites_admin._install, sprites_admin._secret
+END_SERVER = sprites_admin.END_SERVER
 PHRASE = "a long enough phrase"
 FREE = sprites_admin.chosen_settings("openrouter-free", None, "acme/shop")
 
@@ -339,3 +345,23 @@ async def test_teardown_removes_only_our_own(
     assert names == ["fcx-cand-exp-1-1", "fcx-tmpl-exp-1", HUB]
     await sprites_admin.teardown(api, yes=True, keep_hub=False)
     assert "nothing of Forkcast's" in capsys.readouterr().out
+
+
+def test_only_the_marked_server_is_ended(tmp_path: Path) -> None:
+    note = tmp_path / "server.pid"
+    end = [str(note) if part == sprites_admin.SERVER_NOTE else part for part in END_SERVER]
+    start = f'export {sprites_admin.SERVER_MARK}; echo "$$" >"$0"; exec sleep 60'
+    server = subprocess.Popen(["sh", "-c", start, str(note)])
+    stranger = subprocess.Popen(["sleep", "60"])
+    try:
+        while b"sleep" not in Path(f"/proc/{server.pid}/cmdline").read_bytes()[:6]:
+            time.sleep(0.01)
+        assert subprocess.run(end, check=False).returncode == 0
+        assert server.wait(5) == -signal.SIGTERM
+        note.write_text(str(stranger.pid))
+        assert subprocess.run(end, check=False).returncode != 0
+        assert stranger.poll() is None
+    finally:
+        for process in (server, stranger):
+            process.kill()
+            process.wait()

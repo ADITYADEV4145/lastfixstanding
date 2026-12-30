@@ -1,10 +1,18 @@
 {
-  "fixture_id": "lastdrop-v1",
+  "fixture_id": "lastdrop-v2",
   "item": {
     "item_id": "last-drop",
     "name": "Last Drop Hoodie",
     "price_cents": 4900
   },
+  "other_items": [
+    {
+      "item_id": "canvas-tote",
+      "name": "Canvas Tote",
+      "price_cents": 1800,
+      "stock": 12
+    }
+  ],
   "orders": [],
   "tables": {
     "items": ["item_id", "name", "stock", "price_cents"],

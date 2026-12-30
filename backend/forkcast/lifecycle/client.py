@@ -133,14 +133,14 @@ class SpritesApi:
             self.watch(_kind_of_call(method, path), time.monotonic() - started)
 
     async def get(self, path: str, **params: str) -> Any:
-        return (await self._send("GET", path, params=params, repeat=True)).json()
+        return (await self._send("GET", path, params=params, repeat=True, wants_json=True)).json()
 
     async def list_sprites(self, prefix: str) -> list[Json]:
         found: list[Json] = []
         params = {"max_results": "100", **({"prefix": prefix} if prefix else {})}
         for _ in range(50):
             page = await self.get("/sprites", **params)
-            found += page["sprites"]
+            found += _items(page, "sprites", "name")
             token = page.get("next_continuation_token")
             if not page.get("has_more") or not token:
                 return found
@@ -151,14 +151,15 @@ class SpritesApi:
         return _object(await self.get(f"/sprites/{_seg(name)}"))
 
     async def create_sprite(self, body: Json) -> Json:
-        return _object((await self._send("POST", "/sprites", body=body)).json())
+        return _object((await self._send("POST", "/sprites", body=body, wants_json=True)).json())
 
     async def delete_sprite(self, name: str) -> None:
         await self._send("DELETE", f"/sprites/{_seg(name)}", repeat=True)
 
     async def set_labels(self, name: str, labels: Sequence[str]) -> Json:
         body = {"labels": list(labels)}
-        response = await self._send("PUT", f"/sprites/{_seg(name)}", body=body, repeat=True)
+        path = f"/sprites/{_seg(name)}"
+        response = await self._send("PUT", path, body=body, repeat=True, wants_json=True)
         return _object(response.json())
 
     async def set_network_policy(self, name: str, rules: Sequence[Mapping[str, Any]]) -> None:
@@ -166,8 +167,7 @@ class SpritesApi:
         await self._send("POST", f"/sprites/{_seg(name)}/policy/network", body=body, repeat=True)
 
     async def get_network_policy(self, name: str) -> list[Json]:
-        body = await self.get(f"/sprites/{_seg(name)}/policy/network")
-        return list(body["rules"])
+        return _items(await self.get(f"/sprites/{_seg(name)}/policy/network"), "rules")
 
     async def put_service(self, name: str, service: str, definition: Json) -> None:
         path = f"/sprites/{_seg(name)}/services/{_seg(service)}"
@@ -192,7 +192,9 @@ class SpritesApi:
         )
 
     async def list_checkpoints(self, name: str) -> list[Json]:
-        return list(await self.get(f"/sprites/{_seg(name)}/checkpoints"))
+        return _items(
+            {"checkpoints": await self.get(f"/sprites/{_seg(name)}/checkpoints")}, "checkpoints"
+        )
 
     async def create_checkpoint(self, name: str, checkpoint_id: str, comment: str) -> list[Json]:
         body = {"id": checkpoint_id, "comment": comment.encode()[:512].decode(errors="ignore")}
@@ -208,7 +210,7 @@ class SpritesApi:
         return _object(events[-1].get("sprite") or {})
 
     async def list_exec_sessions(self, name: str) -> list[Json]:
-        return list((await self.get(f"/sprites/{_seg(name)}/exec"))["sessions"])
+        return _items(await self.get(f"/sprites/{_seg(name)}/exec"), "sessions", "id")
 
     async def kill_exec_session(self, name: str, session_id: str) -> None:
         path = f"/sprites/{_seg(name)}/exec/{_seg(session_id)}/kill"
@@ -265,8 +267,9 @@ class SpritesApi:
         params = {"page_size": "100"}
         for _ in range(50):
             page = await self.get("/service-grants", **params)
-            found += page["data"]
-            token = (page.get("pagination") or {}).get("next_page_token")
+            found += _items(page, "data", "id")
+            pagination = page.get("pagination")
+            token = pagination.get("next_page_token") if isinstance(pagination, dict) else None
             if not token:
                 return found
             params["page_token"] = token
@@ -335,10 +338,11 @@ class SpritesApi:
         body: Json | None = None,
         content: bytes | None = None,
         repeat: bool = False,
+        wants_json: bool = False,
     ) -> httpx.Response:
         """`repeat` marks calls that are safe to send again after a lost connection."""
         with explained(method, path), self._watched(method, path):
-            return await self._attempt(method, path, params, body, content, repeat)
+            return await self._attempt(method, path, params, body, content, repeat, wants_json)
 
     async def _attempt(
         self,
@@ -348,6 +352,7 @@ class SpritesApi:
         body: Json | None,
         content: bytes | None,
         repeat: bool,
+        wants_json: bool,
     ) -> httpx.Response:
         for attempt in range(self.config.attempts):
             last = attempt + 1 == self.config.attempts
@@ -368,7 +373,13 @@ class SpritesApi:
                     raise ProviderBusy("the Sprites API cannot be reached") from error
                 raise StreamInterrupted("the connection was lost before an answer") from error
             if response.status_code < 400:
-                return response
+                if not wants_json or _is_json(response):
+                    return response
+                # A proxy or an error page in between. The call itself may have worked.
+                if not repeat or last:
+                    raise StreamInterrupted("the answer is not JSON")
+                await self._pause(attempt, None)
+                continue
             failure = _http_error(response)
             if last or not isinstance(failure, ProviderBusy):
                 raise failure
@@ -416,7 +427,7 @@ def _doing(method: str, path: str) -> str:
         ("GET", "exec"): "listing the commands of",
         ("POST", "fork"): "forking",
         ("POST", "checkpoint"): "saving a checkpoint of",
-        ("GET", "checkpoints"): "listing the checkpoints of",
+        ("GET", "checkpoints", "id"): "listing the checkpoints of",
         ("POST", "policy/network"): "setting the network rules of",
         ("GET", "policy/network"): "reading the network rules of",
         ("POST", "stop"): "stopping",
@@ -536,6 +547,23 @@ def _decode(event: Json, key: str) -> bytes:
         return base64.b64decode(text, validate=True)
     except (binascii.Error, ValueError):
         raise StreamInterrupted(f"{key} is not the base64 that was asked for") from None
+
+
+def _is_json(response: httpx.Response) -> bool:
+    try:
+        response.json()
+    except ValueError:
+        return False
+    return True
+
+
+def _items(body: Any, key: str, needed: str | None = None) -> list[Json]:
+    found = body.get(key) if isinstance(body, dict) else None
+    if not isinstance(found, list) or not all(
+        isinstance(item, dict) and (needed is None or needed in item) for item in found
+    ):
+        raise StreamInterrupted(f"the answer has no list of {key}")
+    return found
 
 
 def _object(body: Any) -> Json:

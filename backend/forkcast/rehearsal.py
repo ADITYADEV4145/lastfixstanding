@@ -1,4 +1,4 @@
-"""A run with no model. Patches written by hand stand in for the planner and the coding agent."""
+"""A run that asks no model. Patches from a folder stand in for the planner and the coding agent."""
 
 from __future__ import annotations
 
@@ -23,9 +23,9 @@ from .planner.planner import HypothesisDraft, PlanDraft, PlannerError
 from .settings import REPO_ROOT
 
 FOLDER = REPO_ROOT / "rehearsal"
-PLANNED_BY = "rehearsal, no model"
-WRITTEN_BY = "no model, patch written by hand"
-NOTICE = "Written by hand for the rehearsal, not by a model."
+PLANNED_BY = "rehearsal, prepared in advance"
+WRITTEN_BY = "prepared in advance, not written by a coding agent during this run"
+NOTICE = "Prepared in advance, not written by a coding agent during this run."
 ISSUE_NUMBER = 1
 
 SetName = Literal["mixed", "no-winner"]
@@ -38,7 +38,7 @@ class _Catalogue(Contract):
 
 
 class Fixes:
-    """The hand-written fixes of one set, in the order in which a plan offers them."""
+    """The prepared fixes of one set, in the order in which a plan offers them."""
 
     def __init__(self, name: SetName, folder: Path = FOLDER) -> None:
         catalogue = _Catalogue.model_validate_json((folder / "fixes.json").read_bytes())
@@ -91,7 +91,9 @@ class RehearsalAgent:
         body = self._fixes.patch(task.hypothesis.title)
         if body is None:
             raise LifecycleError("this plan was not made by the rehearsal, so it has no patch")
-        await on_log("Rehearsal: applying a patch written by hand. No coding agent is running.")
+        await on_log(
+            "Rehearsal: applying a patch that was prepared in advance. No coding agent is running."
+        )
         started = time.monotonic()
         done = await self._lifecycle.exec(
             sandbox,
@@ -144,7 +146,7 @@ class IssueFile:
 
 
 def is_rehearsal(record: ExperimentView | DemoReport) -> bool:
-    """True when anything in the record was written by hand instead of by a coding agent."""
+    """True when anything in the record was prepared instead of made by the planner or an agent."""
     view = record.experiment if isinstance(record, DemoReport) else record
     return (
         view.spec.planner_model == PLANNED_BY

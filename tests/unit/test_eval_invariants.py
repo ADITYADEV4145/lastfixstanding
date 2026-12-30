@@ -8,28 +8,33 @@ from forkcast.contracts.models import (
     StoreState,
     Verdict,
 )
-from forkcast.evaluation.invariants import Observation, check
+from forkcast.evaluation import HarnessAssets
+from forkcast.evaluation.invariants import Observation, Wish, check
 from forkcast.evaluation.replay import DISCONNECTED, GAVE_UP, NO_ANSWER, Answer, Replay
 
 I = InvariantId  # noqa: E741
+SHOP = HarnessAssets().fixture()
+HOODIE, TOTE = SHOP.item_id, SHOP.others[0]
 
 
-def order(n: int, request: str, *, status: str = "confirmed", quantity: int = 1) -> StoreOrder:
-    return StoreOrder(
-        order_id=f"o{n}", request_id=request, buyer_id="b", quantity=quantity, status=status
+def order(n: int, request: str, **changes: object) -> StoreOrder:
+    usual = {"buyer_id": "b", "item_id": HOODIE, "quantity": 1, "status": "confirmed"}
+    return StoreOrder(order_id=f"o{n}", request_id=request, **{**usual, **changes})
+
+
+def charge(request: str, *, cents: int = 4900, captured: bool = True) -> StoreCharge:
+    return StoreCharge(
+        charge_id=f"c-{request}", request_id=request, amount_cents=cents, captured=captured
     )
-
-
-def charge(request: str, *, captured: bool = True) -> StoreCharge:
-    return StoreCharge(charge_id=f"c-{request}", request_id=request, captured=captured)
 
 
 def answer(outcome: str, request: str, body: dict[str, object] | None = None) -> Answer:
     return Answer("b", request, outcome, body, 1.0)
 
 
-def bought(n: int, request: str, outcome: str = "201") -> Answer:
-    body = {"order_id": f"o{n}", "request_id": request, "quantity": 1, "status": "confirmed"}
+def bought(n: int, request: str, outcome: str = "201", **changes: object) -> Answer:
+    usual = {"item_id": HOODIE, "buyer_id": "b", "quantity": 1, "status": "confirmed"}
+    body = {"order_id": f"o{n}", "request_id": request, **usual, **changes}
     return answer(outcome, request, body)
 
 
@@ -43,17 +48,20 @@ def failing(
     orders: list[StoreOrder] | None = None,
     charges: list[StoreCharge] | None = None,
     answers: list[Answer] | None = None,
+    totes: int = TOTE.stock,
     **extra: bool,
 ) -> dict[InvariantId, Verdict]:
     seen = Observation(
+        fixture=SHOP,
         state=StoreState(
             initial_stock=initial,
             stock=stock,
+            other_stock={TOTE.item_id: totes},
             orders=[order(1, "r1")] if orders is None else orders,
             charges=[charge("r1")] if charges is None else charges,
         ),
         answers=[bought(1, "r1"), SOLD_OUT] if answers is None else answers,
-        requests={"r1": ("b", 1), "r2": ("b", 1)},
+        requests={"r1": Wish("b", HOODIE, 1), "r2": Wish("b", HOODIE, 1)},
         **extra,
     )
     results = check(seen, list(InvariantId))
@@ -76,6 +84,12 @@ def test_unfinished_orders_do_not_count_as_sales() -> None:
         ({"charges": []}, {I.CHARGES_MATCH_ORDERS}),
         ({"charges": [charge("r1", captured=False)]}, {I.CHARGES_MATCH_ORDERS}),
         ({"charges": [charge("r1"), charge("r2")]}, {I.CHARGES_MATCH_ORDERS}),
+        ({"charges": [charge("r1", cents=1)]}, {I.CHARGES_MATCH_ORDERS}),
+        ({"totes": TOTE.stock - 1}, {I.STOCK_RECONCILES}),
+        ({"totes": -1}, {I.STOCK_NEVER_NEGATIVE, I.STOCK_RECONCILES}),
+        ({"orders": [order(1, "r1", buyer_id="guest")]}, {I.NO_ORPHAN_ORDER}),
+        ({"answers": [bought(1, "r1", buyer_id="guest")]}, {I.RESPONSES_TRUTHFUL}),
+        ({"answers": [bought(1, "r1", item_id=TOTE.item_id)]}, {I.RESPONSES_TRUTHFUL}),
         (
             {"initial": 2, "orders": [order(1, "r1"), order(2, "r1")]},
             {I.IDEMPOTENT_REQUESTS, I.CHARGES_MATCH_ORDERS},

@@ -30,6 +30,25 @@ class Buyer:
 
 
 @dataclass(frozen=True, slots=True)
+class Invalid:
+    """A request that a shop has to refuse, sent before the workload."""
+
+    what: str
+    quantity: int
+    status: int
+    unknown_item: bool = False
+
+
+INVALID = (
+    Invalid("a quantity of 0", 0, 422),
+    Invalid("a quantity of -1", -1, 422),
+    Invalid("an unknown item", 1, 404, unknown_item=True),
+)
+# After the workload one buyer takes this many of an item that nobody else wanted.
+OTHER_QUANTITY = 2
+
+
+@dataclass(frozen=True, slots=True)
 class Trace:
     """Everything the replayer will send, fixed by the case and the seed before it starts."""
 
@@ -67,6 +86,8 @@ def build_trace(case: WorkloadCase, seed: int, timing: HarnessTiming) -> Trace:
         "buyers": [asdict(b) for b in buyers],
         "give_up_ms": give_up,
         "probe": ids[-1],
+        "invalid": [asdict(i) for i in INVALID],
+        "other_quantity": OTHER_QUANTITY,
     }
     return Trace(
         buyers=buyers,

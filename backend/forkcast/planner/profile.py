@@ -31,31 +31,38 @@ class ApprovedRequirement:
 
 
 LASTDROP_SUMMARY = """\
-LastDrop is a small checkout API in FastAPI with SQLite. It sells one item that has one unit in \
-stock. POST /purchase takes item_id, buyer_id, request_id and quantity. The baseline reads the \
-stock, then calls an external authoriser through app/authoriser_client.py, then writes the order \
-and the new stock in separate steps. The authoriser captures a charge for a request_id, can \
-decline or fail, repeats its answer for a repeated request_id, and can void a captured charge. \
-The service may run with several worker processes that share one database file, and it may be \
-killed and restarted while an authorisation is outstanding. Answers: 201 for a new order, 200 \
-with the same order for a repeated request_id, 409 sold out, 402 declined, 503 authoriser \
-unavailable. The columns of the items and orders tables must stay; new columns, tables and \
-indexes are allowed."""
+LastDrop is a small checkout API in FastAPI with SQLite. It sells a hoodie that has one unit in \
+stock, and a tote bag that nobody fights over. POST /purchase takes item_id, buyer_id, \
+request_id and quantity. The baseline reads the stock, then calls an external authoriser through \
+app/authoriser_client.py, then writes the order and the new stock in separate steps. The \
+authoriser captures a charge for a request_id, can decline or fail, repeats its answer for a \
+repeated request_id, and can void a captured charge. The service may run with several worker \
+processes that share one database file, and it may be killed and restarted while an \
+authorisation is outstanding. Answers: 201 for a new order, 200 with the same order for a \
+repeated request_id, 409 sold out, 402 declined, 503 authoriser unavailable, 422 for a quantity \
+below 1, 404 for an unknown item. The columns of the items and orders tables must stay; new \
+columns, tables and indexes are allowed."""
 
 _INVARIANTS = {
     InvariantId.STOCK_NEVER_NEGATIVE: "Final stock is zero or more.",
     InvariantId.SALES_WITHIN_STOCK: "Confirmed quantity never exceeds the initial stock.",
     InvariantId.STOCK_RECONCILES: (
-        "Initial stock equals final stock plus confirmed quantity once recovery has settled."
+        "For every item, initial stock equals final stock plus confirmed quantity once recovery "
+        "has settled."
     ),
     InvariantId.IDEMPOTENT_REQUESTS: "Each request_id has at most one confirmed order.",
-    InvariantId.NO_ORPHAN_ORDER: "Every confirmed order belongs to a request that was sent.",
+    InvariantId.NO_ORPHAN_ORDER: (
+        "Every confirmed order belongs to a request that was sent, with its buyer, item and "
+        "quantity."
+    ),
     InvariantId.CHARGES_MATCH_ORDERS: (
-        "Captured charges that were not voided match confirmed orders one to one by request_id."
+        "Captured charges that were not voided match confirmed orders one to one by request_id, "
+        "each for the item's price times the quantity."
     ),
     InvariantId.RESPONSES_TRUTHFUL: (
-        "Every 200 or 201 names an order that is confirmed in the database. Repeating a finished "
-        "request returns 200 with its order, and a lone buyer is served while stock is left."
+        "Every 200 or 201 shows an order as it is confirmed in the database. Repeating a finished "
+        "request returns 200 with its order, a lone buyer is served while stock is left, and a "
+        "quantity below 1 or an unknown item is refused with 422 or 404 and changes nothing."
     ),
 }
 
@@ -64,7 +71,7 @@ def lastdrop_profile(
     *,
     fixture_digest: str,
     lockfile_digest: str,
-    fixture_id: str = "lastdrop-v1",
+    fixture_id: str = "lastdrop-v2",
     test_command: tuple[str, ...] = (".venv/bin/python", "-m", "pytest", "-q"),
     trials: int = 3,
 ) -> TargetProfile:

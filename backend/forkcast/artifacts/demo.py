@@ -27,7 +27,13 @@ log = logging.getLogger("forkcast.artifacts")
 MAX_PATCH_TEXT = 200_000
 NO_LIMIT = 1_000_000_000
 PUBLISHABLE = frozenset({ExperimentState.COMPLETED, ExperimentState.INCONCLUSIVE})
-_PRIVATE_PATH = re.compile(r"/(?:home|root|Users|tmp|var|private)/[^\s\"'`,;:)\]}]*")
+_REST = r"/[^\s\"'`,;:)\]}]*"
+_PRIVATE_PATH = re.compile(
+    rf"/(?:home|root|Users|tmp|var|private){_REST}"
+    # These are also ordinary folder names, so they only count at the start of a path.
+    rf"|(?<![\w.-])/(?:workspaces?|mnt|media|data|opt|srv|Volumes|projects?|repos?|code|sandbox)"
+    rf"{_REST}"
+)
 
 
 class NotPublishable(Exception):

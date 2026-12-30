@@ -59,10 +59,16 @@ class Replayer:
         self.expect_restart = False
 
     async def send(
-        self, buyer_id: str, request_id: str, quantity: int, timeout_ms: int | None = None
+        self,
+        buyer_id: str,
+        request_id: str,
+        quantity: int,
+        timeout_ms: int | None = None,
+        *,
+        item_id: str | None = None,
     ) -> Answer:
         body = {
-            "item_id": self._item_id,
+            "item_id": item_id or self._item_id,
             "buyer_id": buyer_id,
             "request_id": request_id,
             "quantity": quantity,

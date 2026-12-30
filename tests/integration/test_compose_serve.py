@@ -20,8 +20,9 @@ import httpx
 import pytest
 from forkcast.compose import head_commit
 from forkcast.compose.passphrase import digest
+from forkcast.compose.public import IMPORTED
 from forkcast.contracts.models import DemoReport, ExperimentState, ExperimentView
-from forkcast.rehearsal import is_rehearsal
+from forkcast.rehearsal import WRITTEN_BY, is_rehearsal
 
 PHRASE = "a phrase for the tests"
 HEADERS = {"x-forkcast-request": "1"}
@@ -171,11 +172,11 @@ def test_a_rehearsal_measures_real_differences(finished: ExperimentView) -> None
 
 
 def test_a_rehearsal_cannot_pass_for_the_work_of_an_agent(finished: ExperimentView) -> None:
-    assert finished.spec.planner_model == "rehearsal, no model"
+    assert finished.spec.planner_model == "rehearsal, prepared in advance"
     assert {r.adapter for r in finished.agent_runs} == {"fake"}
-    assert {r.model for r in finished.agent_runs} == {"no model, patch written by hand"}
+    assert {r.model for r in finished.agent_runs} == {WRITTEN_BY}
     assert {p.origin for p in finished.patches} == {"test_only"}
-    assert all("Written by hand" in h.rationale for h in finished.spec.hypotheses)
+    assert all("Prepared in advance" in h.rationale for h in finished.spec.hypotheses)
 
 
 def test_the_report_is_public_only_after_an_export(place: Place, finished: ExperimentView) -> None:
@@ -200,9 +201,13 @@ def test_the_report_is_public_only_after_an_export(place: Place, finished: Exper
 
     other = Place(place.folder / "elsewhere")
     assert other.call("import-demo", str(public)).returncode == 2
-    assert other.call("import-demo", str(public), "--allow-rehearsal").returncode == 0
+    taken = other.call("import-demo", str(public), "--allow-rehearsal")
+    assert taken.returncode == 0 and "origin was not checked" in taken.stdout, taken.stderr
     copy = other.folder / "data" / "rehearsal" / "public" / "demo.json"
-    assert copy.read_bytes() == public.read_bytes()
+    shown_there = DemoReport.model_validate_json(copy.read_bytes())
+    assert shown_there.experiment.decision is not None
+    assert shown_there.experiment.decision.coverage_limits.pop() == IMPORTED
+    assert shown_there == report
 
 
 def test_replay_writes_the_patches_and_the_command(place: Place, finished: ExperimentView) -> None:
@@ -242,7 +247,7 @@ def test_a_headless_run_refuses_a_wrong_digest(tmp_path: Path) -> None:
     planned = place.call("run")
     assert planned.returncode == 3, planned.stderr
     assert "Nothing has run yet" in planned.stdout
-    assert "Rehearsal. Written by hand" in planned.stdout
+    assert "Rehearsal. Prepared in advance" in planned.stdout
     refused = place.call("run", "--approve", "0" * 64)
     assert refused.returncode == 2
     assert "nothing was approved and nothing ran" in refused.stderr

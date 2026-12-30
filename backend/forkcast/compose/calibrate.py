@@ -4,7 +4,7 @@
     python -m forkcast.compose.calibrate --yes    does it, for a few cents of Fly.io credit
 
 It asks no model. It has to run on the hub, because forks reach the authoriser there. The receipt
-goes to var/receipts and holds names, times and verdicts, no secrets.
+goes to `receipts` in the data folder and holds names, times and verdicts, no secrets.
 """
 
 from __future__ import annotations

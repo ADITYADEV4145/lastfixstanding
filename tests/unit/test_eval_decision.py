@@ -174,6 +174,30 @@ def test_separate_trials_and_a_gap_beyond_the_noise_floor_decide() -> None:
     assert "a is clearly ahead on p95_latency_ms" in made.explanation
 
 
+@pytest.mark.parametrize("trials", [1, 2])
+def test_with_fewer_than_three_trials_speed_decides_nothing(trials: int) -> None:
+    spec = make_spec("a", "b", trials=trials)
+    slow_and_small = full_run(spec, "a", ms=900)
+    results = control(spec) + slow_and_small + full_run(spec, "b", ms=90)
+    made = evaluator().decide(spec, results, patches("a", "b", lines={"a": 5, "b": 50}), [])
+    assert made.recommended_candidate == "a"
+    assert "Fewer than 3 trials were run" in made.explanation
+    assert "ahead" not in made.explanation
+    assert any("Fewer than 3 trials" in line for line in made.coverage_limits)
+
+    sound = full_run(spec, "control", ms=900) + full_run(spec, "a", ms=90)
+    alone = make_spec("a", trials=trials)
+    assert evaluator().decide(alone, sound, patches("a"), []).outcome is DecisionOutcome.NO_WINNER
+
+
+def test_patch_size_needs_no_trials() -> None:
+    spec = make_spec("a", "b", trials=1, objective=Objective(metric="patch_lines", secondary=[]))
+    results = control(spec) + full_run(spec, "a") + full_run(spec, "b")
+    made = evaluator().decide(spec, results, patches("a", "b", lines={"a": 5, "b": 50}), [])
+    assert made.recommended_candidate == "a"
+    assert "Fewer than" not in " ".join([made.explanation, *made.coverage_limits])
+
+
 def test_a_tie_is_judged_against_the_leader_only() -> None:
     spec = make_spec("a", "b", "c")
     results = control(spec) + by_trial(spec, "a", 100, 110, 150)
