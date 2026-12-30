@@ -3,10 +3,33 @@ import { SampleBanner } from "#transport";
 import { Header } from "@/components/header";
 import "./globals.css";
 
+const title = "Forkcast: run every fix before you pick one";
+const description =
+  "Forkcast forks one saved computer for every possible fix to a bug, has a coding agent write each one, and runs the same tests on all of them. Read a recorded run and check the evidence.";
+// Link previews need a full address, and only the person who deploys knows it.
+const site = process.env.FORKCAST_SITE_URL;
+
 export const metadata: Metadata = {
-  title: { default: "Forkcast", template: "%s | Forkcast" },
-  description:
-    "Forks one saved computer for every possible fix, attacks each fix with the same workload, and keeps the evidence.",
+  ...(site && { metadataBase: new URL(site) }),
+  title: { default: title, template: "%s | Forkcast" },
+  description,
+  openGraph: {
+    type: "website",
+    siteName: "Forkcast",
+    title,
+    description,
+    ...(site && {
+      images: [
+        {
+          url: "/social-card.png",
+          width: 1200,
+          height: 630,
+          alt: "Don\u2019t predict the future. Run it. One saved box with three branches, two of them stopped.",
+        },
+      ],
+    }),
+  },
+  twitter: { card: "summary_large_image", ...(site && { images: ["/social-card.png"] }) },
 };
 
 export const viewport: Viewport = { themeColor: "#0f141c", colorScheme: "dark" };

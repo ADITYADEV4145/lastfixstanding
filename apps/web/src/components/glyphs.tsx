@@ -96,14 +96,14 @@ export function LaneTag({ tag, tone, small }: { tag: string; tone: LaneTone; sma
   );
 }
 
+/** One saved box, two branches: one carries on, one stops. */
 export function Mark({ size = 30 }: { size?: number }) {
   return (
     <svg viewBox="0 0 32 32" width={size} height={size} aria-hidden="true" fill="none">
-      <path d="M4 16h13" stroke="var(--color-base)" strokeWidth="3" />
-      <path d="M4 16c6 0 4 9.5 9 9.5h4" stroke="var(--color-base)" strokeWidth="3" />
-      <path d="M4 16c6 0 4-9.5 9-9.5h19" stroke="var(--color-blue)" strokeWidth="3" />
-      <path d="M22 1v3m0 5v22" stroke="var(--color-paper)" strokeWidth="3" />
-      <circle cx="4" cy="16" r="4" fill="var(--color-paper)" />
+      <path d="M7 16C15 16 11 7 19 7h13" stroke="var(--color-paper)" strokeWidth="4" />
+      <path d="M7 16c8 0 4 9 12 9" stroke="var(--color-paper)" strokeWidth="4" />
+      <path d="M19 20.5h9v9h-9z" fill="var(--color-fail)" />
+      <path d="M2 11h10v10H2z" fill="var(--color-paper)" />
     </svg>
   );
 }

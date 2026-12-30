@@ -4,7 +4,10 @@ import { Workspace } from "@/components/workspace";
 import { OwnerGate } from "@/components/owner-gate";
 import { Loading } from "@/components/states";
 
-export const metadata: Metadata = { title: "Workspace" };
+export const metadata: Metadata = {
+  title: "Workspace",
+  description: "Plan an experiment, approve it and start it.",
+};
 
 export default function Page() {
   return (

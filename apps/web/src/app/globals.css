@@ -183,6 +183,15 @@
     outline-offset: 3px;
   }
 
+  .react-flow__attribution {
+    background: transparent;
+    padding: 2px 6px;
+  }
+
+  .react-flow__attribution a {
+    color: var(--color-dim);
+  }
+
   .react-flow__handle {
     opacity: 0;
     pointer-events: none;
@@ -205,6 +214,11 @@
     animation-delay: calc(var(--at, 0) * 1ms);
   }
 
+  .grow {
+    transform-origin: left;
+    animation: grow 420ms ease-out backwards;
+  }
+
   .working {
     animation: working 1.6s ease-in-out infinite alternate;
   }
@@ -221,6 +235,12 @@
   from {
     opacity: 0;
     transform: translateX(-40px);
+  }
+}
+
+@keyframes grow {
+  from {
+    transform: scaleX(0);
   }
 }
 
