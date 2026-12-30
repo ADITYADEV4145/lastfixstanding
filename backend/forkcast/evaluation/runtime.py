@@ -4,95 +4,44 @@ import asyncio
 import contextlib
 import os
 import shutil
-import signal
 import socket
-import sqlite3
 import subprocess
 import sys
-import tempfile
 import time
 from pathlib import Path
 
 import httpx
-from pydantic import ValidationError
 
-from ..contracts.models import ExecutionMode, SandboxRef, StoreOrder, StoreState
+from ..contracts.models import ExecutionMode, SandboxRef, StoreState
+from ..leftovers import new_marker, new_scratch, sweep_scratch
+from . import keeper
 from .assets import APP_SUBDIR, Fixture, HarnessAssets
-from .errors import ApplicationStartError, InfrastructureError, StoreContractError
+from .errors import ApplicationStartError, InfrastructureError
+from .store import as_one_file, read_store, verify_clean_store
 from .tree import UnsafeTreeError, tree_digest
 
 START_TIMEOUT_S = 20
 LOG_TAIL_BYTES = 2_000
+MARKER = "FORKCAST_APP"
+KEEPER = [sys.executable, "-I", "-S", str(Path(keeper.__file__))]
 READY_LINE = b"Application startup complete"
 BOUND_LINE = b"Uvicorn running on"
-
-
-def read_store(path: Path, fixture: Fixture, initial_stock: int) -> StoreState:
-    """Reads the shop's tables without going through the application. Charges stay empty."""
-    for attempt in range(20):
-        try:
-            return _read_store(path, fixture, initial_stock)
-        except sqlite3.OperationalError as exc:
-            if "no such" in str(exc):
-                raise StoreContractError(str(exc)) from exc
-            time.sleep(0.02 * (attempt + 1))
-    # After a crash a journal may need a rollback, which a read-only connection cannot do.
-    with tempfile.TemporaryDirectory(prefix="forkcast-read-") as scratch:
-        for suffix in ("", "-journal", "-wal"):
-            part = path.with_name(path.name + suffix)
-            if part.exists():
-                shutil.copyfile(part, Path(scratch, path.name + suffix))
-        try:
-            return _read_store(Path(scratch, path.name), fixture, initial_stock, mode="rw")
-        except sqlite3.Error as exc:
-            raise StoreContractError(f"the database cannot be read: {exc}") from exc
-
-
-def _read_store(path: Path, fixture: Fixture, initial_stock: int, mode: str = "ro") -> StoreState:
-    conn = sqlite3.connect(f"{path.as_uri()}?mode={mode}", uri=True, timeout=2)
-    try:
-        conn.execute("BEGIN")
-        for table, columns in fixture.tables.items():
-            conn.execute(f"SELECT {', '.join(columns)} FROM {table} LIMIT 0")  # noqa: S608
-        items = conn.execute("SELECT item_id, stock FROM items").fetchall()
-        orders = conn.execute(
-            "SELECT order_id, request_id, buyer_id, quantity, status FROM orders ORDER BY rowid"
-        ).fetchall()
-    finally:
-        conn.close()
-    stock = dict(items).get(fixture.item_id)
-    if len(items) != 1 or not isinstance(stock, int):
-        raise StoreContractError("the items table no longer holds exactly the one seeded item")
-    try:
-        rows = [
-            StoreOrder(order_id=o, request_id=r, buyer_id=b, quantity=q, status=s)
-            for o, r, b, q, s in orders
-        ]
-    except ValidationError as exc:
-        raise StoreContractError("an order holds values of the wrong type") from exc
-    return StoreState(initial_stock=initial_stock, stock=stock, orders=rows, charges=[])
-
-
-def verify_clean_store(path: Path, fixture: Fixture, stock: int) -> None:
-    """A patch may extend the schema, but the seeded rows have to be the approved ones."""
-    try:
-        state = read_store(path, fixture, stock)
-        conn = sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)
-        try:
-            row = conn.execute("SELECT item_id, name, price_cents FROM items").fetchone()
-        finally:
-            conn.close()
-    except (StoreContractError, sqlite3.Error) as exc:
-        raise ApplicationStartError(f"the initial database is not usable: {exc}") from exc
-    expected = (fixture.item_id, fixture.name, fixture.price_cents)
-    if row != expected or state.stock != stock or state.orders:
-        raise ApplicationStartError("the initial database does not match the approved fixture")
 
 
 def _free_port() -> int:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         return int(sock.getsockname()[1])
+
+
+def _is_free(port: int) -> bool:
+    with socket.socket() as sock:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            sock.bind(("127.0.0.1", port))
+        except OSError:
+            return False
+    return True
 
 
 class LocalRuntime:
@@ -104,7 +53,10 @@ class LocalRuntime:
         self._app_dir = app_dir
         self._authoriser_url = authoriser_url
         self._fixture = fixture
-        self._scratch = Path(tempfile.mkdtemp(prefix="forkcast-run-"))
+        self.source_tree_sha256 = self._digest()
+        self._marker = new_marker(MARKER)
+        self._scratch = new_scratch(self._marker)
+        self._clean: dict[int, bytes] = {}
         self._process: subprocess.Popen[bytes] | None = None
         self._db = self._scratch / "trial" / "lastdrop.db"
         self._log = self._scratch / "server.log"
@@ -112,7 +64,6 @@ class LocalRuntime:
         self._workers = 1
         self._port = 0
         self.base_url = ""
-        self.source_tree_sha256 = self._digest()
 
     def _digest(self) -> str:
         try:
@@ -129,6 +80,7 @@ class LocalRuntime:
             "PATH": os.defpath,
             "HOME": str(self._scratch),
             "LANG": "C.UTF-8",
+            MARKER: self._marker.partition("=")[2],
             "PYTHONDONTWRITEBYTECODE": "1",
             "PYTHONNOUSERSITE": "1",
             "LASTDROP_DB": str(db),
@@ -142,59 +94,68 @@ class LocalRuntime:
         clean = await asyncio.to_thread(self._clean_store, initial_stock)
         shutil.rmtree(self._db.parent, ignore_errors=True)
         self._db.parent.mkdir()
-        shutil.copyfile(clean, self._db)
+        self._db.write_bytes(clean)
         self._initial_stock, self._workers = initial_stock, server_workers
         self._port = _free_port()
         self.base_url = f"http://127.0.0.1:{self._port}"
         await self._launch()
 
-    def _clean_store(self, stock: int) -> Path:
-        path = self._scratch / f"clean-{stock}" / "lastdrop.db"
-        if path.exists():
-            return path
-        path.parent.mkdir()
-        try:
-            done = subprocess.run(  # noqa: S603
-                [self._python(), "-m", "app.initdb", "--stock", str(stock)],
-                cwd=self._app_dir,
-                env=self._env(path),
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                timeout=START_TIMEOUT_S,
-                check=False,
-            )
-            if done.returncode != 0 or not path.exists():
-                tail = done.stdout[-LOG_TAIL_BYTES:].decode(errors="replace").strip()
-                raise ApplicationStartError(f"initdb failed: {tail[-400:]}")
-            verify_clean_store(path, self._fixture, stock)
-            _fold_wal(path)
-        except subprocess.TimeoutExpired as exc:
-            shutil.rmtree(path.parent)
-            raise ApplicationStartError("initdb did not finish") from exc
-        except ApplicationStartError:
-            shutil.rmtree(path.parent)
-            raise
-        except OSError as exc:
-            raise InfrastructureError(f"initdb could not be run: {exc}") from exc
-        return path
+    def _clean_store(self, stock: int) -> bytes:
+        """Made once. It is kept in memory, because the shop can write to every folder here."""
+        if stock not in self._clean:
+            self._clean[stock] = self._seed(stock)
+        return self._clean[stock]
 
-    async def _launch(self) -> None:
-        argv = [self._python(), "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1"]
-        argv += ["--port", str(self._port), "--workers", str(self._workers), "--no-access-log"]
+    def _seed(self, stock: int) -> bytes:
+        folder = self._scratch / f"clean-{stock}"
+        folder.mkdir()
+        path, log = folder / "lastdrop.db", folder / "initdb.log"
+        process = self._spawn(["-m", "app.initdb", "--stock", str(stock)], path, log)
         try:
-            with self._log.open("wb") as log:
-                self._process = subprocess.Popen(  # noqa: ASYNC220, S603
-                    argv,
-                    cwd=self._app_dir,
-                    env=self._env(self._db),
-                    stdin=subprocess.DEVNULL,
-                    stdout=log,
-                    stderr=subprocess.STDOUT,
-                    start_new_session=True,
-                )
+            code = process.wait(timeout=START_TIMEOUT_S)
+            if code != 0 or not path.exists():
+                raise ApplicationStartError(f"initdb failed: {_tail(log)[-400:]}")
+            verify_clean_store(path, self._fixture, stock)
+            return as_one_file(path)
+        except subprocess.TimeoutExpired as exc:
+            raise ApplicationStartError("initdb did not finish") from exc
+        finally:
+            self._end(process)
+            shutil.rmtree(folder, ignore_errors=True)
+
+    def _spawn(self, arguments: list[str], db: Path, log: Path) -> subprocess.Popen[bytes]:
+        """The keeper holds on to whatever the shop starts, and ends it if we are killed."""
+        argv = [*KEEPER, "run", str(log), str(self._scratch), self._python(), *arguments]
+        try:
+            return subprocess.Popen(  # noqa: S603
+                argv,
+                cwd=self._app_dir,
+                env=self._env(db),
+                stdin=subprocess.PIPE,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
         except OSError as exc:
             raise InfrastructureError(f"the application could not be launched: {exc}") from exc
+
+    def _end(self, process: subprocess.Popen[bytes]) -> None:
+        gone = keeper.end(self._marker)
+        if process.stdin is not None:
+            with contextlib.suppress(OSError):
+                process.stdin.close()
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            gone = False
+        if not gone:
+            raise InfrastructureError("some processes of the application could not be ended")
+
+    async def _launch(self) -> None:
+        argv = ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(self._port)]
+        argv += ["--workers", str(self._workers), "--no-access-log"]
+        self._log.unlink(missing_ok=True)
+        self._process = self._spawn(argv, self._db, self._log)
         try:
             await self._wait_healthy(self._process)
         except BaseException:
@@ -207,12 +168,13 @@ class LocalRuntime:
             while time.monotonic() < deadline:
                 if process.poll() is not None:
                     tail = self.log_tail()
-                    if "address already in use" in tail.lower():
+                    # The words alone prove nothing, because the shop can print them too.
+                    if "address already in use" in tail.lower() and not _is_free(self._port):
                         raise InfrastructureError("the chosen port was taken")
                     raise ApplicationStartError(f"the application exited at start: {tail[-400:]}")
                 # Every worker has to be up, or a two-process case would quietly run on one. The
                 # port has to be ours, or another application there would answer the health check.
-                log = self._log.read_bytes()
+                log = self._log.read_bytes() if self._log.exists() else b""
                 if BOUND_LINE in log and log.count(READY_LINE) >= self._workers:
                     with contextlib.suppress(httpx.HTTPError):
                         if (await client.get("/health")).status_code == 200:
@@ -223,19 +185,12 @@ class LocalRuntime:
         )
 
     def log_tail(self) -> str:
-        if not self._log.exists():
-            return ""
-        with self._log.open("rb") as log:
-            log.seek(max(0, self._log.stat().st_size - LOG_TAIL_BYTES))
-            return log.read().decode(errors="replace").strip()
+        return _tail(self._log)
 
     async def _kill(self) -> None:
         process, self._process = self._process, None
-        if process is None:
-            return
-        with contextlib.suppress(ProcessLookupError):
-            os.killpg(process.pid, signal.SIGKILL)
-        await asyncio.to_thread(process.wait)
+        if process is not None:
+            await asyncio.to_thread(self._end, process)
 
     async def kill_and_restart(self) -> None:
         if self._process is None:
@@ -246,13 +201,9 @@ class LocalRuntime:
 
     async def _port_released(self) -> None:
         for _ in range(100):
-            with socket.socket() as sock:
-                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-                try:
-                    sock.bind(("127.0.0.1", self._port))
-                    return
-                except OSError:
-                    await asyncio.sleep(0.02)
+            if _is_free(self._port):
+                return
+            await asyncio.sleep(0.02)
         raise InfrastructureError("the port of the killed application was not released")
 
     async def read_state(self) -> StoreState:
@@ -262,22 +213,24 @@ class LocalRuntime:
         await self._kill()
 
     async def close(self) -> None:
-        await self.stop()
-        await asyncio.to_thread(shutil.rmtree, self._scratch, True)
+        try:
+            await self.stop()
+        finally:
+            await asyncio.to_thread(shutil.rmtree, self._scratch, True)
 
 
-def _fold_wal(path: Path) -> None:
-    """Leaves one self-contained file to copy, whichever journal mode the patch chose."""
-    conn = sqlite3.connect(path)
-    try:
-        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-    finally:
-        conn.close()
+def _tail(path: Path) -> str:
+    if not path.exists():
+        return ""
+    with path.open("rb") as log:
+        log.seek(max(0, path.stat().st_size - LOG_TAIL_BYTES))
+        return log.read().decode(errors="replace").strip()
 
 
 class LocalRuntimeFactory:
     def __init__(self, assets: HarnessAssets | None = None) -> None:
         self._fixture = (assets or HarnessAssets()).fixture()
+        sweep_scratch()
 
     async def open(self, sandbox: SandboxRef, authoriser_url: str) -> LocalRuntime:
         if sandbox.mode is not ExecutionMode.LOCAL:

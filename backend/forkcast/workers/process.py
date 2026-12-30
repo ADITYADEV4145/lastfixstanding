@@ -8,6 +8,8 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from ..contracts.interfaces import ExecResult
+from ..evaluation.keeper import end
+from ..leftovers import new_marker, scratch
 
 PASSED_THROUGH = (
     "PATH",
@@ -46,12 +48,27 @@ async def run_process(
     timeout_s: float,
     max_output_bytes: int = 1_000_000,
 ) -> ExecResult:
-    """Run a program on the controller. On timeout or cancellation its process group is killed."""
+    """Run a program on the controller. Nothing it started is left when this returns."""
+    marker = new_marker("FORKCAST_RUN")
+    with scratch(marker):
+        return await _run(argv, cwd, env, stdin, timeout_s, max_output_bytes, marker)
+
+
+async def _run(
+    argv: Sequence[str],
+    cwd: Path,
+    env: Mapping[str, str],
+    stdin: bytes,
+    timeout_s: float,
+    max_output_bytes: int,
+    marker: str,
+) -> ExecResult:
+    name, _, value = marker.partition("=")
     inherited = {k: os.environ[k] for k in PASSED_THROUGH if k in os.environ}
     process = await asyncio.create_subprocess_exec(
         *argv,
         cwd=cwd,
-        env={**inherited, "HOME": str(cwd), **env},
+        env={**inherited, "HOME": str(cwd), **env, name: value},
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
@@ -73,5 +90,6 @@ async def run_process(
     finally:
         with contextlib.suppress(ProcessLookupError, PermissionError):
             os.killpg(process.pid, signal.SIGKILL)
+        await asyncio.shield(asyncio.to_thread(end, marker))
         if process.returncode is None:
             await process.wait()

@@ -17,19 +17,20 @@ from ..contracts.interfaces import ExecResult, LifecycleError
 from ..contracts.models import ExecutionMode, SandboxRef, StoreState
 from ..evaluation.assets import HarnessAssets
 from ..evaluation.errors import ApplicationStartError, InfrastructureError
-from ..evaluation.runtime import read_store, verify_clean_store
+from ..evaluation.store import read_store, verify_clean_store
 from ..evaluation.trial import direct_client
 from ..security.redact import redact
 from . import trialkit
 from .names import HUB
 from .network import AUTHORISER_PORT, app_service, authoriser_url, service_url
-from .sprites import SpritesLifecycle
+from .sprites import KEEPER, SpritesLifecycle
 from .template import SUBTREE, source_digest
 
 APP_MARKER = "FORKCAST_APP"
 MAX_DATABASE = 5_000_000
+SUFFIXES = trialkit.SUFFIXES
+_FILES = {f"lastdrop.db{suffix}" for suffix in SUFFIXES}
 _KIT = Path(trialkit.__file__).read_text()
-_LAUNCH = 'log=$1; shift; exec "$@" >"$log" 2>&1'
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,7 +134,7 @@ class SpritesRuntime:
         clean = f"{self._folder}/clean-{initial_stock}/lastdrop.db"
         self._database = f"{self._folder}/{secrets.token_hex(6)}/lastdrop.db"
         prepared, self.source_tree_sha256 = await asyncio.gather(
-            self._kit("prepare", clean, self._database, self._python, str(initial_stock)),
+            self._kit("prepare", clean, self._database, self._python, str(initial_stock), KEEPER),
             self._owner.tree_digest(self._ref),
         )
         if prepared.exit_code == 3:
@@ -179,7 +180,7 @@ class SpritesRuntime:
         self._server = asyncio.create_task(
             self._lifecycle.exec(
                 self._ref,
-                ["sh", "-c", _LAUNCH, "sh", log, *argv],
+                [self._settings.python, "-I", "-c", KEEPER, "run", log, "", *argv],
                 cwd=self._app,
                 env={**self._env(), key: value},
                 timeout_s=self._settings.lifetime_s,
@@ -207,7 +208,10 @@ class SpritesRuntime:
         tail = b""
         if server.done() or code != 0:
             tail = (await self._lifecycle.exec(self._ref, ["tail", "-c", "2000", log])).stdout
-        if code == 5 or b"address already in use" in tail.lower():
+        # The shop can print these words too, so they count only while somebody holds the port.
+        if server.done() and b"address already in use" in tail.lower():
+            code = (await self._kit("taken", str(self._port))).exit_code
+        if code == 5:
             raise self._settings.infrastructure_error(
                 f"another program holds port {self._port} on {self._ref.name}"
             )
@@ -240,7 +244,8 @@ class SpritesRuntime:
         if server is None:
             return
         try:
-            gone = await self._lifecycle.kill_marked(self._ref, self._marker)
+            python = self._settings.python
+            gone = await self._lifecycle.end_family(self._ref, self._marker, python)
             await asyncio.wait({server}, timeout=15)
         finally:
             server.cancel()
@@ -276,9 +281,11 @@ class SpritesRuntime:
 
     def _unpack(self, packed: bytes, scratch: str) -> Path:
         with tarfile.open(fileobj=io.BytesIO(packed)) as tar:
-            for member in tar:
-                source = tar.extractfile(member) if member.isreg() else None
-                if source is None or not member.name.startswith("lastdrop.db"):
+            for number, member in enumerate(tar):
+                # A sparse entry can be a few bytes here and any size once it is unpacked.
+                plain = member.isreg() and not member.issparse() and member.size <= MAX_DATABASE
+                source = tar.extractfile(member) if plain and number < len(SUFFIXES) else None
+                if source is None or member.name not in _FILES:
                     raise self._settings.infrastructure_error("the copy holds a strange entry")
                 Path(scratch, Path(member.name).name).write_bytes(source.read())
         return Path(scratch, "lastdrop.db")

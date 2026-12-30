@@ -21,11 +21,13 @@ READY = b"Application startup complete"
 BOUND = b"Uvicorn running on"
 
 
-def prepare(clean: str, trial: str, python: str, stock: str) -> int:
+def prepare(clean: str, trial: str, python: str, stock: str, keeper: str) -> int:
     """A database from the application's own seed command, made once and copied for each trial."""
     if not os.path.exists(clean):
         os.makedirs(os.path.dirname(clean), exist_ok=True)
-        argv = [python, "-m", "app.initdb", "--stock", stock]
+        log = os.path.join(os.path.dirname(clean), "initdb.log")
+        argv = [sys.executable, "-I", "-c", keeper, "run", log, ""]
+        argv += [python, "-m", "app.initdb", "--stock", stock]
         env = {**os.environ, "LASTDROP_DB": clean}
         try:
             done = subprocess.run(argv, env=env, capture_output=True, timeout=30)  # noqa: S603
@@ -33,7 +35,9 @@ def prepare(clean: str, trial: str, python: str, stock: str) -> int:
             print("initdb did not finish", file=sys.stderr)
             return 3
         if done.returncode != 0 or not os.path.exists(clean):
-            print("initdb failed:", done.stderr[-600:].decode(errors="replace"), file=sys.stderr)
+            with open(log, "rb") as said:
+                tail = said.read()[-600:].decode(errors="replace")
+            print("initdb failed:", tail, file=sys.stderr)
             return 3
     os.makedirs(os.path.dirname(trial))
     for suffix in SUFFIXES:
@@ -103,6 +107,11 @@ def _held_by(marker: str) -> set[str]:
     return found
 
 
+def taken(port: str) -> int:
+    """5 when somebody listens on the port, 0 when it is free."""
+    return 5 if _listening(int(port)) else 0
+
+
 def ready(path: str, workers: str, port: str, marker: str, seconds: str) -> int:
     """Uvicorn reports a worker before the port is bound, so the log alone proves nothing."""
     deadline = time.monotonic() + float(seconds)
@@ -114,7 +123,8 @@ def ready(path: str, workers: str, port: str, marker: str, seconds: str) -> int:
         except FileNotFoundError:
             log = b""
         if b"address already in use" in log.lower():
-            return 5
+            # Only words so far, and the shop can print them too.
+            return taken(port) or 4
         if BOUND in log and log.count(READY) >= int(workers):
             seen = True
             if open_sockets := _listening(int(port)):
@@ -127,4 +137,6 @@ if __name__ == "__main__":
     step, *arguments = sys.argv[1:]
     if step == "prepare":
         sys.exit(prepare(*arguments))
+    if step == "taken":
+        sys.exit(taken(*arguments))
     sys.exit(copy(*arguments) if step == "copy" else ready(*arguments))

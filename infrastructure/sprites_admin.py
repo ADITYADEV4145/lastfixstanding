@@ -61,13 +61,25 @@ MAX_UPLOAD = 16 * 1024 * 1024
 LOAD = f'set -a; . "{SETTINGS_FILE}"; set +a; '
 EXPORT = f"{CONFIG}/export-next"
 # The database belongs to one process, so a report can only be exported while the server is down.
+SERVER_NOTE = f"{CONFIG}/server.pid"
+SERVER_MARK = "SERVED_BY=forkcast-hub"
 SERVE = (
     LOAD
+    + f'export {SERVER_MARK}; echo "$$" >"{SERVER_NOTE}"; '
     + f'next="{EXPORT}"; if [ -s "$next" ]; then .venv/bin/python -m forkcast export-demo '
     + '"$(cat "$next")" --yes >"$next.log" 2>&1; echo "$?" >"$next.exit"; rm -f "$next"; fi; '
     + "exec .venv/bin/python -m forkcast serve"
 )
-END_SERVER = ["pkill", "-TERM", "-f", "forkcast serve$"]
+# The number alone could belong to something else by now, so the mark has to be there as well.
+END_SERVER = [
+    "sh",
+    "-c",
+    'pid=$(cat "$1") && tr "\\0" "\\n" <"/proc/$pid/environ" | grep -qxF -- "$2" '
+    '&& kill -TERM "$pid"',
+    "sh",
+    SERVER_NOTE,
+    SERVER_MARK,
+]
 Fly = Callable[[Sequence[str]], str]
 LIFECYCLE = ("create", "start", "exec", "checkpoint", "fork", "stop", "destroy")
 
@@ -355,6 +367,7 @@ async def _settings(api: SpritesApi, plan: Plan, commit: str, ask: Callable[[], 
     values["FORKCAST_MODE"] = "sprites"
     values["FORKCAST_SPRITES_TOKEN_FILE"] = TOKEN_FILE
     values.setdefault("FORKCAST_MAX_SANDBOXES", "2")
+    values.setdefault("FORKCAST_DATA_DIR", f"{HOME}/forkcast-data")
     if plan.new_phrase or not values.get(PHRASE):
         values[PHRASE] = passphrase.digest(ask())
     check_settings(values)

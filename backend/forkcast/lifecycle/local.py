@@ -19,6 +19,8 @@ from ..contracts.interfaces import (
     SandboxNotFound,
 )
 from ..contracts.models import CheckpointRef, ExecutionMode, SandboxRef, new_id
+from ..evaluation.keeper import end
+from ..leftovers import new_marker, note, sweep_notes
 from .errors import InvalidPath
 from .ledger import OwnershipLedger
 from .names import in_namespace, sandbox_name
@@ -46,8 +48,11 @@ class LocalLifecycle:
         self._root = data_dir.resolve()
         self._sandboxes = self._root / "sandboxes"
         self._checkpoints = self._root / "checkpoints"
-        self._sandboxes.mkdir(parents=True, exist_ok=True)
-        self._checkpoints.mkdir(parents=True, exist_ok=True)
+        self._running = self._root / "running"
+        for folder in (self._sandboxes, self._checkpoints, self._running):
+            folder.mkdir(parents=True, exist_ok=True)
+        # A controller that was killed could not end its commands, an agent among them.
+        sweep_notes(self._running)
         self._ledger = OwnershipLedger(self._root / "ledger.json")
         self._max = max_sandboxes
         self._path = search_path or os.pathsep.join(
@@ -81,15 +86,17 @@ class LocalLifecycle:
         parts = self._parts(ref, cwd or ref.workdir)
         with _walk(home, parts):
             folder = home.joinpath(*parts)
-        run_id = secrets.token_hex(12)
+        marker = new_marker(RUN_MARKER)
+        note_file = self._running / f"{marker.partition('=')[2]}.json"
         full_env = {
             "PATH": self._path,
             "HOME": str(home),
             "TMPDIR": str(home / "tmp"),
             "LANG": "C.UTF-8",
             **(env or {}),
-            RUN_MARKER: run_id,
+            RUN_MARKER: marker.partition("=")[2],
         }
+        note(note_file, marker)
         try:
             process = await asyncio.create_subprocess_exec(
                 *argv,
@@ -101,8 +108,10 @@ class LocalLifecycle:
                 start_new_session=True,
             )
         except FileNotFoundError:
+            note_file.unlink(missing_ok=True)
             return ExecResult(127, b"", f"{argv[0]}: not found\n".encode())
         except PermissionError:
+            note_file.unlink(missing_ok=True)
             return ExecResult(126, b"", f"{argv[0]}: not executable\n".encode())
 
         out, err = bytearray(), bytearray()
@@ -137,8 +146,9 @@ class LocalLifecycle:
         except TimeoutError:
             timed_out = True
         finally:
-            _kill_run(process.pid, run_id)
+            await _finish(lambda: _kill_run(process.pid, marker))
             await asyncio.shield(process.wait())
+            note_file.unlink(missing_ok=True)
             await asyncio.wait(readers, timeout=5)
             for reader in readers:
                 reader.cancel()
@@ -324,20 +334,11 @@ def _copy_tree(source: Path, target: Path) -> None:
     (target / "tmp").mkdir()
 
 
-def _kill_run(pid: int, run_id: str) -> None:
+def _kill_run(pid: int, marker: str) -> None:
     """Kills the process group, then anything that left the group but kept the marker."""
     with contextlib.suppress(ProcessLookupError, PermissionError):
         os.killpg(pid, signal.SIGKILL)
-    marker = f"{RUN_MARKER}={run_id}".encode()
-    for _ in range(3):
-        found = False
-        for entry in Path("/proc").glob("[0-9]*/environ"):
-            with contextlib.suppress(OSError):
-                if marker in entry.read_bytes().split(b"\0"):
-                    os.kill(int(entry.parent.name), signal.SIGKILL)
-                    found = True
-        if not found:
-            return
+    end(marker)
 
 
 async def _finish[T](work: Callable[[], T]) -> T:

@@ -20,8 +20,9 @@ from forkcast.contracts.interfaces import (
     SandboxNotFound,
 )
 from forkcast.contracts.models import SandboxRef
-from forkcast.lifecycle import SpritesApiConfig, SpritesLifecycle, run_policy
+from forkcast.lifecycle import SpritesApi, SpritesApiConfig, SpritesLifecycle, run_policy
 from forkcast.lifecycle.errors import AccessDenied, InvalidPath, ProviderBusy, StreamInterrupted
+from forkcast.lifecycle.sprites import KEEPER
 
 from tests.unit.test_lifecycle_support import FakeSprites, ndjson, refusal, running
 
@@ -419,3 +420,56 @@ async def test_without_a_token_no_authorization_header_is_sent(tmp_path: Path) -
     assert (await api.exec("s", ["true"])).stdout == b"x"
     assert "authorization" not in seen[0].headers
     assert str(seen[0].url) == "http://sprite.internal/v1/sprites/s/exec"
+
+
+HTML = httpx.Response(200, text="<html>Just a moment</html>")
+
+
+@pytest.mark.parametrize("body", [HTML, httpx.Response(200, json={"sprites": "none"})])
+async def test_an_answer_of_another_shape_is_a_lifecycle_error(
+    tmp_path: Path, body: httpx.Response
+) -> None:
+    calls = 0
+
+    async def answer(_: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(200, content=body.content, headers=body.headers)
+
+    config = SpritesApiConfig(base_url="http://127.0.0.1:1", max_retry_wait_s=0)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as http:
+        api = SpritesApi(config, http)
+        with pytest.raises(StreamInterrupted):
+            await api.list_sprites("fcx-")
+        assert calls == (config.attempts if body is HTML else 1)
+        if body is HTML:
+            calls = 0
+            with pytest.raises(StreamInterrupted):
+                await api.create_sprite({"name": "fcx-x"})
+            assert calls == 1
+
+
+async def test_what_left_the_shops_environment_ends_with_it(
+    fake: FakeSprites, tmp_path: Path
+) -> None:
+    life = fake.lifecycle()
+    ref = await template(life)
+    seen = tmp_path / "pid"
+    hide = (
+        "import os, time\n"
+        "if os.fork() == 0:\n"
+        "    os.setsid()\n"
+        "    if os.fork() == 0:\n"
+        f"        open({str(seen)!r}, 'w').write(str(os.getpid()))\n"
+        "        os.execve('/bin/sleep', ['sleep', '60'], {})\n"
+        "    os._exit(0)\n"
+        "time.sleep(60)\n"
+    )
+    argv = ["python3", "-I", "-c", KEEPER, "run", f"{ref.workdir}/log", "", "python3", "-c", hide]
+    task = asyncio.create_task(life.exec(ref, argv, env={"FORKCAST_APP": "a" * 24}))
+    while not seen.exists() or not seen.read_text():
+        await asyncio.sleep(0.02)
+    pid = int(seen.read_text())
+    assert await life.end_family(ref, f"FORKCAST_APP={'a' * 24}", "python3")
+    await task
+    assert pid not in running("60")

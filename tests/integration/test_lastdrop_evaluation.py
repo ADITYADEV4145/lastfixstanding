@@ -187,7 +187,7 @@ async def test_a_build_failure_is_not_an_application_failure(
 async def test_a_rigged_starting_stock_is_refused(checkout: Checkout) -> None:
     workdir = checkout()
     script = workdir / "demo/lastdrop/app/initdb.py"
-    script.write_text(script.read_text().replace("name, stock, price", "name, stock + 50, price"))
+    script.write_text(script.read_text().replace("name, units, price", "name, units + 50, price"))
     results = await run(workdir, pick("flash-sale"), make_spec(trials=1))
     assert results[0].verdict is Verdict.UNKNOWN
     assert "approved fixture" in results[0].evidence[0]

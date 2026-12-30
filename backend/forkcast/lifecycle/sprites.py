@@ -17,6 +17,7 @@ from ..contracts.interfaces import (
     SandboxNotFound,
 )
 from ..contracts.models import CheckpointRef, ExecutionMode, SandboxRef
+from ..evaluation import keeper
 from .client import MAX_EXEC_OUTPUT, MAX_EXEC_SECONDS, Json, SpritesApi, check_argv
 from .errors import InvalidPath, ProviderBusy, StreamInterrupted
 from .ledger import OwnershipLedger
@@ -63,6 +64,7 @@ exec cat -- "$path"
 _WITH_STDIN = 'f=$1; shift; exec 3<"$f"; rm -f -- "$f"; exec "$@" <&3 3<&-'
 # One grep for all processes. The first line fails where grep cannot do it, because an empty answer
 # would otherwise look like success.
+KEEPER = Path(keeper.__file__).read_text()
 _KILL_MARKED = """
 printf 'a\\0b' | grep -qzxF b || exit 2
 for pass in 1 2 3; do
@@ -298,6 +300,13 @@ class SpritesLifecycle:
             ref.name, ["sh", "-c", _KILL_MARKED, "sh", marker], user="root", timeout_s=20
         )
         return sweep.exit_code == 0
+
+    async def end_family(self, ref: SandboxRef, marker: str, python: str) -> bool:
+        """`kill_marked`, and also what a marked program started without the marker."""
+        self._ledger.require(ref)
+        argv = [python, "-I", "-c", KEEPER, "end", marker]
+        sweep = await self.api.exec(ref.name, argv, user="root", timeout_s=20)
+        return sweep.exit_code == 0 or await self.kill_marked(ref, marker)
 
     async def _run(
         self,
