@@ -2,7 +2,7 @@
 
 import type { StreamSource } from "../src/api/events";
 import type { Capability, ExperimentView } from "../src/api/types";
-import { type SampleName, samples, SENTINEL, toDemo } from "./build";
+import { records, type SampleName, samples, SENTINEL, toDemo } from "./build";
 
 const names = [...Object.keys(samples), "empty", "error", "offline"] as const;
 type Choice = SampleName | "empty" | "error" | "offline";
@@ -71,7 +71,7 @@ export const send: typeof fetch = async (input, init) => {
       : json(toDemo(samples[pick]));
   if (path === "/api/capabilities")
     return json({
-      schema_version: "1.0.0",
+      schema_version: "1.1.0",
       mode: "fake",
       owner_authenticated: owner,
       can_execute: owner,
@@ -87,8 +87,9 @@ export const send: typeof fetch = async (input, init) => {
     return json(
       (url.searchParams.get("q") ?? "").includes("nothing")
         ? []
-        : toDemo(samples.win).memory_matches,
+        : samples.win.view.memory_matches,
     );
+  if (path === "/api/memory") return json(pick === "empty" ? [] : records);
   const match = /^\/api\/experiments\/([^/]+)(?:\/(\w+))?(?:\/([^/]+))?$/.exec(path);
   const name = (Object.keys(samples) as SampleName[]).find(
     (n) => samples[n].view.spec.experiment_id === match?.[1],
@@ -112,7 +113,7 @@ export const send: typeof fetch = async (input, init) => {
     case "cancel":
       return change({ cancel_requested: true });
     case "export":
-      return json(toDemo(samples[name]).connector_evidence);
+      return json(samples[name].view.connector_evidence);
     case "artifacts": {
       const text = samples[name].patches[match[3] ?? ""];
       return text ? new Response(text) : refuse("not_found", "There is no such file.", 404);
@@ -149,14 +150,20 @@ export function openSource(url: string): StreamSource {
 
 export function SampleBanner() {
   return (
-    <div role="note" className="bg-hold px-4 py-2 text-ink sm:px-8">
-      <strong>Sample data.</strong> Every number, name and result here is invented for interface
-      work. Show:{" "}
-      {names.map((name) => (
-        <a key={name} href={`?sample=${name}`} className="mr-3 inline-block underline">
-          {name}
-        </a>
-      ))}
-    </div>
+    <details className="group bg-hold px-4 text-sm text-ink sm:px-8">
+      <summary className="mx-auto flex min-h-8 max-w-[84rem] items-center [&::before]:border-ink">
+        <span>
+          <strong>Sample data.</strong> Every number, name and result here is invented.
+        </span>
+      </summary>
+      <p className="mx-auto max-w-[84rem] pb-2">
+        Show{" "}
+        {names.map((name) => (
+          <a key={name} href={`?sample=${name}`} className="mr-3 inline-block py-1 underline">
+            {name}
+          </a>
+        ))}
+      </p>
+    </details>
   );
 }

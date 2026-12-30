@@ -32,6 +32,7 @@ export type MetricId = Schemas["MetricId"];
 export type MetricValue = Schemas["MetricValue"];
 export type Objective = Schemas["Objective"];
 export type PatchArtifact = Schemas["PatchArtifact"];
+export type PatchText = Schemas["PatchText"];
 export type PlanDigest = Schemas["PlanDigest"];
 export type PlanRequest = Schemas["PlanRequest"];
 export type Project = Schemas["Project"];

@@ -7,6 +7,7 @@ import type {
   ErrorBody,
   ExperimentView,
   FailureMatch,
+  FailureRecord,
   IssueRef,
   PlanDigest,
   PlanRequest,
@@ -98,6 +99,8 @@ export function createClient(send: typeof fetch = defaultSend, base = "") {
     export: (id: string) => post<ConnectorEvidence[]>(`${experiment(id)}/export`),
     artifact: async (id: string, artifactId: string, signal?: AbortSignal) =>
       request(artifactPath(id, artifactId), { signal }).then((r) => r.blob()),
+    memory: (projectId: string, signal?: AbortSignal) =>
+      get<FailureRecord[]>(`/api/memory?${new URLSearchParams({ project_id: projectId })}`, signal),
     searchMemory: (projectId: string, q: string, signal?: AbortSignal) =>
       get<FailureMatch[]>(
         `/api/memory/search?${new URLSearchParams({ project_id: projectId, q })}`,
