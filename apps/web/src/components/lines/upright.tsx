@@ -50,7 +50,11 @@ export function Upright({
                 <span className="line-clamp-2 leading-5 font-bold">{lane.lane.title}</span>
                 <span className="block text-note text-dim">
                   {laneNote(lane)}
-                  {patchSize(lane) && <span className="whitespace-nowrap">, {patchSize(lane)}</span>}
+                  {patchSize(lane) && (
+                    <>
+                      , <span className="whitespace-nowrap">{patchSize(lane)}</span>
+                    </>
+                  )}
                 </span>
               </Pick>
               <p className="sr-only">{tellLane(lane, run.columns)}</p>

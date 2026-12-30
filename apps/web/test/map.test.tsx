@@ -43,6 +43,13 @@ describe.each([["wide", true], ["upright", false]] as const)("the drawing, %s", 
     expect(page).toContain("Recommended");
   });
 
+  it("lays the marks in the legend the way they lie on the line", () => {
+    roomy = wide;
+    const key = /<svg[^>]*>((?:(?!<\/svg>).)*)<\/svg>Not run/.exec(draw("win"))?.[1];
+    expect(key).toBeDefined();
+    expect(key?.includes("matrix(0 1 1 0 0 0)")).toBe(!wide);
+  });
+
   it("does not call the control failed or rejected", () => {
     roomy = wide;
     expect(text(draw("win"))).toContain("Fails 10 of 13 The bug, before any fix");

@@ -9,11 +9,15 @@ const three = (verdict: "pass" | "fail" | "infra_error", late = false): Mark => 
 });
 
 /** What the marks mean. Only the ones that this run uses. */
-export function Legend({ run }: { run: Run }) {
+export function Legend({ run, upright = false }: { run: Run; upright?: boolean }) {
   const marks = run.lanes.flatMap((l) => l.marks);
   const trials = marks[0]?.trials.length ?? 3;
+  // On a line that runs down the page, the marks lie across it.
+  const turn = upright ? "matrix(0 1 1 0 0 0)" : undefined;
   const sample = (mark: Mark) => (
-    <MarkShape mark={mark} at={12} across={11.5} pitch={24} tone="slate" size={18} />
+    <g transform={turn}>
+      <MarkShape mark={mark} at={12} across={11.5} pitch={24} tone="slate" size={18} />
+    </g>
   );
   const keys: [string, React.ReactNode, boolean][] = [
     [
@@ -43,7 +47,7 @@ export function Legend({ run }: { run: Run }) {
     ],
     [
       "Not run",
-      <path key="n" d="M8 11.5h8" stroke="var(--color-edge)" strokeWidth="1.5" />,
+      <path key="n" transform={turn} d="M8 11.5h8" stroke="var(--color-edge)" strokeWidth="1.5" />,
       run.over && run.lanes.some((l) => l.reach + l.forks.length > 0 && l.marks.some((m) => !m.worst)),
     ],
   ];

@@ -231,7 +231,7 @@ export function Multiverse({
             <Upright run={run} view={view} href={href} picking={picking} />
           )}
           <div className="mt-6 space-y-2">
-            <Legend run={run} />
+            <Legend run={run} upright={!wide} />
             <p className="text-note text-dim">
               {wide ? "Left to right" : "Top to bottom"} is the order of the work, not a time scale. Choose a
               fork for its details, or a test to see what happened in it.
