@@ -1,0 +1,46 @@
+{
+  "sets": {
+    "mixed": ["take-then-pay", "hold-then-confirm", "one-till"],
+    "no-winner": ["one-till", "take-then-pay", "pay-then-refund"]
+  },
+  "fixes": {
+    "take-then-pay": {
+      "title": "take stock, then pay",
+      "approach": "Reduce the stock with one conditional UPDATE before asking the authoriser. If the payment is refused or fails, put the units back. A unique index on request_id stops a second order for a repeated request.",
+      "rationale": "The database decides who gets the last unit, so it does not matter how many processes serve buyers.",
+      "expected_strength": "Short transactions and little waiting.",
+      "risks": ["If the process dies while a payment is open, nobody puts the units back."],
+      "differs_by": "The stock leaves the shelf first and is returned by hand when something goes wrong."
+    },
+    "hold-then-confirm": {
+      "title": "hold, then confirm",
+      "approach": "Write a hold with an expiry time next to the stock, call the authoriser with no transaction open, then turn the hold into an order. A small background thread returns the stock of holds that nobody finished.",
+      "rationale": "Every unit that is off the shelf has a row saying why and until when, so a crash can be cleaned up.",
+      "expected_strength": "Survives a crash and does not block other buyers during a payment.",
+      "risks": [
+        "Much more code than the other fixes, with a table and a thread to look after.",
+        "If a charge is voided while a third copy of the same request is still waiting, that copy could be confirmed without a charge. The cases here do not produce this."
+      ],
+      "differs_by": "Unfinished purchases are recorded in the database and expire by themselves."
+    },
+    "one-till": {
+      "title": "one till",
+      "approach": "Put a threading.Lock around the whole purchase, so that each buyer is served from start to end before the next one.",
+      "rationale": "It is the smallest change and removes the overlap inside a process.",
+      "expected_strength": "Seven lines, easy to review.",
+      "risks": [
+        "A lock in memory is not shared between server processes.",
+        "Everybody waits while one payment is authorised."
+      ],
+      "differs_by": "Nothing changes in the database. Buyers queue in the web server."
+    },
+    "pay-then-refund": {
+      "title": "pay, then refund the losers",
+      "approach": "Authorise every buyer first. Then take the stock and write the order in one transaction, and void the charge of anyone who could not be served.",
+      "rationale": "Stock and order always change together, so the shelf and the book agree.",
+      "expected_strength": "No clean-up is needed for the stock after a crash.",
+      "risks": ["Two copies of one request share a charge, so refunding the copy that lost can take the money back for the order that won."],
+      "differs_by": "Money comes first, and the loser's charge is released afterwards."
+    }
+  }
+}

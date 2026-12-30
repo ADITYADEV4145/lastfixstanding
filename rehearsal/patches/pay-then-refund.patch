@@ -1,0 +1,85 @@
+diff --git a/demo/lastdrop/app/main.py b/demo/lastdrop/app/main.py
+index 73ebe2e47089c0db58bbcd42da8c84c8b403c0f9..8908acce19475cdc5dca0b9d102778348e3c0514 100644
+--- a/demo/lastdrop/app/main.py
++++ b/demo/lastdrop/app/main.py
+@@ -69,14 +69,20 @@ def purchase(body: Purchase) -> JSONResponse:
+             return error(409, "sold_out")
+ 
+         try:
+-            authoriser_client.authorise(body.request_id, item["price_cents"] * body.quantity)
++            charge_id = authoriser_client.authorise(
++                body.request_id, item["price_cents"] * body.quantity
++            )
+         except authoriser_client.Declined:
+             return error(402, "declined")
+         except authoriser_client.AuthoriserUnavailable:
+             return error(503, "authoriser_unavailable")
+ 
+-        order = store.add_order(conn, body.item_id, body.buyer_id, body.request_id, body.quantity)
+-        store.reduce_stock(conn, body.item_id, body.quantity)
++        try:
++            order = store.sell(conn, body.item_id, body.buyer_id, body.request_id, body.quantity)
++        except store.CannotSell:
++            authoriser_client.void(charge_id)
++            existing = store.find_order_by_request(conn, body.request_id)
++            return error(409, "sold_out") if existing is None else order_json(existing)
+         return order_json(order, 201)
+     finally:
+         conn.close()
+diff --git a/demo/lastdrop/app/store.py b/demo/lastdrop/app/store.py
+index 96099eb4c8e4e0d78903b11476a3ddf0dd3ad904..5f109e1e270732ae9b5a68dd0eabfeae3aa0bdb7 100644
+--- a/demo/lastdrop/app/store.py
++++ b/demo/lastdrop/app/store.py
+@@ -19,9 +19,14 @@ CREATE TABLE IF NOT EXISTS orders (
+     status TEXT NOT NULL,
+     created_at TEXT NOT NULL
+ );
++CREATE UNIQUE INDEX IF NOT EXISTS one_order_per_request ON orders(request_id);
+ """
+ 
+ 
++class CannotSell(Exception):
++    pass
++
++
+ def connect() -> sqlite3.Connection:
+     conn = sqlite3.connect(os.environ.get("LASTDROP_DB", "lastdrop.db"), timeout=5)
+     conn.row_factory = sqlite3.Row
+@@ -40,20 +45,26 @@ def find_order_by_request(conn: sqlite3.Connection, request_id: str) -> sqlite3.
+     return conn.execute("SELECT * FROM orders WHERE request_id = ?", (request_id,)).fetchone()
+ 
+ 
+-def add_order(
++def sell(
+     conn: sqlite3.Connection, item_id: str, buyer_id: str, request_id: str, quantity: int
+ ) -> sqlite3.Row:
++    """Takes the stock and writes the order together, or changes nothing."""
+     order_id = uuid4().hex
+-    with conn:
+-        conn.execute(
+-            "INSERT INTO orders VALUES (?, ?, ?, ?, ?, 'confirmed', ?)",
+-            (order_id, item_id, buyer_id, request_id, quantity, datetime.now(UTC).isoformat()),
+-        )
++    now = datetime.now(UTC).isoformat()
++    try:
++        with conn:
++            taken = conn.execute(
++                "UPDATE items SET stock = stock - ? WHERE item_id = ? AND stock >= ?",
++                (quantity, item_id, quantity),
++            )
++            if taken.rowcount != 1:
++                raise CannotSell
++            conn.execute(
++                "INSERT INTO orders VALUES (?, ?, ?, ?, ?, 'confirmed', ?)",
++                (order_id, item_id, buyer_id, request_id, quantity, now),
++            )
++    except sqlite3.IntegrityError as exc:
++        raise CannotSell from exc
+     order = get_order(conn, order_id)
+     assert order is not None
+     return order
+-
+-
+-def reduce_stock(conn: sqlite3.Connection, item_id: str, quantity: int) -> None:
+-    with conn:
+-        conn.execute("UPDATE items SET stock = stock - ? WHERE item_id = ?", (quantity, item_id))
