@@ -63,4 +63,4 @@ The scripted endpoint is a double. It says nothing about how well any model does
 - `on-hub` and `keep-awake` depend on two behaviours of Sprites that no page states. Both say so when they fail.
 - Setup restarts the server. It refuses while a sandbox exists, but a plan that is being written at that moment is lost.
 - For a Gemini key, nothing on our side can tell a free project from one with billing.
-- During development one test of `setup` ran its real `pkill -f "forkcast serve$"` on this shared machine before it was replaced in the tests. The servers that were running had other command lines and were still up afterwards.
+- During development one test of `setup` ran its real `pkill -f "forkcast serve$"` on this shared machine, a few times around 13:00 UTC on December 30, before the tests replaced it. The two servers seen right afterwards had other command lines and were up. A server started as plain `python -m forkcast serve`, with no options, would have been stopped.
