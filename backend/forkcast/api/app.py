@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from collections.abc import AsyncIterator
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, Header, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -22,6 +22,7 @@ from ..contracts.models import (
     ErrorBody,
     ExperimentView,
     FailureMatch,
+    FailureRecord,
     IssueImport,
     IssueRef,
     PlanRequest,
@@ -56,7 +57,12 @@ class Health(Contract):
 
 
 def create_app(
-    engine: Engine, auth: OwnerAuth, *, web_dir: Path | None = None, secure_cookies: bool = True
+    engine: Engine,
+    auth: OwnerAuth,
+    *,
+    web_dir: Path | None = None,
+    secure_cookies: bool = True,
+    lifespan: Any = None,
 ) -> FastAPI:
     app = FastAPI(
         title="Forkcast",
@@ -64,6 +70,7 @@ def create_app(
         docs_url=None,
         redoc_url=None,
         openapi_url="/api/openapi.json",
+        lifespan=lifespan,
     )
 
     def fail(code: str, message: str, status: int) -> JSONResponse:
@@ -240,6 +247,10 @@ def create_app(
         project_id: str, q: Annotated[str, Query(min_length=3, max_length=500)]
     ) -> list[FailureMatch]:
         return await engine.search_memory(project_id, q)
+
+    @private.get("/api/memory")
+    async def memory_records(project_id: str) -> list[FailureRecord]:
+        return await engine.list_memory(project_id)
 
     @private.get("/api/experiments/{experiment_id}/events")
     async def events(

@@ -143,6 +143,8 @@ class TargetRuntime(Protocol):
 
     async def stop(self) -> None: ...
 
+    async def close(self) -> None: ...
+
 
 class RuntimeFactory(Protocol):
     async def open(self, sandbox: SandboxRef, authoriser_url: str) -> TargetRuntime: ...
@@ -201,6 +203,7 @@ class AgentTask:
     spec: ExperimentSpec
     hypothesis: Hypothesis
     timeout_s: int
+    max_model_usd: float = 0.0
 
 
 OnLog = Callable[[str], Awaitable[None]]
@@ -226,6 +229,8 @@ class FailureMemory(Protocol):
     async def save(self, record: FailureRecord) -> None: ...
 
     async def search(self, project_id: str, text: str, limit: int = 5) -> list[FailureMatch]: ...
+
+    async def list_records(self, project_id: str) -> list[FailureRecord]: ...
 
 
 class IssueSource(Protocol):
@@ -278,6 +283,8 @@ class Engine(Protocol):
     ) -> tuple[ArtifactRef, bytes]: ...
 
     async def search_memory(self, project_id: str, text: str) -> list[FailureMatch]: ...
+
+    async def list_memory(self, project_id: str) -> list[FailureRecord]: ...
 
     async def export(self, experiment_id: str) -> list[ConnectorEvidence]: ...
 

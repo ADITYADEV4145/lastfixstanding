@@ -9,6 +9,7 @@
         "verifying",
         "qualified",
         "rejected",
+        "measured",
         "error",
         "cancelled"
       ],

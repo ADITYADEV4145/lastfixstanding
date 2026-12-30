@@ -108,6 +108,14 @@
           "minimum": 0,
           "title": "Samples",
           "type": "integer"
+        },
+        "values_ms": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 500,
+          "title": "Values Ms",
+          "type": "array"
         }
       },
       "required": [
@@ -250,9 +258,16 @@
       "type": "integer"
     },
     "source_tree_sha256": {
-      "pattern": "^[0-9a-f]{64}$",
-      "title": "Source Tree Sha256",
-      "type": "string"
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Source Tree Sha256"
     },
     "started_at": {
       "format": "date-time",

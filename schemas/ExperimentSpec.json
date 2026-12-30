@@ -40,7 +40,7 @@
         },
         "per_worker_seconds": {
           "default": 300,
-          "maximum": 900,
+          "maximum": 580,
           "minimum": 30,
           "title": "Per Worker Seconds",
           "type": "integer"
@@ -609,8 +609,8 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "1.0.0",
-      "default": "1.0.0",
+      "const": "1.1.0",
+      "default": "1.1.0",
       "title": "Schema Version",
       "type": "string"
     },

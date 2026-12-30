@@ -262,7 +262,7 @@
           },
           "per_worker_seconds": {
             "default": 300,
-            "maximum": 900.0,
+            "maximum": 580.0,
             "minimum": 30.0,
             "title": "Per Worker Seconds",
             "type": "integer"
@@ -287,6 +287,7 @@
           "verifying",
           "qualified",
           "rejected",
+          "measured",
           "error",
           "cancelled"
         ],
@@ -378,8 +379,8 @@
             "type": "boolean"
           },
           "schema_version": {
-            "const": "1.0.0",
-            "default": "1.0.0",
+            "const": "1.1.0",
+            "default": "1.1.0",
             "title": "Schema Version",
             "type": "string"
           }
@@ -553,9 +554,16 @@
             "type": "integer"
           },
           "source_tree_sha256": {
-            "pattern": "^[0-9a-f]{64}$",
-            "title": "Source Tree Sha256",
-            "type": "string"
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Tree Sha256"
           },
           "started_at": {
             "format": "date-time",
@@ -607,6 +615,47 @@
           "started_at"
         ],
         "title": "CaseResult",
+        "type": "object"
+      },
+      "CheckpointRef": {
+        "additionalProperties": false,
+        "properties": {
+          "checkpoint_id": {
+            "title": "Checkpoint Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ExecutionMode"
+          },
+          "source_sandbox": {
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+            "title": "Source Sandbox",
+            "type": "string"
+          },
+          "tree_sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tree Sha256"
+          }
+        },
+        "required": [
+          "checkpoint_id",
+          "source_sandbox",
+          "mode"
+        ],
+        "title": "CheckpointRef",
         "type": "object"
       },
       "ComparisonView": {
@@ -882,13 +931,6 @@
           "comparison": {
             "$ref": "#/components/schemas/ComparisonView"
           },
-          "connector_evidence": {
-            "items": {
-              "$ref": "#/components/schemas/ConnectorEvidence"
-            },
-            "title": "Connector Evidence",
-            "type": "array"
-          },
           "events": {
             "items": {
               "$ref": "#/components/schemas/Event"
@@ -905,11 +947,11 @@
             "title": "Is Replay",
             "type": "boolean"
           },
-          "memory_matches": {
+          "patch_texts": {
             "items": {
-              "$ref": "#/components/schemas/FailureMatch"
+              "$ref": "#/components/schemas/PatchText"
             },
-            "title": "Memory Matches",
+            "title": "Patch Texts",
             "type": "array"
           },
           "recorded_at": {
@@ -918,8 +960,8 @@
             "type": "string"
           },
           "schema_version": {
-            "const": "1.0.0",
-            "default": "1.0.0",
+            "const": "1.1.0",
+            "default": "1.1.0",
             "title": "Schema Version",
             "type": "string"
           },
@@ -995,8 +1037,8 @@
             "$ref": "#/components/schemas/ExecutionMode"
           },
           "schema_version": {
-            "const": "1.0.0",
-            "default": "1.0.0",
+            "const": "1.1.0",
+            "default": "1.1.0",
             "title": "Schema Version",
             "type": "string"
           },
@@ -1203,8 +1245,8 @@
             "type": "string"
           },
           "schema_version": {
-            "const": "1.0.0",
-            "default": "1.0.0",
+            "const": "1.1.0",
+            "default": "1.1.0",
             "title": "Schema Version",
             "type": "string"
           },
@@ -1285,6 +1327,23 @@
             "title": "Cancel Requested",
             "type": "boolean"
           },
+          "checkpoint": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CheckpointRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "connector_evidence": {
+            "items": {
+              "$ref": "#/components/schemas/ConnectorEvidence"
+            },
+            "title": "Connector Evidence",
+            "type": "array"
+          },
           "decision": {
             "anyOf": [
               {
@@ -1306,6 +1365,11 @@
             ],
             "title": "Error"
           },
+          "facts": {
+            "additionalProperties": true,
+            "title": "Facts",
+            "type": "object"
+          },
           "generated_cases": {
             "items": {
               "$ref": "#/components/schemas/WorkloadCase"
@@ -1317,6 +1381,13 @@
             "default": 0,
             "title": "Last Event Seq",
             "type": "integer"
+          },
+          "memory_matches": {
+            "items": {
+              "$ref": "#/components/schemas/FailureMatch"
+            },
+            "title": "Memory Matches",
+            "type": "array"
           },
           "patches": {
             "items": {
@@ -1330,6 +1401,16 @@
           },
           "state": {
             "$ref": "#/components/schemas/ExperimentState"
+          },
+          "template": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SandboxRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "timelines": {
             "items": {
@@ -1757,6 +1838,14 @@
             "minimum": 0.0,
             "title": "Samples",
             "type": "integer"
+          },
+          "values_ms": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 500,
+            "title": "Values Ms",
+            "type": "array"
           }
         },
         "required": [
@@ -1937,6 +2026,37 @@
           "origin"
         ],
         "title": "PatchArtifact",
+        "type": "object"
+      },
+      "PatchText": {
+        "additionalProperties": false,
+        "properties": {
+          "candidate_id": {
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "patch_id": {
+            "title": "Patch Id",
+            "type": "string"
+          },
+          "sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Sha256",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 200000,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "patch_id",
+          "candidate_id",
+          "sha256",
+          "text"
+        ],
+        "title": "PatchText",
         "type": "object"
       },
       "PatchValidation": {
@@ -2125,6 +2245,64 @@
           "idempotency_key"
         ],
         "title": "RunRequest",
+        "type": "object"
+      },
+      "SandboxRef": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "experiment_id": {
+            "title": "Experiment Id",
+            "type": "string"
+          },
+          "labels": {
+            "items": {
+              "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+              "type": "string"
+            },
+            "title": "Labels",
+            "type": "array"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ExecutionMode"
+          },
+          "name": {
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+            "title": "Name",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "template",
+              "control",
+              "candidate",
+              "evaluation"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "sandbox_id": {
+            "title": "Sandbox Id",
+            "type": "string"
+          },
+          "workdir": {
+            "title": "Workdir",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "sandbox_id",
+          "mode",
+          "workdir",
+          "experiment_id",
+          "role"
+        ],
+        "title": "SandboxRef",
         "type": "object"
       },
       "ScenarioParams": {
@@ -3107,6 +3285,49 @@
           }
         },
         "summary": "Timelines"
+      }
+    },
+    "/api/memory": {
+      "get": {
+        "operationId": "memory_records_api_memory_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FailureRecord"
+                  },
+                  "title": "Response Memory Records Api Memory Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Memory Records"
       }
     },
     "/api/memory/search": {

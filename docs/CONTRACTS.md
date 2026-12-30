@@ -1,4 +1,4 @@
-# Contracts, version 1.0.0
+# Contracts, version 1.1.0
 
 The code is the contract: `backend/forkcast/contracts/models.py` (data, states, allowed transitions, events), `backend/forkcast/contracts/interfaces.py` (what each module must provide) and `schemas/openapi.json` (HTTP). This page records the decisions the types cannot express.
 
@@ -62,11 +62,17 @@ Editable by candidates: `demo/lastdrop/app/**`. Forbidden inside it: `app/author
 
 A decline or a sold-out answer is a valid business outcome, not an error.
 
+`responses_truthful` also fails when an answer has a status outside the contract, when repeating a finished request does not return 200 with its order, and when a lone buyer is refused while stock is left. Otherwise a shop that always says "sold out" would pass.
+
+A caller that hangs up before the authoriser has decided is not charged. Authorising again after a void makes a new charge.
+
+`CaseResult.status_counts` has these keys only: `201`, `200`, `409`, `402`, `503`, any other three-digit status the application sent, `timeout` for a client that stopped waiting, and `disconnected` for a broken connection. `CaseResult.source_tree_sha256` is null when the application's source was never opened.
+
 ## Verdicts and gates
 
 A candidate qualifies only when its patch was accepted, the application built and started, and every required invariant in every case and trial is `pass`. `unknown`, `unsupported` and `infra_error` never count as a pass. If the only thing missing is infrastructure, the candidate is ineligible and the experiment may be inconclusive, but it is not reported as an application failure.
 
-Ranking uses the approved objective, on latency-eligible cases only (cases with no hold, no fault and no restart). Two qualified candidates whose primary metric differs by less than `noise_floor_pct` are a tie on it; the secondary metric then breaks the tie only if it differs, and the explanation says so. Speed never offsets a failed invariant.
+Ranking uses the approved objective, on latency-eligible cases only (cases with no hold, no fault and no restart). Two qualified candidates whose primary metric differs by less than `noise_floor_pct`, or whose values for single trials overlap, are a tie on it; the secondary metric then breaks the tie only if it differs, and the explanation says so. Speed never offsets a failed invariant.
 
 ## Case origins
 
@@ -79,6 +85,24 @@ The owner approves the SHA-256 of the canonical plan (`security/hashing.py`). A 
 ## Events
 
 `seq` starts at 1 for each experiment and has no gaps. State changes and their events commit in one SQLite transaction. SSE sends `id: <seq>`, event name `forkcast`, then `end` once the experiment is terminal and drained. Clients resume with `Last-Event-ID` or `?after=` and drop anything they have already seen.
+
+Data in events, beyond the message:
+
+| Event | `data` |
+| --- | --- |
+| `experiment.state`, `timeline.state` | `state`, and `previous` when there was one |
+| `template.ready`, `checkpoint.created` | `sandbox_name`, `sandbox_id`, `checkpoint_id`, `tree_sha256` when known |
+| `sprite.forked` | `sandbox_name`, `sandbox_id`, `source_sandbox`, `checkpoint_id`, `role` |
+| `patch.ready`, `patch.rejected` | `patch_id`, `sha256`, `changed_paths`, `lines_added`, `lines_removed`, `reasons` |
+| `evaluation.case.completed` | `result_id`, `case_id`, `origin`, `trial`, `verdict`, `broken_invariants` |
+| `counterexample.proposed`, `counterexample.discovered` | `case_id`, `origin`, and for a discovery `candidate_ids` |
+| `connector.completed` | a `ConnectorEvidence` |
+
+## Names
+
+The controller is `forkcast-hub`. Everything an experiment creates starts with its role, so that a connector policy can admit candidates and nobody else: `fcx-tmpl-<experiment>`, `fcx-ctrl-<experiment>-<n>`, `fcx-cand-<experiment>-<n>`, `fcx-eval-<experiment>-<n>`. The controller's token is limited to the prefix `fcx-`. The model connector admits `fcx-cand-` and `forkcast-hub`. No other connector admits any sandbox.
+
+The control timeline ends as `measured`, never as `rejected`: a baseline that shows its known defect did its job.
 
 ## Sandbox paths
 

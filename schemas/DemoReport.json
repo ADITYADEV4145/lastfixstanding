@@ -251,7 +251,7 @@
         },
         "per_worker_seconds": {
           "default": 300,
-          "maximum": 900,
+          "maximum": 580,
           "minimum": 30,
           "title": "Per Worker Seconds",
           "type": "integer"
@@ -276,6 +276,7 @@
         "verifying",
         "qualified",
         "rejected",
+        "measured",
         "error",
         "cancelled"
       ],
@@ -478,9 +479,16 @@
           "type": "integer"
         },
         "source_tree_sha256": {
-          "pattern": "^[0-9a-f]{64}$",
-          "title": "Source Tree Sha256",
-          "type": "string"
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Source Tree Sha256"
         },
         "started_at": {
           "format": "date-time",
@@ -532,6 +540,48 @@
         "started_at"
       ],
       "title": "CaseResult",
+      "type": "object"
+    },
+    "CheckpointRef": {
+      "additionalProperties": false,
+      "properties": {
+        "checkpoint_id": {
+          "title": "Checkpoint Id",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "mode": {
+          "$ref": "#/$defs/ExecutionMode"
+        },
+        "source_sandbox": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+          "title": "Source Sandbox",
+          "type": "string"
+        },
+        "tree_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tree Sha256"
+        }
+      },
+      "required": [
+        "checkpoint_id",
+        "source_sandbox",
+        "mode"
+      ],
+      "title": "CheckpointRef",
       "type": "object"
     },
     "ComparisonView": {
@@ -833,8 +883,8 @@
           "$ref": "#/$defs/ExecutionMode"
         },
         "schema_version": {
-          "const": "1.0.0",
-          "default": "1.0.0",
+          "const": "1.1.0",
+          "default": "1.1.0",
           "title": "Schema Version",
           "type": "string"
         },
@@ -1045,8 +1095,8 @@
           "type": "string"
         },
         "schema_version": {
-          "const": "1.0.0",
-          "default": "1.0.0",
+          "const": "1.1.0",
+          "default": "1.1.0",
           "title": "Schema Version",
           "type": "string"
         },
@@ -1128,6 +1178,24 @@
           "title": "Cancel Requested",
           "type": "boolean"
         },
+        "checkpoint": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CheckpointRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "connector_evidence": {
+          "items": {
+            "$ref": "#/$defs/ConnectorEvidence"
+          },
+          "title": "Connector Evidence",
+          "type": "array"
+        },
         "decision": {
           "anyOf": [
             {
@@ -1151,6 +1219,11 @@
           "default": null,
           "title": "Error"
         },
+        "facts": {
+          "additionalProperties": true,
+          "title": "Facts",
+          "type": "object"
+        },
         "generated_cases": {
           "items": {
             "$ref": "#/$defs/WorkloadCase"
@@ -1162,6 +1235,13 @@
           "default": 0,
           "title": "Last Event Seq",
           "type": "integer"
+        },
+        "memory_matches": {
+          "items": {
+            "$ref": "#/$defs/FailureMatch"
+          },
+          "title": "Memory Matches",
+          "type": "array"
         },
         "patches": {
           "items": {
@@ -1175,6 +1255,17 @@
         },
         "state": {
           "$ref": "#/$defs/ExperimentState"
+        },
+        "template": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SandboxRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "timelines": {
           "items": {
@@ -1559,6 +1650,14 @@
           "minimum": 0,
           "title": "Samples",
           "type": "integer"
+        },
+        "values_ms": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 500,
+          "title": "Values Ms",
+          "type": "array"
         }
       },
       "required": [
@@ -1742,6 +1841,37 @@
       "title": "PatchArtifact",
       "type": "object"
     },
+    "PatchText": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate_id": {
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "patch_id": {
+          "title": "Patch Id",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 200000,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "patch_id",
+        "candidate_id",
+        "sha256",
+        "text"
+      ],
+      "title": "PatchText",
+      "type": "object"
+    },
     "PatchValidation": {
       "additionalProperties": false,
       "properties": {
@@ -1774,6 +1904,64 @@
         "accepted"
       ],
       "title": "PatchValidation",
+      "type": "object"
+    },
+    "SandboxRef": {
+      "additionalProperties": false,
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "experiment_id": {
+          "title": "Experiment Id",
+          "type": "string"
+        },
+        "labels": {
+          "items": {
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+            "type": "string"
+          },
+          "title": "Labels",
+          "type": "array"
+        },
+        "mode": {
+          "$ref": "#/$defs/ExecutionMode"
+        },
+        "name": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "template",
+            "control",
+            "candidate",
+            "evaluation"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "sandbox_id": {
+          "title": "Sandbox Id",
+          "type": "string"
+        },
+        "workdir": {
+          "title": "Workdir",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "sandbox_id",
+        "mode",
+        "workdir",
+        "experiment_id",
+        "role"
+      ],
+      "title": "SandboxRef",
       "type": "object"
     },
     "ScenarioParams": {
@@ -2142,13 +2330,6 @@
     "comparison": {
       "$ref": "#/$defs/ComparisonView"
     },
-    "connector_evidence": {
-      "items": {
-        "$ref": "#/$defs/ConnectorEvidence"
-      },
-      "title": "Connector Evidence",
-      "type": "array"
-    },
     "events": {
       "items": {
         "$ref": "#/$defs/Event"
@@ -2165,11 +2346,11 @@
       "title": "Is Replay",
       "type": "boolean"
     },
-    "memory_matches": {
+    "patch_texts": {
       "items": {
-        "$ref": "#/$defs/FailureMatch"
+        "$ref": "#/$defs/PatchText"
       },
-      "title": "Memory Matches",
+      "title": "Patch Texts",
       "type": "array"
     },
     "recorded_at": {
@@ -2178,8 +2359,8 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "1.0.0",
-      "default": "1.0.0",
+      "const": "1.1.0",
+      "default": "1.1.0",
       "title": "Schema Version",
       "type": "string"
     },

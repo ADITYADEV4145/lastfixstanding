@@ -7,7 +7,7 @@ from typing import Annotated, Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-SCHEMA_VERSION: Final = "1.0.0"
+SCHEMA_VERSION: Final = "1.1.0"
 
 Sha256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 GitSha = Annotated[str, Field(pattern=r"^[0-9a-f]{40}$")]
@@ -57,6 +57,7 @@ class CandidateState(StrEnum):
     VERIFYING = "verifying"
     QUALIFIED = "qualified"
     REJECTED = "rejected"
+    MEASURED = "measured"
     ERROR = "error"
     CANCELLED = "cancelled"
 
@@ -92,9 +93,10 @@ CANDIDATE_TRANSITIONS: dict[CandidateState, frozenset[CandidateState]] = {
     _C.PROVISIONING: frozenset({_C.IMPLEMENTING, _C.VERIFYING, _C.ERROR, _C.CANCELLED}),
     _C.IMPLEMENTING: frozenset({_C.PATCH_READY, _C.REJECTED, _C.ERROR, _C.CANCELLED}),
     _C.PATCH_READY: frozenset({_C.VERIFYING, _C.REJECTED, _C.ERROR, _C.CANCELLED}),
-    _C.VERIFYING: frozenset({_C.QUALIFIED, _C.REJECTED, _C.ERROR, _C.CANCELLED}),
+    _C.VERIFYING: frozenset({_C.QUALIFIED, _C.REJECTED, _C.MEASURED, _C.ERROR, _C.CANCELLED}),
     _C.QUALIFIED: frozenset(),
     _C.REJECTED: frozenset(),
+    _C.MEASURED: frozenset(),
     _C.ERROR: frozenset(),
     _C.CANCELLED: frozenset(),
 }
@@ -242,13 +244,13 @@ class Budget(Contract):
     max_refinement_rounds: Annotated[int, Field(ge=0, le=1)] = 0
     max_live_sandboxes: Annotated[int, Field(ge=1, le=8)] = 3
     max_concurrent_workers: Annotated[int, Field(ge=1, le=3)] = 2
-    per_worker_seconds: Annotated[int, Field(ge=30, le=900)] = 300
+    per_worker_seconds: Annotated[int, Field(ge=30, le=580)] = 300
     wall_clock_seconds: Annotated[int, Field(ge=60, le=3_600)] = 900
     max_model_usd: Annotated[float, Field(ge=0, le=20)] = 0.0
 
 
 class ExperimentSpec(Contract):
-    schema_version: Literal["1.0.0"] = SCHEMA_VERSION
+    schema_version: Literal["1.1.0"] = SCHEMA_VERSION
     experiment_id: str = Field(default_factory=lambda: new_id("exp"))
     project_id: str
     goal: Annotated[str, Field(min_length=8, max_length=4_000)]
@@ -413,6 +415,7 @@ class LatencySummary(Contract):
     p95_ms: float | None = None
     max_ms: float | None = None
     low_confidence: bool = True
+    values_ms: Annotated[list[float], Field(max_length=500)] = Field(default_factory=list)
 
 
 class CaseResult(Contract):
@@ -435,7 +438,7 @@ class CaseResult(Contract):
     duration_ms: float
     infrastructure_error: str | None = None
     evidence: list[Annotated[str, Field(max_length=1_000)]] = Field(default_factory=list)
-    source_tree_sha256: Sha256
+    source_tree_sha256: Sha256 | None
     fixture_digest: Sha256
     workload_digest: Sha256
     evaluator_version: str
@@ -564,7 +567,7 @@ class EventType(StrEnum):
 
 
 class Event(Contract):
-    schema_version: Literal["1.0.0"] = SCHEMA_VERSION
+    schema_version: Literal["1.1.0"] = SCHEMA_VERSION
     seq: Annotated[int, Field(ge=1)]
     experiment_id: str
     type: EventType
@@ -597,6 +600,11 @@ class ExperimentView(Contract):
     generated_cases: list[WorkloadCase] = Field(default_factory=list)
     decision: Decision | None = None
     artifacts: list[ArtifactRef] = Field(default_factory=list)
+    template: SandboxRef | None = None
+    checkpoint: CheckpointRef | None = None
+    connector_evidence: list[ConnectorEvidence] = Field(default_factory=list)
+    memory_matches: list[FailureMatch] = Field(default_factory=list)
+    facts: dict[str, Any] = Field(default_factory=dict)
     last_event_seq: int = 0
     error: str | None = None
 
@@ -617,25 +625,31 @@ class Capability(Contract):
 
 
 class Capabilities(Contract):
-    schema_version: Literal["1.0.0"] = SCHEMA_VERSION
+    schema_version: Literal["1.1.0"] = SCHEMA_VERSION
     mode: ExecutionMode
     owner_authenticated: bool
     can_execute: bool
     items: list[Capability]
 
 
+class PatchText(Contract):
+    patch_id: str
+    candidate_id: str
+    sha256: Sha256
+    text: Annotated[str, Field(max_length=200_000)]
+
+
 class DemoReport(Contract):
     """Public, sanitised copy of one finished experiment."""
 
-    schema_version: Literal["1.0.0"] = SCHEMA_VERSION
+    schema_version: Literal["1.1.0"] = SCHEMA_VERSION
     recorded_at: datetime
     source_commit: str
     is_replay: Literal[True] = True
     experiment: ExperimentView
     comparison: ComparisonView
     events: list[Event]
-    connector_evidence: list[ConnectorEvidence] = Field(default_factory=list)
-    memory_matches: list[FailureMatch] = Field(default_factory=list)
+    patch_texts: list[PatchText] = Field(default_factory=list)
 
 
 class PlanRequest(Contract):
