@@ -5,6 +5,7 @@ import type { CandidateState, ComparisonView, ExperimentView, LastFixEvent } fro
 import { useMedia } from "@/hooks/use-media";
 import { sideBySide } from "@/lib/facts";
 import { formatMoment, formatSeconds, formatSpan, joinWords, plural } from "@/lib/format";
+import { isRehearsal } from "@/lib/provenance";
 import { type Column, type LaneRun, runOf, tallyOf } from "@/lib/run";
 import { caseName, modeWords, timelineStateWords } from "@/lib/words";
 import { LaneTag, VerdictGlyph } from "../glyphs";
@@ -201,7 +202,7 @@ export function Multiverse({
           <p className="mt-1 max-w-[76ch] text-dim">
             A fix is never tested in the fork it was written in. Only its patch goes on, to a clean
             fork of the same checkpoint.
-            {together && view.spec.hypotheses.length > 1 && ` The fixes were written ${together.peak > 1 ? "side by side, " : ""}${together.words}.`}
+            {together && !isRehearsal(view) && view.spec.hypotheses.length > 1 && ` The fixes were written ${together.peak > 1 ? "side by side, " : ""}${together.words}.`}
           </p>
         </div>
         <div role="group" aria-label="Layout" className="flex">

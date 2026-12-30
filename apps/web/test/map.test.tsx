@@ -57,11 +57,22 @@ describe.each([["wide", true], ["upright", false]] as const)("the drawing, %s", 
   });
 });
 
-it("says how the fixes were written, from what was measured", () => {
-  expect(text(draw("win"))).toContain("written side by side, up to 2 at once");
-  expect(text(draw("mixed"))).toContain("side by side");
+it("says how agents wrote the fixes, and says nothing of it in a rehearsal", () => {
+  const written = (name: SampleName) => {
+    const { view, comparison, events } = samples[name];
+    const real = {
+      ...view,
+      spec: { ...view.spec, planner_model: "a-model" },
+      patches: view.patches?.map((p) => ({ ...p, origin: "coding_agent" as const })),
+      agent_runs: view.agent_runs?.map((r) => ({ ...r, adapter: "claude-code" as const })),
+    };
+    return text(renderToStaticMarkup(<Multiverse view={real} comparison={comparison} events={events} href={() => ""} />));
+  };
+  expect(written("win")).toContain("written side by side, up to 2 at once");
+  expect(written("mixed")).toContain("side by side");
   // One fix has nothing to be beside.
-  expect(text(draw("single"))).not.toContain("were written");
+  expect(written("single")).not.toContain("fixes were written");
+  expect(text(draw("win"))).not.toContain("fixes were written");
 });
 
 describe("a live event", () => {
