@@ -76,3 +76,11 @@ export function joinWords(items: string[]): string {
 }
 
 export const sentence = (text: string) => (text ? `${text[0]?.toUpperCase()}${text.slice(1)}` : text);
+
+/** Issues are written in Markdown. This drops the marks and keeps every word. */
+export const plainText = (markdown: string) =>
+  markdown.replace(/\*\*(.+?)\*\*/g, "$1").replace(/^#{1,6}\s+/gm, "");
+
+/** Names of forks differ at the end, so a long one loses its middle. */
+export const shortName = (name: string, most = 26) =>
+  name.length <= most ? name : `${name.slice(0, 12)}\u2026${name.slice(12 + 1 - most)}`;

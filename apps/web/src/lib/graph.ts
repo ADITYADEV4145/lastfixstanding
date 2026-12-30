@@ -152,7 +152,7 @@ export function buildGraph(view: ExperimentView): Graph {
     under: null,
     active: false,
   });
-  return { nodes, edges, savedSandbox, checkpoint, height: (row - 1) * ROW + NODE_HEIGHT + 18 };
+  return { nodes, edges, savedSandbox, checkpoint, height: (Math.max(1, row) - 1) * ROW + NODE_HEIGHT + 18 };
 }
 
 export function underPath(

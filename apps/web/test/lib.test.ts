@@ -4,7 +4,7 @@ import type { CaseResult, Objective } from "@/api/types";
 import { boardOf } from "@/lib/board";
 import { headlineOf } from "@/lib/decision";
 import { parseDiff } from "@/lib/diff";
-import { formatBytes, formatNumber, formatSeconds, formatSpan } from "@/lib/format";
+import { formatBytes, formatNumber, formatSeconds, formatSpan, plainText, shortName } from "@/lib/format";
 import { gapScale } from "@/lib/gap";
 import { buildGraph } from "@/lib/graph";
 import { lanesOf } from "@/lib/lanes";
@@ -227,7 +227,9 @@ describe("response times", () => {
 
 describe("graph", () => {
   it("draws only timelines the server reported", () => {
-    expect(buildGraph(samples.approval.view).nodes.map((n) => n.kind)).toEqual(["issue", "saved"]);
+    const empty = buildGraph(samples.approval.view);
+    expect(empty.nodes.map((n) => n.kind)).toEqual(["issue", "saved"]);
+    expect(empty.height).toBeGreaterThan(0);
     const { nodes, edges } = buildGraph(samples.win.view);
     expect(nodes.filter((n) => n.timeline)).toHaveLength(samples.win.view.timelines?.length ?? 0);
     const ids = new Set(nodes.map((n) => n.id));
@@ -290,6 +292,15 @@ describe("words and numbers", () => {
     );
     expect(describeScenario(cases.memory.params)).toContain("again after giving up on the first answer");
     expect(describeScenario(cases.crash.params)).toContain("3 buyers arrive at the same moment and each ask for 2 items. 5 are in stock.");
+  });
+
+  it("keeps the end of a long fork name", () => {
+    expect(shortName("fcx-cand-sample-1")).toBe("fcx-cand-sample-1");
+    expect(shortName("fcx-cand-exp-71c5189987bcb607-2")).toBe("fcx-cand-exp\u202689987bcb607-2");
+  });
+
+  it("drops Markdown marks and keeps the words", () => {
+    expect(plainText("## What\n**20** sold, 2 ** 3")).toBe("What\n20 sold, 2 ** 3");
   });
 
   it("never prints a missing number as zero", () => {

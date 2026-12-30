@@ -2,7 +2,7 @@ import type { CaseResult, DemoReport, PatchText, WorkloadCase } from "@/api/type
 import { type Progress, stagesOf } from "@/lib/board";
 import { explain, headlineOf } from "@/lib/decision";
 import { type DiffFile, parseDiff } from "@/lib/diff";
-import { joinWords, shortHash } from "@/lib/format";
+import { joinWords, plainText, shortHash } from "@/lib/format";
 import { type Lane, lanesOf } from "@/lib/lanes";
 import { figureOf, ledgerOf } from "@/lib/outcomes";
 import { isRehearsal } from "@/lib/provenance";
@@ -242,7 +242,7 @@ export function sceneOf(
         shown: (
           <blockquote className="border-l-4 border-paper pl-6">
             <p className="figure text-[2rem] sm:text-[2.5rem]">{issue?.title ?? view.spec.goal}</p>
-            {issue?.body && <p className="mt-4 line-clamp-5 max-w-[60ch] text-lg">{issue.body}</p>}
+            {issue?.body && <p className="mt-4 line-clamp-5 max-w-[60ch] text-lg">{plainText(issue.body)}</p>}
             {issue && (
               <p className="mt-4 text-sm text-dim">
                 Issue {issue.number}, {issue.repo_owner}/{issue.repo_name}

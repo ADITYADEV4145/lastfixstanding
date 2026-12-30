@@ -1,3 +1,6 @@
+"use client";
+
+import { useState } from "react";
 import type { FailureMatch, FailureRecord } from "@/api/types";
 import { formatMoment } from "@/lib/format";
 import { describeScenario, invariantWords, modeWords } from "@/lib/words";
@@ -38,13 +41,25 @@ function Failure({ record, found }: { record: FailureRecord; found?: Found }) {
   );
 }
 
-export const Failures = ({ records }: { records: FailureRecord[] }) => (
-  <ul className="border-b border-rule">
-    {records.map((record, i) => (
-      <Failure key={record.failure_id ?? i} record={record} />
-    ))}
-  </ul>
-);
+const PAGE = 8;
+
+export function Failures({ records }: { records: FailureRecord[] }) {
+  const [shown, setShown] = useState(PAGE);
+  return (
+    <>
+      <ul className="border-b border-rule">
+        {records.slice(0, shown).map((record, i) => (
+          <Failure key={record.failure_id ?? i} record={record} />
+        ))}
+      </ul>
+      {records.length > shown && (
+        <button type="button" className="button mt-5" onClick={() => setShown(shown + PAGE)}>
+          Show {Math.min(PAGE, records.length - shown)} more
+        </button>
+      )}
+    </>
+  );
+}
 
 export const Matches = ({ matches }: { matches: FailureMatch[] }) => (
   <ul className="border-b border-rule">

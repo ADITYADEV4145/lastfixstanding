@@ -12,11 +12,12 @@ import {
   type NodeProps,
   Position,
   ReactFlow,
+  type ReactFlowInstance,
 } from "@xyflow/react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ComparisonView, ExperimentView } from "@/api/types";
 import { useMedia } from "@/hooks/use-media";
-import { formatMoment, formatSeconds, formatSpan, joinWords, plural } from "@/lib/format";
+import { formatMoment, formatSeconds, formatSpan, joinWords, plainText, plural, shortName } from "@/lib/format";
 import {
   buildGraph,
   type Graph,
@@ -85,7 +86,7 @@ export function StageBody({ node, selected }: { node: GraphNode; selected: boole
         {node.lane && <LaneTag tag={node.lane.tag} tone={node.lane.tone} small />}
         <span className="line-clamp-2 text-sm leading-tight font-bold">{node.title}</span>
       </div>
-      <span className="truncate font-mono text-xs text-dim">{node.subtitle}</span>
+      <span className="truncate font-mono text-xs text-dim">{shortName(node.subtitle)}</span>
       <span className="flex items-center gap-2 text-xs">
         <StateMark node={node} />
         <span className="truncate">{node.status}</span>
@@ -198,7 +199,7 @@ function Inspector({
       ],
       ["Commit", <Code key="c">{view.spec.base_commit}</Code>],
       ["Starting data", <Code key="f">{view.spec.fixture_digest}</Code>],
-      ["Ran on", modeWords[view.spec.mode].name],
+      ["Where", modeWords[view.spec.mode].place],
     );
   } else if (timeline && lane) {
     const run = (view.agent_runs ?? []).find((r) => r.agent_run_id === timeline.agent_run_id);
@@ -213,7 +214,7 @@ function Inspector({
       ["Timeline ID", <Code key="t">{timeline.timeline_id}</Code>],
       ["Started", timeline.started_at ? formatMoment(timeline.started_at) : "Not started"],
       ["Took", timeline.ended_at ? formatSpan(timeline.started_at, timeline.ended_at) : "Not finished"],
-      ["Ran on", modeWords[timeline.mode].name],
+      ["Where", modeWords[timeline.mode].place],
     );
     if (run)
       rows.push([
@@ -238,7 +239,7 @@ function Inspector({
         <p className="mt-3 border-l-4 border-hold bg-panel px-4 py-2">{timeline.error}</p>
       )}
       <p className="mt-2 mb-4 max-w-[68ch] text-dim">
-        {node.kind === "issue" && (view.spec.issue?.body || view.spec.goal)}
+        {node.kind === "issue" && plainText(view.spec.issue?.body || view.spec.goal)}
         {node.kind === "saved" &&
           "The shop, its packages and its data, saved once. Every timeline is a fork of this and none of them can change it."}
         {node.kind === "worker" &&
@@ -263,6 +264,7 @@ export function Multiverse({
   const wide = useMedia("(min-width: 64rem)");
   const [asked, setAsked] = useState<"map" | "list" | null>(null);
   const [selected, setSelected] = useState("saved");
+  const [canvas, setCanvas] = useState<ReactFlowInstance<FlowNode, FlowEdge> | null>(null);
   const graph = useMemo(() => buildGraph(view), [view]);
   const flow = useMemo(() => toFlow(graph, selected), [graph, selected]);
   const layout = wide ? (asked ?? "map") : "list";
@@ -272,6 +274,22 @@ export function Multiverse({
   const inspector = node && (
     <Inspector node={node} graph={graph} view={view} comparison={comparison} />
   );
+  const count = graph.nodes.length;
+  const frame = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Forks keep arriving while an experiment runs, so the view has to make room for them. The
+    // layout is known here, which spares waiting for the new boxes to be measured.
+    const box = frame.current?.getBoundingClientRect();
+    if (!canvas || !box) return;
+    const width = Math.max(...graph.nodes.map((n) => n.x)) + NODE_WIDTH;
+    const zoom = Math.min(1.1, (box.width - 56) / width, (box.height - 48) / graph.height);
+    void canvas.setViewport({
+      x: (box.width - width * zoom) / 2,
+      y: (box.height - graph.height * zoom) / 2,
+      zoom,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a change of state must not undo a zoom
+  }, [canvas, count, graph.height, layout]);
   const words = modeWords[view.spec.mode];
   const forks = graph.nodes.filter((n) => n.timeline).length;
 
@@ -315,6 +333,7 @@ export function Multiverse({
       {layout === "map" ? (
         <div className="space-y-8">
           <div
+            ref={frame}
             className="border border-rule"
             style={{ height: Math.min(1040, Math.max(340, graph.height * 1.1 + 70)) }}
           >
@@ -328,7 +347,7 @@ export function Multiverse({
                   if (change.type === "select" && change.selected) setSelected(change.id);
               }}
               onNodeClick={(_, clicked) => setSelected(clicked.id)}
-              fitView
+              onInit={setCanvas}
               fitViewOptions={fit}
               minZoom={0.4}
               maxZoom={1.6}

@@ -16,10 +16,11 @@ import { sentence } from "./format";
 /** `one` and `many` name the thing a fork is. Only a Sprite may be called a Sprite. */
 export const modeWords: Record<
   ExecutionMode,
-  { name: string; detail: string; saved: string; one: string; many: string }
+  { name: string; place: string; detail: string; saved: string; one: string; many: string }
 > = {
   sprites: {
     name: "Ran on Fly.io Sprites",
+    place: "Fly.io Sprites",
     detail: "Every timeline ran on its own Sprite, forked from one checkpoint.",
     saved: "saved computer",
     one: "Sprite",
@@ -27,6 +28,7 @@ export const modeWords: Record<
   },
   local: {
     name: "Ran in local copies on one machine",
+    place: "Local copies on one machine",
     detail: "Real code and real measurements, in separate folders with no isolation between them.",
     saved: "saved copy",
     one: "local copy",
@@ -34,6 +36,7 @@ export const modeWords: Record<
   },
   fake: {
     name: "Test double, nothing really ran",
+    place: "Test double",
     detail: "No real computer, agent or measurement was involved.",
     saved: "saved computer",
     one: "fork",

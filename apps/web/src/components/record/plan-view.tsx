@@ -1,6 +1,6 @@
 import type { ExperimentView } from "@/api/types";
 import { describeObjective } from "@/lib/decision";
-import { formatMoment, formatSeconds, plural } from "@/lib/format";
+import { formatMoment, formatSeconds, plainText, plural } from "@/lib/format";
 import { lanesOf } from "@/lib/lanes";
 import { describeScenario, invariantWords, modeWords } from "@/lib/words";
 import { LaneTag } from "../glyphs";
@@ -48,7 +48,7 @@ export function PlanView({ view, children }: { view: ExperimentView; children?: 
                   ({spec.issue.repo_owner}/{spec.issue.repo_name}, issue {spec.issue.number})
                 </span>
               </p>
-              {spec.issue.body && <p className="mt-2 whitespace-pre-wrap">{spec.issue.body}</p>}
+              {spec.issue.body && <p className="mt-2 whitespace-pre-wrap">{plainText(spec.issue.body)}</p>}
             </blockquote>
             <p className="mt-3 text-sm text-dim">
               {spec.issue.source === "sprites_connector"

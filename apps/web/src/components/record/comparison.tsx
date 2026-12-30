@@ -194,7 +194,7 @@ function SideBySide({
           <tr className="align-bottom">
             <td className="w-[18%]" />
             {summaries.map((s) => (
-              <th key={s.candidate_id} scope="col" className="pr-5 pb-3 text-left text-base">
+              <th key={s.candidate_id} scope="col" className="pr-5 pb-3 text-left text-[0.9375rem] text-paper">
                 {name(s)}
               </th>
             ))}
@@ -218,7 +218,7 @@ function SideBySide({
       <div className="space-y-8 md:hidden">
         {summaries.map((s) => (
           <section key={s.candidate_id} className="border-t border-edge pt-3">
-            <h3 className="text-base font-bold">{name(s)}</h3>
+            <h3 className="text-[0.9375rem] text-paper font-bold">{name(s)}</h3>
             <dl className="mt-2 text-sm">
               {rows.map((row) => (
                 <div

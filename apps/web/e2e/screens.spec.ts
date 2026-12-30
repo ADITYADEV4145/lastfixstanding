@@ -101,6 +101,18 @@ test("the list opens and closes from the keyboard", async ({ page }) => {
   await expect(row).toHaveAttribute("aria-expanded", "false");
 });
 
+test("every fork is inside the map", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${base}${owned("multiverse", "running")}`);
+  const map = await page.locator(".react-flow").boundingBox();
+  await expect(page.getByRole("group", { name: /Clean fork/ })).toBeVisible();
+  await page.waitForTimeout(400);
+  for (const node of await page.locator(".react-flow__node").all()) {
+    const box = await node.boundingBox();
+    expect(box && map && box.x >= map.x && box.x + box.width <= map.x + map.width).toBe(true);
+  }
+});
+
 test("a visitor can take the patch away", async ({ page }) => {
   await page.goto(base + evidence("comparison", "win"));
   const download = page.waitForEvent("download");

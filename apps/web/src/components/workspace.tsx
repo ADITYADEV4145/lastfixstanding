@@ -7,7 +7,7 @@ import { api, type ApiError, toApiError } from "@/api/client";
 import type { Budget, Capabilities, ExperimentView, IssueRef, Project } from "@/api/types";
 import { useLoad } from "@/hooks/use-load";
 import { headlineOf } from "@/lib/decision";
-import { formatMoment } from "@/lib/format";
+import { formatMoment, plainText } from "@/lib/format";
 import { isRehearsal } from "@/lib/provenance";
 import { recordHref } from "@/lib/tabs";
 import { capabilityWords, connectionWords, experimentStateWords, modeWords } from "@/lib/words";
@@ -78,7 +78,7 @@ function ExperimentList({ experiments }: { experiments: ExperimentView[] }) {
                 {headline?.title ?? experimentStateWords[view.state]}
               </span>
               <span className="block text-sm text-dim">
-                {formatMoment(view.spec.created_at)}. {modeWords[view.spec.mode].name}
+                {formatMoment(view.spec.created_at)}. {modeWords[view.spec.mode].place}
               </span>
               {isRehearsal(view) && (
                 <span className="mt-1.5 inline-block bg-hold px-2 text-sm font-bold text-ink">
@@ -284,7 +284,7 @@ function NewExperiment({ projects, onProject }: { projects: Project[]; onProject
       </div>
 
       <div className="flex items-end gap-3">
-        <Labelled label="Issue number" hint="Optional. Read from GitHub.">
+        <Labelled label="Issue number" hint="Optional">
           <input
             className="field"
             type="number"
@@ -310,7 +310,7 @@ function NewExperiment({ projects, onProject }: { projects: Project[]; onProject
         <blockquote role="status" className="border-l-4 border-edge pl-4">
           <p className="font-bold">{issue.title}</p>
           {issue.body && (
-            <p className="mt-1 max-h-48 overflow-y-auto whitespace-pre-wrap text-dim">{issue.body}</p>
+            <p className="mt-1 max-h-48 overflow-y-auto whitespace-pre-wrap text-dim">{plainText(issue.body)}</p>
           )}
           <p className="mt-2 text-sm text-dim">
             Issue {issue.number},{" "}
