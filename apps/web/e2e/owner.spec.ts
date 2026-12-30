@@ -28,6 +28,6 @@ test("the owner plans, approves, runs and reads the result", async ({ page }) =>
   await page.getByRole("link", { name: "Comparison" }).click();
   await expect(page.getByRole("heading", { name: /^Recommended:/ })).toBeVisible();
   const download = page.waitForEvent("download");
-  await page.getByRole("link", { name: "Download atomic-update.patch" }).first().click();
-  expect((await download).suggestedFilename()).toBe("atomic-update.patch");
+  await page.getByRole("link", { name: "Download leased-reservation.patch" }).first().click();
+  expect((await download).suggestedFilename()).toBe("leased-reservation.patch");
 });

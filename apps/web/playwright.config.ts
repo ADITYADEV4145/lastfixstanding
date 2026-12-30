@@ -11,6 +11,6 @@ export default defineConfig({
   testDir: "e2e",
   forbidOnly: true,
   reporter: "list",
-  use: { ...devices["Desktop Chrome"], launchOptions: { executablePath: process.env.CHROMIUM_PATH } },
+  use: { ...devices["Desktop Chrome"], launchOptions: { executablePath: process.env.CHROMIUM_PATH, args: ["--no-sandbox"] } },
   webServer: [server("out-fixtures", 8771), server("out", 8772)],
 });
