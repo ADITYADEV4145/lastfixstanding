@@ -23,7 +23,7 @@ import { type Lane, lanesOf } from "@/lib/lanes";
 import { failuresOf, withNames } from "@/lib/names";
 import { groupByCase } from "@/lib/outcomes";
 import { speedOf } from "@/lib/speed";
-import { metricWords } from "@/lib/words";
+import { isTerminal, metricWords } from "@/lib/words";
 import { LaneTag, VerdictGlyph, VerdictLabel } from "../glyphs";
 import { Code, Heading, Nothing, Problem } from "../states";
 import { CaseMatrix } from "./case-matrix";
@@ -31,7 +31,7 @@ import { GapChart } from "./gap-chart";
 import { PatchViewer } from "./patch-viewer";
 import { SpeedChart } from "./speed-chart";
 
-const bar = { pass: "border-pass", hold: "border-hold", fail: "border-fail", none: "border-edge" };
+const signs = { pass: "pass", hold: "unknown", fail: "fail", none: null } as const;
 
 export function DecisionBlock({
   view,
@@ -43,13 +43,21 @@ export function DecisionBlock({
   const headline = headlineOf(view, comparison);
   if (!headline) return null;
   const { decision } = view;
+  const sign = signs[headline.tone];
   return (
-    <section aria-label="Result" className={`border-l-4 pl-5 ${bar[headline.tone]}`}>
-      <h2 className="figure text-[2.5rem] lg:text-[3rem]">{headline.title}</h2>
+    <section aria-label="Result">
+      <h2 className="figure grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 text-head-l">
+        {sign && (
+          <span className="mt-2">
+            <VerdictGlyph verdict={sign} size={28} />
+          </span>
+        )}
+        <span className="col-start-2">{headline.title}</span>
+      </h2>
       <p className="mt-3 max-w-[68ch] whitespace-pre-wrap">{headline.detail}</p>
       {decision && (
         <>
-          <p className="mt-3 max-w-[68ch] text-sm text-dim">
+          <p className="mt-2 max-w-[68ch] text-dim">
             {decision.counterexample_found
               ? `The search found ${plural((decision.counterexample_case_ids ?? []).length, "test")} that broke a fix after it had passed everything planned.`
               : "The search for a break found none."}{" "}
@@ -57,8 +65,8 @@ export function DecisionBlock({
               ? "The held-out tests confirmed the result."
               : "No fix has passed the held-out tests."}
           </p>
-          <details className="mt-3 text-sm">
-            <summary className="flex min-h-9 items-center text-dim">
+          <details className="mt-1 text-note">
+            <summary className="flex min-h-11 items-center text-dim">
               In the evaluator&rsquo;s own words
             </summary>
             <p className="mt-1 max-w-[72ch] [overflow-wrap:anywhere]">{decision.explanation}</p>
@@ -79,23 +87,23 @@ function Role({ summary, decision }: { summary: CandidateSummary; decision: Deci
     );
   if ((decision.tied_candidates ?? []).includes(summary.candidate_id))
     return <span className="font-bold">Tied</span>;
-  return <span>{summary.qualified ? "Qualified" : "Not eligible"}</span>;
+  return <span>{summary.qualified ? "Qualified" : "Out"}</span>;
 }
 
-function MetricCell({ summary, metric }: { summary: CandidateSummary; metric: MetricId }) {
+function MetricCell({ summary, metric, trials }: { summary: CandidateSummary; metric: MetricId; trials: number }) {
   const found = metricOf(summary, metric);
   if (metric === "patch_lines" && summary.candidate_id === "control")
     return <span className="text-dim">No change to count</span>;
   if (!found || found.value === null) return <span className="text-dim">Not measured</span>;
   return (
     <>
-      <span className="figure block text-2xl">{formatNumber(found.value, found.unit)}</span>
+      <span className="figure block text-head-s">{formatNumber(found.value, found.unit)}</span>
       {metric !== "patch_lines" && (
-        <span className="block text-sm text-dim">
-          {plural(found.samples, "sample")}
+        <span className="block text-note text-dim">
+          {trials > 1 ? `all ${trials} trials together` : "one trial"}, {plural(found.samples, "request")}
           {found.low_confidence && (
             <span className="flex items-center gap-1.5 text-paper">
-              <VerdictGlyph verdict="unknown" size={13} /> Too few to be sure
+              <VerdictGlyph verdict="unknown" size={12} /> Too few to be sure
             </span>
           )}
         </span>
@@ -104,21 +112,23 @@ function MetricCell({ summary, metric }: { summary: CandidateSummary; metric: Me
   );
 }
 
-const Tally = ({ summary }: { summary: CandidateSummary }) => (
-  <ul>
-    <li className="flex items-center gap-2">
-      <VerdictGlyph verdict="pass" size={13} /> {summary.cases_passed} passed
-    </li>
-    <li className="flex items-center gap-2">
-      <VerdictGlyph verdict="fail" size={13} /> {summary.cases_failed} failed
-    </li>
-    {summary.cases_other > 0 && (
-      <li className="flex items-center gap-2">
-        <VerdictGlyph verdict="unknown" size={13} /> {summary.cases_other} not run
-      </li>
-    )}
-  </ul>
-);
+function Tally({ summary }: { summary: CandidateSummary }) {
+  const { cases_passed: passed, cases_failed: failed, cases_other: other } = summary;
+  const rows: ["pass" | "fail" | "unknown", string][] = [];
+  if (passed) rows.push(["pass", failed || other ? `${passed} passed` : `All ${passed} passed`]);
+  if (failed) rows.push(["fail", `${failed} failed`]);
+  if (other) rows.push(["unknown", `${other} not run`]);
+  return (
+    <ul>
+      {rows.map(([verdict, words]) => (
+        <li key={verdict} className="flex items-center gap-2">
+          <VerdictGlyph verdict={verdict} size={12} /> {words}
+        </li>
+      ))}
+      {rows.length === 0 && <li className="text-dim">None ran</li>}
+    </ul>
+  );
+}
 
 function Reasons({
   summary,
@@ -147,7 +157,7 @@ function Reasons({
       </ul>
       {failures.length > 3 && (
         <details className="mt-1.5">
-          <summary className="flex min-h-9 items-center">{failures.length - 3} more</summary>
+          <summary className="flex min-h-11 items-center">{failures.length - 3} more</summary>
           <ul className="mt-1.5 space-y-1.5">{failures.slice(3).map(row)}</ul>
         </details>
       )}
@@ -170,11 +180,16 @@ function SideBySide({
   const lane = (s: CandidateSummary) => lanes.find((l) => l.id === s.candidate_id);
   const rows: { name: string; cell: (s: CandidateSummary) => React.ReactNode }[] = [
     { name: "Outcome", cell: (s) => <Role summary={s} decision={decision} /> },
-    { name: "All checks", cell: (s) => <VerdictLabel verdict={s.gate_verdict} /> },
+    { name: "All checks", cell: (s) =>
+        s.candidate_id === "control" && s.gate_verdict === "fail" ? (
+          <span>Shows the bug</span>
+        ) : (
+          <VerdictLabel verdict={s.gate_verdict} />
+        ), },
     { name: "Tests", cell: (s) => <Tally summary={s} /> },
     ...metricsInOrder(comparison.objective, summaries).map((metric) => ({
       name: metricWords[metric],
-      cell: (s: CandidateSummary) => <MetricCell summary={s} metric={metric} />,
+      cell: (s: CandidateSummary) => <MetricCell summary={s} metric={metric} trials={view.spec.trials ?? 3} />,
     })),
     { name: "What went wrong", cell: (s) => <Reasons summary={s} view={view} comparison={comparison} /> },
   ];
@@ -182,19 +197,19 @@ function SideBySide({
     const l = lane(s);
     return (
       <span className="flex items-start gap-2 leading-snug">
-        {l && <LaneTag tag={l.tag} tone={l.tone} small />}
+        {l && <LaneTag tag={l.tag} tone={l.tone} size="sm" />}
         {l?.title ?? s.candidate_id}
       </span>
     );
   };
   return (
     <>
-      <table className="hidden w-full table-fixed border-collapse text-sm md:table">
+      <table className="hidden w-full table-fixed border-collapse md:table">
         <thead>
           <tr className="align-bottom">
             <td className="w-[18%]" />
             {summaries.map((s) => (
-              <th key={s.candidate_id} scope="col" className="pr-5 pb-3 text-left text-[0.9375rem] text-paper">
+              <th key={s.candidate_id} scope="col" className="pr-5 pb-3 text-left text-paper">
                 {name(s)}
               </th>
             ))}
@@ -218,8 +233,8 @@ function SideBySide({
       <div className="space-y-8 md:hidden">
         {summaries.map((s) => (
           <section key={s.candidate_id} className="border-t border-edge pt-3">
-            <h3 className="text-[0.9375rem] text-paper font-bold">{name(s)}</h3>
-            <dl className="mt-2 text-sm">
+            <h3 className="font-bold">{name(s)}</h3>
+            <dl className="mt-2">
               {rows.map((row) => (
                 <div
                   key={row.name}
@@ -286,7 +301,7 @@ function Files({
               <p>
                 <span className="font-bold">{artifactWords[a.kind]}</span> <Code>{a.filename}</Code>
               </p>
-              <p className="text-sm text-dim">
+              <p className="text-note text-dim">
                 {formatBytes(a.size_bytes)}, SHA-256 <Code>{a.sha256}</Code>
               </p>
             </div>
@@ -299,7 +314,7 @@ function Files({
         ))}
       </ul>
       {!owner && (
-        <p className="mt-3 text-sm text-dim">Only the owner can download the files themselves.</p>
+        <p className="mt-3 text-note text-dim">Only the owner can download the files themselves.</p>
       )}
       {canExport && (
         <div className="mt-5">
@@ -359,10 +374,11 @@ export function Comparison({
     // The page fills in after the browser has looked for the address after the #.
     if (location.hash === "#patches") document.getElementById("patches")?.scrollIntoView();
   }, []);
+  const comparable = (view.spec.trials ?? 3) >= 3;
   return (
-    <div className="space-y-14">
-      <DecisionBlock view={view} comparison={comparison} />
-      {!decision && (
+    <div className="space-y-16">
+      {decision && <DecisionBlock view={view} comparison={comparison} />}
+      {!decision && !isTerminal(view.state) && (
         <Nothing title="There is no decision to show">
           <p>
             A recommendation only comes from the evaluator, once every fix has been tested or ruled
@@ -372,17 +388,17 @@ export function Comparison({
       )}
       {decision && comparison && (
         <section aria-labelledby="side">
-          <Heading id="side" note={describeObjective(comparison.objective)}>
+          <Heading id="side" note={describeObjective(comparison.objective, view.spec.trials ?? 3)}>
             Side by side
           </Heading>
           <SideBySide view={view} decision={decision} comparison={comparison} lanes={lanes} />
         </section>
       )}
       {decision && comparison && (
-        <div className="grid grid-cols-1 gap-12 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-x-14 gap-y-10 lg:grid-cols-2">
           <div className="space-y-10">
             <SpeedChart comparison={comparison} lanes={lanes} decision={decision} />
-            {(!comparison.objective.metric?.includes("latency") || !speedOf(comparison, lanes)) && (
+            {comparable && (!comparison.objective.metric?.includes("latency") || !speedOf(comparison, lanes)) && (
               <GapChart
                 objective={comparison.objective}
                 summaries={summariesOf(decision)}
@@ -398,7 +414,7 @@ export function Comparison({
       )}
       {comparison && comparison.results.length > 0 && (
         <section aria-labelledby="every-case">
-          <Heading id="every-case" note="Trials passed out of trials run. Choose a test to open it.">
+          <Heading id="every-case" note="Trials passed, out of trials that ran. Choose a test to open it.">
             Every test
           </Heading>
           <CaseMatrix

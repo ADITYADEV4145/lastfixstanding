@@ -1,8 +1,8 @@
 import type { ExperimentView } from "@/api/types";
 import { describeObjective } from "@/lib/decision";
-import { formatMoment, formatSeconds, plainText, plural } from "@/lib/format";
+import { formatMoment, formatSeconds, plainText, plural, sentence } from "@/lib/format";
 import { lanesOf } from "@/lib/lanes";
-import { describeScenario, invariantWords, modeWords } from "@/lib/words";
+import { describeScenario, invariantWords, modeWords, scenarioFacts, spell } from "@/lib/words";
 import { LaneTag } from "../glyphs";
 import { Code, Facts, Heading, Nothing } from "../states";
 
@@ -15,7 +15,7 @@ export function allowanceOf(view: ExperimentView): string[] {
       budget?.per_worker_seconds ?? 300,
     )} for each.`,
     `Let the agents change only ${allowed_paths.join(", ")}.`,
-    `Run ${plural(initial_cases.length, "planned test")} ${plural(trials, "time")} each on every timeline, then a search for a test that breaks them, then the held-out tests.`,
+    `Run ${plural(initial_cases.length, "planned test")} ${plural(trials, "time")} each on every timeline, then scenarios the plan leaves out, then the held-out tests.`,
     `Stop after ${formatSeconds(budget?.wall_clock_seconds ?? 900)} in total.`,
   ];
   const usd = budget?.max_model_usd ?? 0;
@@ -31,8 +31,8 @@ export function PlanView({ view, children }: { view: ExperimentView; children?: 
   const { spec, approval } = view;
   const lanes = lanesOf(view).filter((l) => l.hypothesis);
   return (
-    <div className="grid grid-cols-1 gap-x-14 gap-y-12 lg:grid-cols-[minmax(0,1fr)_22rem]">
-      <div className="min-w-0 space-y-12">
+    <div className="grid grid-cols-1 gap-x-14 gap-y-16 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="min-w-0 space-y-16">
         <section aria-labelledby="goal">
           <Heading id="goal">Goal</Heading>
           <p className="max-w-[68ch] whitespace-pre-wrap">{spec.goal}</p>
@@ -41,19 +41,15 @@ export function PlanView({ view, children }: { view: ExperimentView; children?: 
         {spec.issue ? (
           <section aria-labelledby="issue">
             <Heading id="issue">The bug</Heading>
-            <blockquote className="max-w-[68ch] border-l-4 border-edge pl-5">
-              <p className="font-bold">
-                {spec.issue.title}{" "}
-                <span className="font-normal text-dim">
-                  ({spec.issue.repo_owner}/{spec.issue.repo_name}, issue {spec.issue.number})
-                </span>
-              </p>
+            <blockquote className="max-w-[68ch] pl-6">
+              <p className="font-bold">{spec.issue.title}</p>
               {spec.issue.body && <p className="mt-2 whitespace-pre-wrap">{plainText(spec.issue.body)}</p>}
             </blockquote>
-            <p className="mt-3 text-sm text-dim">
+            <p className="mt-3 pl-6 text-note text-dim">
+              Issue {spec.issue.number} in {spec.issue.repo_owner}/{spec.issue.repo_name},{" "}
               {spec.issue.source === "sprites_connector"
-                ? "Read through the Sprites GitHub connector."
-                : "Read from a local file, not from GitHub."}
+                ? "read through the Sprites GitHub connector."
+                : "read from a local file, not from GitHub."}
             </p>
           </section>
         ) : (
@@ -62,7 +58,7 @@ export function PlanView({ view, children }: { view: ExperimentView; children?: 
 
         <section aria-labelledby="fixes">
           <Heading id="fixes" note="The unpatched shop always runs beside them as timeline 0.">
-            {plural(lanes.length, "possible fix", "possible fixes")}
+            {sentence(spell(lanes.length))} possible {lanes.length === 1 ? "fix" : "fixes"}
           </Heading>
           <div className="border-b border-rule">
             {lanes.map((lane) => (
@@ -103,7 +99,7 @@ export function PlanView({ view, children }: { view: ExperimentView; children?: 
             {spec.constraints.map((c) => (
               <li key={c.constraint_id} className="border-t border-rule py-3">
                 <span className="block font-bold">{invariantWords[c.invariant]}</span>
-                <span className="text-sm text-dim">
+                <span className="text-note text-dim">
                   {c.description}
                   {c.provenance !== "built-in" && ` Source: ${c.provenance}`}
                 </span>
@@ -118,13 +114,14 @@ export function PlanView({ view, children }: { view: ExperimentView; children?: 
             {spec.initial_cases.map((c) => (
               <li key={c.case_id} className="border-t border-rule py-3">
                 <span className="block font-bold">{c.title}</span>
-                <span className="block max-w-[68ch] text-dim">{describeScenario(c.params)}</span>
+                <span className="block max-w-[68ch]">{describeScenario(c.params)}</span>
+                <span className="block text-note text-dim">{scenarioFacts(c.params)}</span>
               </li>
             ))}
           </ul>
-          <p className="mt-3 max-w-[68ch] text-sm text-dim">
-            More tests come from a held-out suite that was written before the fixes. Its contents
-            stay sealed. Its fingerprint is <Code>{spec.heldout_suite_digest}</Code>.
+          <p className="mt-3 max-w-[68ch] text-note text-dim">
+            More tests come from a held-out suite that was written before the fixes. They are not
+            listed here. The plan holds their fingerprint, <Code>{spec.heldout_suite_digest}</Code>.
           </p>
         </section>
 
@@ -138,34 +135,35 @@ export function PlanView({ view, children }: { view: ExperimentView; children?: 
                 unit: "ms",
                 noise_floor_pct: 10,
               },
+              spec.trials ?? 3,
             )}{" "}
             If no fix passes, there is no winner.
           </p>
         </section>
       </div>
 
-      <aside className="space-y-10 lg:sticky lg:top-6 lg:self-start">
+      <aside className="space-y-6 lg:sticky lg:top-16 lg:self-start">
         <section aria-labelledby="allows" className="border border-edge p-5">
-          <h2 id="allows" className="figure text-2xl">
+          <h2 id="allows" className="figure text-head-s">
             {approval ? "What was approved" : "What approval allows"}
           </h2>
-          <ul className="mt-3 list-disc space-y-2 pl-5 text-sm">
+          <ul className="mt-3 list-disc space-y-2 pl-5">
             {allowanceOf(view).map((line) => (
               <li key={line}>{line}</li>
             ))}
           </ul>
-          <p className="mt-3 text-sm text-dim">
+          <p className="mt-3 text-note text-dim">
             It does not allow merging, deploying or changing the original repository.
           </p>
-          {approval && (
-            <p className="mt-4 border-t border-rule pt-3 text-sm">
+          {approval && view.state !== "approved" && (
+            <p className="mt-4 border-t border-rule pt-3 text-note">
               Approved by {approval.approved_by} on {formatMoment(approval.approved_at)}, for the
               plan with fingerprint <Code>{approval.spec_sha256}</Code>
             </p>
           )}
           {children}
         </section>
-        <section aria-label="Pinned inputs" className="text-sm">
+        <section aria-label="Pinned inputs" className="text-note">
           <Facts
             rows={[
               ["Commit", <Code key="c">{spec.base_commit}</Code>],

@@ -5,6 +5,9 @@ import { usePathname } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { api, type ApiError, toApiError } from "@/api/client";
 import { useLoad } from "@/hooks/use-load";
+import { NAME } from "@/lib/brand";
+import { VerdictGlyph } from "./glyphs";
+import { Bar } from "./run-bar";
 import { Loading, Problem } from "./states";
 
 function SignIn({ onDone }: { onDone: () => void }) {
@@ -25,7 +28,7 @@ function SignIn({ onDone }: { onDone: () => void }) {
   };
   return (
     <div className="max-w-md">
-      <h1 className="figure text-[2.5rem]">Owner sign-in</h1>
+      <h1 className="figure text-head-l">Owner sign-in</h1>
       <p className="mt-3 text-dim">
         Experiments create real computers and can cost money, so only the owner can plan or start
         one. <Link href="/">The recorded run</Link> is open to everyone.
@@ -46,8 +49,9 @@ function SignIn({ onDone }: { onDone: () => void }) {
           />
         </label>
         {error && (
-          <p id="sign-in-error" role="alert" className="border-l-4 border-fail pl-3">
-            {error.offline ? "The Forkcast server did not answer." : error.message}
+          <p id="sign-in-error" role="alert" className="flex items-center gap-2">
+            <VerdictGlyph verdict="fail" />
+            {error.offline ? `The ${NAME} server did not answer.` : error.message}
           </p>
         )}
         <button type="submit" className="button button-main" disabled={busy}>
@@ -62,47 +66,43 @@ export function OwnerGate({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const session = useLoad("session", api.session);
   const [error, setError] = useState<ApiError | null>(null);
+  const leave = () => api.signOut().then(session.reload, (e: unknown) => setError(toApiError(e)));
+  if (!session.data?.owner)
+    return (
+      <div className="page pt-10 pb-20">
+        {session.loading && <Loading what="your session" />}
+        {session.error && <Problem error={session.error} retry={session.reload} />}
+        {session.data && <SignIn onDone={session.reload} />}
+      </div>
+    );
+  // A single experiment has its own strip, with its state in it.
+  if (path === "/experiment") return children;
   return (
-    <div className="mx-auto max-w-[84rem] px-4 pt-6 pb-20 sm:px-8">
-      {session.loading && <Loading what="your session" />}
-      {session.error && <Problem error={session.error} retry={session.reload} />}
-      {session.data?.owner === false && (
-        <div className="pt-6">
-          <SignIn onDone={session.reload} />
-        </div>
-      )}
-      {session.data?.owner && (
-        <>
-          <div className="mb-8 flex flex-wrap items-center gap-x-6 text-sm">
-            <nav aria-label="Workspace" className="flex gap-6">
-              {[
-                { href: "/workspace", label: "Experiments" },
-                { href: "/memory", label: "Failure memory" },
-              ].map(({ href, label }) => (
-                <Link
-                  key={href}
-                  href={href}
-                  aria-current={path === href ? "page" : undefined}
-                  className="flex min-h-11 items-center text-dim hover:text-paper aria-[current]:font-bold aria-[current]:text-paper"
-                >
-                  {label}
-                </Link>
-              ))}
-            </nav>
-            <button
-              type="button"
-              className="link ml-auto min-h-11"
-              onClick={() =>
-                api.signOut().then(session.reload, (e: unknown) => setError(toApiError(e)))
-              }
+    <>
+      <Bar label="Workspace">
+        <nav aria-label="Workspace" className="flex gap-6">
+          {[
+            { href: "/workspace", label: "Experiments" },
+            { href: "/memory", label: "Failure memory" },
+          ].map(({ href, label }) => (
+            <Link
+              key={href}
+              href={href}
+              aria-current={path === href ? "page" : undefined}
+              className="flex min-h-11 items-center text-dim hover:text-paper aria-[current]:font-bold aria-[current]:text-paper"
             >
-              Sign out
-            </button>
-          </div>
-          {error && <Problem error={error} />}
-          {children}
-        </>
-      )}
-    </div>
+              {label}
+            </Link>
+          ))}
+        </nav>
+        <button type="button" className="link ml-auto min-h-11" onClick={leave}>
+          Sign out
+        </button>
+      </Bar>
+      <div className="page pt-10 pb-20">
+        {error && <Problem error={error} />}
+        {children}
+      </div>
+    </>
   );
 }

@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import type { CaseResult, ComparisonView, ExperimentView, InvariantId } from "@/api/types";
-import { formatSeconds, joinWords, plural, shortHash } from "@/lib/format";
+import { formatSeconds, joinWords, plural, sentence, shortHash, tidy } from "@/lib/format";
 import { type Lane, lanesOf } from "@/lib/lanes";
 import { groupByCase, headlineCase } from "@/lib/outcomes";
-import { caseName, describeScenario, invariantWords, originWords, verdictWords } from "@/lib/words";
+import { caseName, describeScenario, invariantWords, originWords, scenarioFacts, verdictWords } from "@/lib/words";
 import { LaneTag, VerdictGlyph } from "../glyphs";
 import { Code, Heading, Nothing } from "../states";
 import { CaseMatrix } from "./case-matrix";
@@ -22,7 +22,7 @@ function SameWorkload({ picked }: { picked: Picked }) {
   if (!first) return null;
   const equal = same("workload_digest") && same("fixture_digest") && same("seed");
   return (
-    <p className="flex items-start gap-2 text-sm">
+    <p className="flex items-start gap-2 text-note">
       <span className="mt-1">
         <VerdictGlyph verdict={equal ? "pass" : "fail"} />
       </span>
@@ -45,21 +45,25 @@ function SameWorkload({ picked }: { picked: Picked }) {
 function Checks({ picked, wanted }: { picked: Picked; wanted: InvariantId[] }) {
   const find = (result: CaseResult | null, id: InvariantId) =>
     result?.invariants.find((i) => i.invariant === id) ?? null;
+  const expected = (id: InvariantId) => {
+    const found = picked.flatMap((p) => find(p.result, id) ?? [])[0]?.expected;
+    return found ? sentence(found) : "";
+  };
   return (
     <section aria-labelledby="checks">
       <Heading id="checks" note="The evaluator reads the database and the payment ledger itself.">
         Checks
       </Heading>
-      <table className="hidden w-full table-fixed border-collapse text-sm md:table">
+      <table className="hidden w-full table-fixed border-collapse md:table">
         <thead>
           <tr className="text-left align-bottom">
-            <th scope="col" className="w-[24%] pb-2 font-normal text-dim">
+            <th scope="col" className="w-60 pb-2 font-normal text-dim">
               What must hold
             </th>
             {picked.map(({ lane }) => (
-              <th key={lane.id} scope="col" className="pr-4 pb-2">
-                <span className="flex items-center gap-2">
-                  <LaneTag tag={lane.tag} tone={lane.tone} small />
+              <th key={lane.id} scope="col" className="px-3 pb-2">
+                <span className="flex items-start gap-2 leading-6">
+                  <LaneTag tag={lane.tag} tone={lane.tone} size="sm" />
                   {lane.title}
                 </span>
               </th>
@@ -69,26 +73,26 @@ function Checks({ picked, wanted }: { picked: Picked; wanted: InvariantId[] }) {
         <tbody>
           {wanted.map((id) => (
             <tr key={id} className="border-t border-rule align-top">
-              <th scope="row" className="py-3 pr-4 text-left font-bold">
-                {invariantWords[id]}
+              <th scope="row" className="py-2 pr-6 text-left font-normal">
+                <span className="block font-bold">{invariantWords[id]}</span>
+                <span className="block text-note text-dim">{expected(id)}</span>
               </th>
               {picked.map(({ lane, result }) => {
                 const check = find(result, id);
                 return (
-                  <td key={lane.id} className="py-3 pr-4">
+                  <td key={lane.id} className={`px-3 py-2 ${check?.verdict === "fail" ? "bg-fail-deep" : ""}`}>
                     {check ? (
                       <span className="flex items-start gap-2">
-                        <span className="mt-0.5">
+                        <span className="mt-1">
                           <VerdictGlyph verdict={check.verdict} />
                         </span>
-                        <span className="min-w-0">
+                        <span className={`min-w-0 ${check.verdict === "pass" ? "text-dim" : ""}`}>
                           <span className="sr-only">{verdictWords[check.verdict]}. </span>
-                          <span className="block">{check.observed}</span>
-                          <span className="block text-dim">Expected {check.expected}</span>
+                          {sentence(tidy(check.observed))}
                         </span>
                       </span>
                     ) : (
-                      <span className="text-dim">Not measured</span>
+                      <span className="pl-6 text-dim">Not measured</span>
                     )}
                   </td>
                 );
@@ -101,15 +105,15 @@ function Checks({ picked, wanted }: { picked: Picked; wanted: InvariantId[] }) {
         {picked.map(({ lane, result }) => (
           <details key={lane.id} className="border-t border-rule">
             <summary className="flex min-h-12 items-center gap-3 py-2">
-              <LaneTag tag={lane.tag} tone={lane.tone} small />
+              <LaneTag tag={lane.tag} tone={lane.tone} size="sm" />
               <span className="font-bold">{lane.title}</span>
-              <span className="ml-auto text-sm whitespace-nowrap text-dim">
+              <span className="ml-auto text-note whitespace-nowrap text-dim">
                 {result
                   ? `${result.invariants.filter((i) => i.verdict === "pass").length} of ${wanted.length} hold`
                   : "Not run"}
               </span>
             </summary>
-            <ul className="pb-3 text-sm">
+            <ul className="pb-3 text-note">
               {wanted.map((id) => {
                 const check = find(result, id);
                 return (
@@ -121,8 +125,8 @@ function Checks({ picked, wanted }: { picked: Picked; wanted: InvariantId[] }) {
                       <span className="block font-bold">{invariantWords[id]}</span>
                       {check ? (
                         <>
-                          <span className="block">{check.observed}</span>
-                          <span className="block text-dim">Expected {check.expected}</span>
+                          <span className="block">{sentence(tidy(check.observed))}</span>
+                          <span className="block text-dim">Expected: {check.expected}</span>
                         </>
                       ) : (
                         <span className="block text-dim">Not measured</span>
@@ -205,10 +209,11 @@ export function ReplayLab({
           selected={workload.case_id}
           onSelect={onCase}
           counterexamples={counterexamples}
+          compact
         />
       </div>
       <label className="block xl:hidden">
-        <span className="mb-1 block text-sm text-dim">Test</span>
+        <span className="mb-1 block text-note text-dim">Test</span>
         <select
           className="field"
           value={workload.case_id}
@@ -216,7 +221,7 @@ export function ReplayLab({
         >
           {rows.map((r) => (
             <option key={r.workload.case_id} value={r.workload.case_id}>
-              {caseName(r.workload)} ({originWords[r.workload.origin].name.toLowerCase()})
+              {caseName(r.workload)}
             </option>
           ))}
         </select>
@@ -226,11 +231,12 @@ export function ReplayLab({
         <section aria-labelledby="case-title">
           <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
             <div className="max-w-[62ch] min-w-0">
-              <h2 id="case-title" className="figure text-[2rem]">
+              <h2 id="case-title" className="figure text-head-m">
                 {caseName(workload)}
               </h2>
               <p className="mt-2">{describeScenario(workload.params)}</p>
-              <p className="mt-2 text-sm text-dim">
+              <p className="mt-1 text-note text-dim">{scenarioFacts(workload.params)}</p>
+              <p className="mt-3 text-note text-dim">
                 <strong className="text-paper">{origin.name}.</strong> {origin.detail}{" "}
                 {workload.rationale}
                 {caseName(workload) !== workload.title && ` Full name: ${workload.title.toLowerCase()}.`}
@@ -242,17 +248,17 @@ export function ReplayLab({
                 )}
               </p>
               {counterexamples.has(workload.case_id) && (
-                <p className="mt-3 inline-flex items-center gap-2 border border-fail px-3 py-1 text-sm font-bold">
-                  <VerdictGlyph verdict="fail" size={13} />
-                  {broken.length ? `Counterexample: nobody planned this test, and it broke fix ${joinWords(broken)}`
-                    : "Counterexample: nobody planned this test, and it broke a fix"}
+                <p className="mt-3 inline-flex items-center gap-2 border border-fail px-3 py-1 font-bold">
+                  <VerdictGlyph verdict="fail" size={12} />
+                  {broken.length ? `Counterexample: this test was not in the plan, and it broke fix ${joinWords(broken)}`
+                    : "Counterexample: this test was not in the plan, and it broke a fix"}
                 </p>
               )}
             </div>
             <div className="flex flex-wrap items-end gap-3">
               {trials.length > 1 && (
                 <fieldset>
-                  <legend className="text-sm text-dim">Trial</legend>
+                  <legend className="text-note text-dim">Trial</legend>
                   <div className="flex">
                     {trials.map((n) => (
                       <label
@@ -295,12 +301,12 @@ export function ReplayLab({
           </div>
           <div className="mt-4 space-y-2">
             <SameWorkload picked={picked} />
-            <p className="text-sm text-dim">
+            <p className="text-note text-dim">
               This plays back recorded totals. Marks are grouped by answer, because the order in
               which requests finished was not recorded.
             </p>
             {undescribed.length > 0 && (
-              <p className="flex items-start gap-2 text-sm">
+              <p className="flex items-start gap-2 text-note">
                 <span className="mt-1">
                   <VerdictGlyph verdict="unknown" />
                 </span>
@@ -319,9 +325,9 @@ export function ReplayLab({
             <div className="space-y-5 pb-5">
               {evidence.map(({ lane, result }) =>
                 result ? (
-                  <div key={lane.id} className="text-sm">
+                  <div key={lane.id} className="text-note">
                     <p className="flex items-center gap-2 font-bold">
-                      <LaneTag tag={lane.tag} tone={lane.tone} small /> {lane.title}
+                      <LaneTag tag={lane.tag} tone={lane.tone} size="sm" /> {lane.title}
                     </p>
                     <p className="mt-1 text-dim">
                       Took {formatSeconds(result.duration_ms / 1000)}. Source tree{" "}
