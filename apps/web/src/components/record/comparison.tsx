@@ -51,7 +51,7 @@ export function DecisionBlock({
         <>
           <p className="mt-3 max-w-[68ch] text-sm text-dim">
             {decision.counterexample_found
-              ? `The search found ${plural((decision.counterexample_case_ids ?? []).length, "test")} that broke a fix nothing planned had broken.`
+              ? `The search found ${plural((decision.counterexample_case_ids ?? []).length, "test")} that broke a fix after it had passed everything planned.`
               : "The search for a break found none."}{" "}
             {decision.heldout_confirmed
               ? "The held-out tests confirmed the result."

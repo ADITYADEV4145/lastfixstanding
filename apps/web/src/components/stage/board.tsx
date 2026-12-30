@@ -124,7 +124,7 @@ export function Board({
   const total = stages.reduce((n, s) => n + s.cases.length, 0);
   const columns = {
     "--stages": stages.map((s) => `minmax(0, ${s.cases.length + 1}fr)`).join(" "),
-    "--share": `minmax(0, ${(total + stages.length) * 1.9}rem)`,
+    "--share": `minmax(0, ${(total + stages.length) * 1.75}rem)`,
   } as React.CSSProperties;
   const words = modeWords[view.spec.mode];
   return (
@@ -132,7 +132,7 @@ export function Board({
       <div className="grid grid-cols-1 lg:grid-cols-[9.5rem_3.5rem_minmax(0,1fr)]">
         <div
           aria-hidden="true"
-          className={`mb-2 hidden text-sm text-dim lg:col-start-3 lg:grid ${progress.planned ? "" : "invisible"} lg:grid-cols-[17rem_var(--share)_minmax(12rem,1fr)]`}
+          className={`mb-2 hidden text-sm text-dim lg:col-start-3 lg:grid ${progress.planned ? "" : "invisible"} lg:grid-cols-[15.25rem_var(--share)_minmax(12rem,1fr)]`}
         >
           <span />
           <div className="grid" style={{ gridTemplateColumns: "var(--stages)" }}>
@@ -158,7 +158,7 @@ export function Board({
             <li
               key={score.lane.id}
               data-board={score.lane.id}
-              className="grid grid-cols-1 lg:min-h-[5.375rem] lg:grid-cols-[17rem_var(--share)_minmax(12rem,1fr)]"
+              className="grid grid-cols-1 lg:min-h-[4.875rem] lg:grid-cols-[15.25rem_var(--share)_minmax(12rem,1fr)]"
             >
               <div
                 className={`relative flex items-start gap-3 pb-3 lg:pt-3 lg:pr-5 ${
@@ -188,7 +188,7 @@ export function Board({
                   <StageCell key={stage.stage.id} score={score} stage={stage} />
                 ))}
               </div>
-              <div className="relative pt-2 pb-3 lg:pt-3">
+              <div className="relative pt-2 pb-3 lg:pt-2.5 lg:pb-1">
                 <div className="hidden lg:block">
                   <Segment
                     score={score}

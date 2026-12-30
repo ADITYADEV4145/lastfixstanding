@@ -53,10 +53,7 @@ export function headlineOf(
   comparison: ComparisonView | null = null,
 ): Headline | null {
   const { decision } = view;
-  const title = (id: string) =>
-    id === "control"
-      ? "No fix"
-      : (view.spec.hypotheses.find((h) => h.candidate_id === id)?.title ?? id);
+  const title = (id: string) => lanesOf(view).find((l) => l.id === id)?.title ?? id;
   if (decision) {
     switch (decision.outcome) {
       case "recommended":

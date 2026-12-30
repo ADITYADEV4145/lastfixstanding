@@ -1,5 +1,5 @@
 import type { ExperimentView, Hypothesis, PatchArtifact, Timeline } from "@/api/types";
-import { writerOf } from "./provenance";
+import { titleOfFix, writerOf } from "./provenance";
 
 export type LaneTone = "base" | "blue" | "violet" | "rose";
 
@@ -23,7 +23,7 @@ export function lanesOf(view: ExperimentView): Lane[] {
     id,
     tag,
     tone,
-    title: hypothesis?.title ?? "No fix",
+    title: hypothesis ? titleOfFix(view, hypothesis) : "No fix",
     author:
       id === "control" ? "The shop as it was" : (writerOf(view, id) ?? "No patch collected"),
     hypothesis,

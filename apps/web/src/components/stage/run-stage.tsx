@@ -86,7 +86,7 @@ export function RunStage({ report }: { report: DemoReport }) {
   const frame = player.index === null ? null : (frames[player.index] ?? null);
   const seen = player.index === null ? null : events.slice(0, player.index + 1);
   const scene = frame
-    ? sceneOf(report, frame.scene, progressOf(view, comparison, seen).results)
+    ? sceneOf(report, frame.scene, progressOf(view, comparison, seen))
     : null;
   const total = runSeconds(events);
   const into = frame ? secondsInto(events, frame.event) : null;
@@ -115,7 +115,7 @@ export function RunStage({ report }: { report: DemoReport }) {
             <div
               key={frame.scene.id}
               data-scene={frame.scene.kind}
-              className="settle grid min-h-[33rem] grid-cols-1 content-start gap-x-14 gap-y-6 lg:min-h-[20.75rem] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)] lg:content-center lg:items-center"
+              className="settle grid min-h-[35rem] grid-cols-1 content-start gap-x-14 gap-y-6 lg:min-h-[20.75rem] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)] lg:content-center lg:items-center"
             >
               <div aria-live="polite">{scene.said}</div>
               <div className="min-w-0">{scene.shown}</div>

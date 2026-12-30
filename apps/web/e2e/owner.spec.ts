@@ -10,6 +10,8 @@ test("a visitor cannot start anything", async ({ page }) => {
   await expect(page.getByRole("button", { name: /plan|start/i })).toHaveCount(0);
 });
 
+test.setTimeout(90_000);
+
 test("the owner plans, approves, runs and reads the result", async ({ page }) => {
   await page.goto(`${base}/workspace`);
   await page.getByLabel("Passphrase").fill("sample passphrase");
@@ -24,7 +26,17 @@ test("the owner plans, approves, runs and reads the result", async ({ page }) =>
   await page.getByRole("button", { name: "Write a plan" }).click();
   await page.getByRole("button", { name: "Approve this plan" }).click();
   await page.getByRole("button", { name: "Start the experiment" }).click();
-  await expect(page.getByText("Finished, no more updates")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Finished, no more updates")).toBeVisible({ timeout: 40_000 });
+
+  // The server drops the stream once, at event 40. Nothing may be lost or shown twice.
+  await page.getByRole("link", { name: "Log" }).click();
+  const numbers = await page
+    .getByRole("region", { name: "Event log" })
+    .locator("li > span:first-child")
+    .allTextContents();
+  expect(numbers.length).toBeGreaterThan(100);
+  expect(numbers.map(Number)).toEqual(numbers.map((_, i) => i + 1));
+
   await page.getByRole("link", { name: "Comparison" }).click();
   await expect(page.getByRole("heading", { name: /^Recommended:/ })).toBeVisible();
   const download = page.waitForEvent("download");

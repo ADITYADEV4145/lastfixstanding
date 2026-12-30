@@ -6,6 +6,7 @@ import { Record } from "@/components/record/record";
 import { RehearsalNote, RunBar } from "@/components/run-bar";
 import { RunStage } from "@/components/stage/run-stage";
 import { sceneOf } from "@/components/stage/scenes";
+import { progressOf } from "@/lib/board";
 import { framesOf, stopsOf } from "@/lib/replay";
 import type { Tab } from "@/lib/tabs";
 import { type SampleName, samples, toDemo } from "../fixtures/build";
@@ -105,7 +106,7 @@ describe("public page", () => {
     expect(text(renderToStaticMarkup(<Story report={report} />))).not.toMatch(/\bSprites?\b/);
     for (const { scene } of framesOf(report))
       expect(
-        text(renderToStaticMarkup(<>{Object.values(sceneOf(report, scene, []))}</>)),
+        text(renderToStaticMarkup(<>{Object.values(sceneOf(report, scene, progressOf(report.experiment, report.comparison, [])))}</>)),
       ).not.toMatch(/\bSprites?\b/);
   });
 
@@ -208,13 +209,13 @@ describe("result", () => {
 });
 
 describe("every scene of every replay", () => {
-  it.each(["win", "no-winner", "tie", "inconclusive"] as const)("%s", (name) => {
+  it.each(["win", "three", "no-winner", "tie", "inconclusive"] as const)("%s", (name) => {
     const report = toDemo(samples[name]);
     const frames = framesOf(report);
     for (const stop of stopsOf(frames)) {
       const scene = frames[stop]?.scene;
       if (!scene) continue;
-      const { said, shown } = sceneOf(report, scene, report.comparison.results);
+      const { said, shown } = sceneOf(report, scene, progressOf(report.experiment, report.comparison, null));
       const copy = text(renderToStaticMarkup(<>{[<p key="a">{said}</p>, <p key="b">{shown}</p>]}</>));
       expect(copy.length, scene.id).toBeGreaterThan(30);
       expect(copy).not.toMatch(/\u2014|undefined|null|NaN|\[object/);

@@ -545,7 +545,7 @@ function assemble(plan: Plan): Sample {
     allowed_paths: ["demo/lastdrop/app/**"],
     forbidden_paths: ["demo/lastdrop/app/authoriser_client.py"],
     budget: {
-      max_candidates: 2,
+      max_candidates: 3,
       max_refinement_rounds: 0,
       max_live_sandboxes: 3,
       max_concurrent_workers: 2,
@@ -633,7 +633,7 @@ function assemble(plan: Plan): Sample {
           ]
         : [],
       facts: started
-        ? { template_git_head: commit, template_tree_before: tree, ...(decision && { template_tree_after: tree }) }
+        ? { template_git_head: commit, template_tree_before: tree, peak_live_sandboxes: 3, parallelism: { peak_parallel_workers: 2, overlap_seconds: 88.2 }, ...(decision && { template_tree_after: tree }) }
         : {},
       last_event_seq: events.length,
       error: plan.error ?? null,
@@ -719,13 +719,21 @@ function eventsOf(plan: Plan, id: string, parts: Parts): ForkcastEvent[] {
   move(110, "checkpointed", "preparing");
   move(111, "running", "checkpointed");
   const workers = timelines.filter((t) => t.role === "candidate");
-  workers.forEach((t, i) => fork(112 + i, t));
-  for (const t of workers)
-    emit(116, "worker.started", `fake is working on ${plan.hypotheses.find((h) => h.candidate_id === t.candidate_id)?.title}`, {
+  const begin = (t: Timeline, second: number) =>
+    emit(second, "worker.started", `fake is working on ${plan.hypotheses.find((h) => h.candidate_id === t.candidate_id)?.title}`, {
       timeline_id: t.timeline_id,
       candidate_id: t.candidate_id,
     });
-  patches.forEach((p, i) =>
+  // Three computers may exist at once and one is the original, so a third fix waits its turn.
+  const waits = workers[2];
+  const first = workers.slice(0, 2);
+  first.forEach((t, i) => fork(112 + i, t));
+  for (const t of first) begin(t, 116);
+  patches.forEach((p, i) => {
+    if (i === 2 && waits) {
+      fork(212, waits);
+      begin(waits, 213);
+    }
     emit(116 + (runs[i]?.duration_seconds ?? 60), "patch.ready", "The patch was accepted for evaluation", {
       candidate_id: p.candidate_id,
       timeline_id: `tl_sample_${p.candidate_id}`,
@@ -737,10 +745,10 @@ function eventsOf(plan: Plan, id: string, parts: Parts): ForkcastEvent[] {
         lines_removed: p.lines_removed,
         reasons: [],
       },
-    }),
-  );
+    });
+  });
   if (results.length)
-    move(264, "evaluating", "running", { peak_parallel_workers: workers.length, overlap_seconds: 88.2 });
+    move(264, "evaluating", "running");
   const testers = timelines.filter((t) => t.role !== "candidate");
   for (const phase of phases) {
     const mine = results.filter((r) => phase.includes(r.origin));
@@ -770,10 +778,7 @@ function eventsOf(plan: Plan, id: string, parts: Parts): ForkcastEvent[] {
       });
     if (phase[0] === "memory" && decision)
       for (const { id: caseId, broke } of found)
-        for (const candidate of broke)
-          emit(start + mine.length * 1.2, "counterexample.discovered", `${candidate} passed every fixed case and fails ${caseId}`, {
-            candidate_id: candidate,
-            timeline_id: `tl_sample_${candidate}_eval`,
+          emit(start + mine.length * 1.2, "counterexample.discovered", `${broke.join(", ")} passed every fixed case and fails ${caseId}`, {
             data: { case_id: caseId, origin: list.find((c) => c.case_id === caseId)?.origin, candidate_ids: broke },
           });
   }
@@ -805,6 +810,24 @@ export const samples = {
       recommended_patch_id: "pat_sample_leased-reservation",
       explanation:
         "The baseline fails 10 cases. 1 of 2 candidates passed every case. leased-reservation leads on p95_latency_ms. The generated case probe-d0e92d3f broke atomic-decrement after every fixed case passed.",
+    },
+  }),
+  three: assemble({
+    slug: "three",
+    state: "completed",
+    hypotheses: [atomic, lease, lock],
+    behaviours: {
+      control: "race",
+      "atomic-decrement": "strands",
+      "leased-reservation": "correct",
+      "process-lock": "lock",
+    },
+    outcome: {
+      outcome: "recommended",
+      recommended_candidate: "leased-reservation",
+      recommended_patch_id: "pat_sample_leased-reservation",
+      explanation:
+        "The baseline fails 10 cases. 1 of 3 candidates passed every case. leased-reservation is the only one left to recommend. The generated case probe-d0e92d3f broke atomic-decrement after every fixed case passed.",
     },
   }),
   "no-winner": assemble({

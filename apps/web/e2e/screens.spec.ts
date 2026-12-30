@@ -14,6 +14,7 @@ const owned = (tab: string, sample: string) =>
 
 const screens: [name: string, path: string, ready: string][] = [
   ["home", "/?sample=win", "It sold 20."],
+  ["home-three", "/?sample=three", "Recommended"],
   ["home-tie", "/?sample=tie", "Tied"],
   ["home-no-winner", "/?sample=no-winner", "No winner"],
   ["home-inconclusive", "/?sample=inconclusive", "Could not be tested"],
@@ -25,6 +26,8 @@ const screens: [name: string, path: string, ready: string][] = [
   ["tests-inconclusive", evidence("replay", "inconclusive"), "Could not run"],
   ["multiverse", evidence("multiverse", "win"), "One saved computer"],
   ["comparison", evidence("comparison", "win"), "Recommended:"],
+  ["comparison-three", evidence("comparison", "three"), "Recommended:"],
+  ["multiverse-three", evidence("multiverse", "three"), "One saved computer"],
   ["comparison-no-winner", evidence("comparison", "no-winner"), "No winner"],
   ["comparison-tie", evidence("comparison", "tie"), "Tie:"],
   ["comparison-inconclusive", evidence("comparison", "inconclusive"), "Inconclusive"],

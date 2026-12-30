@@ -98,14 +98,17 @@ export function framesOf(report: DemoReport): Frame[] {
         hold = 3400;
         break;
       case "sprite.forked":
+        // With few computers allowed at once, later fixes are forked after earlier ones are written.
         if (event.data?.role === "candidate") {
-          show({ id: "forks", chapter: "forks", kind: "forks" });
-          hold = 1500;
+          if (!shown.has("writing")) show({ id: "forks", chapter: "forks", kind: "forks" });
+          hold = shown.has("forks") ? 900 : 1800;
+          shown.add("forks");
         }
         break;
       case "worker.started":
-        show({ id: "writing", chapter: "patches", kind: "writing" });
-        hold = 1100;
+        if (!shown.has("writing")) show({ id: "writing", chapter: "patches", kind: "writing" });
+        hold = shown.has("writing") ? 500 : 2600;
+        shown.add("writing");
         break;
       case "worker.log":
         if (scene.kind === "writing") hold = quick.log;
@@ -147,18 +150,22 @@ export function framesOf(report: DemoReport): Frame[] {
         hold = shown.has("search") ? 350 : 2800;
         shown.add("search");
         break;
-      case "counterexample.discovered":
-        if (shown.has(`broke-${candidate}`)) break;
-        shown.add(`broke-${candidate}`);
+      case "counterexample.discovered": {
+        const named = Array.isArray(event.data?.candidate_ids) ? event.data.candidate_ids : [];
+        const broken = [candidate, ...named].map(text).filter((x) => x !== undefined);
+        const next = broken.find((id) => !shown.has(`broke-${id}`));
+        if (!next) break;
+        for (const id of broken) shown.add(`broke-${id}`);
         show({
-          id: `broke-${candidate}`,
+          id: `broke-${next}`,
           chapter: "search",
           kind: "broke",
-          candidateId: candidate,
+          candidateId: next,
           caseId: text(event.data?.case_id),
         });
         hold = 7000;
         break;
+      }
       case "decision.ready":
         show({ id: "decision", chapter: "decision", kind: "decision" });
         hold = 1500;

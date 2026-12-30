@@ -7,19 +7,34 @@ test.describe.configure({ timeout: 120_000 });
 
 const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
 
-for (const [name, width, height] of [["desktop", 1440, 900], ["mobile", 390, 844]] as const)
-  test(`the replay steps through the recorded run at ${name}`, async ({ page }) => {
+const story = [
+  "bug", "plan", "saved", "forks", "writing", "patch", "patch", "planned", "search", "broke",
+  "heldout", "decision",
+];
+const three = [...story.slice(0, 6), "patch", ...story.slice(6)];
+
+for (const [name, width, height, sample, expected] of [
+  ["desktop", 1440, 900, "win", story],
+  ["mobile", 390, 844, "win", story],
+  ["desktop", 1440, 900, "three", three],
+  ["mobile", 390, 844, "three", three],
+] as const)
+  test(`the replay of ${sample} steps through the recorded run at ${name}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
-    await page.goto(`${base}/?sample=win`);
+    await page.goto(`${base}/?sample=${sample}`);
+    if (name === "desktop" && sample === "win") {
+      const last = await page.locator("[data-board]").last().boundingBox();
+      expect((last?.y ?? 0) + (last?.height ?? 900), "the whole result fits above the fold").toBeLessThan(900);
+    }
     await press(page, "Play the run");
     await press(page, "Pause");
     const kinds: (string | null)[] = [];
     for (;;) {
       kinds.push(await scene(page).getAttribute("data-scene"));
       await page.waitForTimeout(900);
-      await page.screenshot({ path: `e2e/shots/replay-${kinds.length}-${kinds.at(-1)}-${name}.png` });
+      await page.screenshot({ path: `e2e/shots/replay-${sample}-${kinds.length}-${kinds.at(-1)}-${name}.png` });
       const box = await scene(page).boundingBox();
-      expect(box?.height, String(kinds.at(-1))).toBeLessThanOrEqual(name === "desktop" ? 345 : 560);
+      expect(box?.height, String(kinds.at(-1))).toBeLessThanOrEqual(name === "desktop" ? 345 : 565);
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -31,10 +46,7 @@ for (const [name, width, height] of [["desktop", 1440, 900], ["mobile", 390, 844
       if (await page.getByRole("button", { name: "Step", exact: true }).isDisabled()) break;
       await press(page, "Step");
     }
-    expect(kinds).toEqual([
-      "bug", "plan", "saved", "forks", "writing", "patch", "patch", "planned", "search", "broke",
-      "heldout", "decision",
-    ]);
+    expect(kinds).toEqual(expected);
     await press(page, "Close");
     await expect(page.getByRole("heading", { name: /The shop had 1 item/ })).toBeVisible();
   });

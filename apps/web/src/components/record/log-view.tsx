@@ -121,12 +121,12 @@ export function Receipts({ receipts }: { receipts: ConnectorEvidence[] }) {
 
 const same = (a: unknown, b: unknown) => typeof a === "string" && a === b;
 
-/** Things the server measured about the run itself, from `facts` and the event that holds the overlap. */
+/** Things the server measured about the run itself, from its facts. */
 function Notes({ view, events }: { view: ExperimentView; events: ForkcastEvent[] }) {
   const facts = view.facts ?? {};
   const { template_tree_before: before, template_tree_after: after } = facts;
-  const overlap =
-    events.find((e) => typeof e.data?.peak_parallel_workers === "number")?.data ?? facts;
+  const measured = facts.parallelism ?? events.findLast((e) => e.data?.peak_parallel_workers)?.data;
+  const overlap = (typeof measured === "object" && measured ? measured : {}) as Record<string, unknown>;
   const peak = overlap.peak_parallel_workers;
   const seconds = overlap.overlap_seconds;
   const rows: [string, React.ReactNode][] = [];
@@ -152,6 +152,8 @@ function Notes({ view, events }: { view: ExperimentView; events: ForkcastEvent[]
         ? `Yes, up to ${peak} at once${typeof seconds === "number" ? `, for ${formatSeconds(seconds)}` : ""}`
         : "No, one after the other",
     ]);
+  if (typeof facts.peak_live_sandboxes === "number")
+    rows.push(["Most alive at once", `${facts.peak_live_sandboxes}, the original included`]);
   if (view.template)
     rows.push([
       `The ${modeWords[view.spec.mode].saved}`,
@@ -166,7 +168,7 @@ function Notes({ view, events }: { view: ExperimentView; events: ForkcastEvent[]
         <Code>{view.checkpoint.checkpoint_id}</Code>, taken {formatMoment(view.checkpoint.created_at)}
       </>,
     ]);
-  const told = ["template_tree_before", "template_tree_after", "template", "peak_parallel_workers", "overlap_seconds"];
+  const told = ["template_tree_before", "template_tree_after", "template", "parallelism", "peak_live_sandboxes"];
   const rest = Object.fromEntries(Object.entries(facts).filter(([key]) => !told.includes(key)));
   if (rows.length === 0 && Object.keys(rest).length === 0) return null;
   return (

@@ -181,6 +181,24 @@ describe("the replay", () => {
     expect(seconds).toBeLessThan(75);
   });
 
+  it("does not go back to an old scene when a third fix is forked late", () => {
+    const { events } = samples.three;
+    const kinds = (type: string) => events.flatMap((e, i) => (e.type === type ? [i] : []));
+    expect(kinds("sprite.forked")[2]).toBeGreaterThan(kinds("patch.ready")[0] ?? Infinity);
+    const late = framesOf(toDemo(samples.three));
+    const chapters = stopsOf(late).map((i) => late[i]?.scene.chapter);
+    expect(chapters).toEqual([
+      "bug", "plan", "saved", "forks", "patches", "patches", "patches", "patches", "planned",
+      "search", "search", "heldout", "decision",
+    ]);
+  });
+
+  it("names the fix a found test broke, from the ids in the event", () => {
+    const broke = frames.find((f) => f.scene.kind === "broke");
+    expect(broke?.event.candidate_id).toBeNull();
+    expect(broke?.scene).toMatchObject({ candidateId: "atomic-decrement", caseId: "probe-d0e92d3f" });
+  });
+
   it("has no scene for something that did not happen", () => {
     const kinds = new Set(framesOf(toDemo(samples.tie)).map((f) => f.scene.kind));
     expect(kinds.has("broke")).toBe(false);

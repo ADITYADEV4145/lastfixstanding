@@ -1,5 +1,5 @@
 import type { CaseResult, DemoReport, PatchText, WorkloadCase } from "@/api/types";
-import { stagesOf } from "@/lib/board";
+import { type Progress, stagesOf } from "@/lib/board";
 import { explain, headlineOf } from "@/lib/decision";
 import { type DiffFile, parseDiff } from "@/lib/diff";
 import { joinWords, shortHash } from "@/lib/format";
@@ -32,14 +32,16 @@ function Said({ title, children }: { title: React.ReactNode; children?: React.Re
   );
 }
 
-/** The part of a patch that says most about it: the hunk that replaces the most. */
+/** The part of a patch that says most about it: a hunk that replaces old lines with new ones. */
 export function excerptOf(files: DiffFile[], most = 13) {
   const hunks = files.flatMap((file) => file.hunks.map((hunk) => ({ file, hunk })));
   const weight = (kind: "add" | "remove", h: (typeof hunks)[number]) =>
     h.hunk.lines.filter((l) => l.kind === kind).length;
-  const [best] = [...hunks].sort(
-    (a, b) => Math.min(weight("add", b), weight("remove", b)) - Math.min(weight("add", a), weight("remove", a)),
-  );
+  // Past three replaced lines a longer hunk says no more, so the first one wins.
+  const score = (h: (typeof hunks)[number]) =>
+    Math.min(3, weight("add", h), weight("remove", h)) * 1000 +
+    (weight("remove", h) ? 0 : weight("add", h));
+  const [best] = [...hunks].sort((a, b) => score(b) - score(a));
   if (!best) return null;
   const { lines } = best.hunk;
   const from = Math.max(0, lines.findIndex((l) => l.kind === "add" || l.kind === "remove") - 1);
@@ -102,7 +104,7 @@ function Figures({
     }),
   );
   return (
-    <ul className="space-y-3 lg:space-y-5">
+    <ul className={lanes.length > 3 ? "space-y-1.5" : "space-y-3 lg:space-y-5"}>
       {lanes.map((lane) => {
         const result = pick(lane);
         const figure = result ? figureOf(result, workload) : null;
@@ -111,7 +113,9 @@ function Figures({
         return (
           <li
             key={lane.id}
-            className="grid min-h-12 grid-cols-[2rem_minmax(0,1fr)_8.75rem] items-center gap-x-3 lg:min-h-20 lg:grid-cols-[2rem_minmax(0,1fr)_18.5rem] lg:gap-x-5"
+            className={`grid min-h-12 grid-cols-[2rem_minmax(0,1fr)_8.75rem] items-center gap-x-3 lg:grid-cols-[2rem_minmax(0,1fr)_18.5rem] lg:gap-x-5 ${
+              lanes.length > 3 ? "lg:min-h-16" : "lg:min-h-20"
+            }`}
           >
             <LaneTag tag={lane.tag} tone={lane.tone} />
             {known ? (
@@ -203,9 +207,10 @@ const Rows = ({ rows }: { rows: [string, React.ReactNode][] }) => (
 export function sceneOf(
   report: DemoReport,
   scene: Scene,
-  results: CaseResult[],
+  progress: Progress,
 ): { said: React.ReactNode; shown: React.ReactNode } {
   const { experiment: view, comparison } = report;
+  const { results } = progress;
   const lanes = lanesOf(view);
   const proposals = lanes.slice(1);
   const words = modeWords[view.spec.mode];
@@ -259,11 +264,13 @@ export function sceneOf(
         shown: (
           <ul className="border-b border-rule">
             {proposals.map((l) => (
-              <li key={l.id} className="flex gap-4 border-t border-rule py-4">
+              <li key={l.id} className="flex gap-4 border-t border-rule py-3 lg:py-3.5">
                 <LaneTag tag={l.tag} tone={l.tone} />
                 <div className="min-w-0">
                   <p className="text-lg font-bold">{l.title}</p>
-                  <p className="mt-1 line-clamp-3 text-dim">{l.hypothesis?.approach}</p>
+                  <p className={`mt-1 text-dim ${proposals.length > 2 ? "line-clamp-2" : "line-clamp-3"}`}>
+                    {l.hypothesis?.approach}
+                  </p>
                 </div>
               </li>
             ))}
@@ -307,15 +314,22 @@ export function sceneOf(
         shown: (
           <ul className="border-b border-rule">
             {proposals.map((l) => (
-              <li key={l.id} className="flex items-center gap-4 border-t border-rule py-4">
+              <li key={l.id} className="flex items-center gap-4 border-t border-rule py-3 lg:py-3.5">
                 <LaneTag tag={l.tag} tone={l.tone} />
                 <span className="min-w-0">
-                  <span className="block font-mono text-lg break-all lg:text-2xl">
-                    {l.worker?.sandbox_name ?? "Not forked"}
-                  </span>
-                  <span className="text-sm text-dim">
-                    forked from <Code>{l.worker?.checkpoint_id ?? "an unknown checkpoint"}</Code>
-                  </span>
+                  {progress.forked(l.id) ? (
+                    <>
+                      <span className="block font-mono leading-snug break-all lg:text-xl">
+                        {l.worker?.sandbox_name ?? "Name not recorded"}
+                      </span>
+                      <span className="text-sm text-dim">
+                        forked from{" "}
+                        <Code>{l.worker?.checkpoint_id ?? "an unknown checkpoint"}</Code>
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-dim">Not forked yet</span>
+                  )}
                 </span>
               </li>
             ))}
@@ -336,7 +350,7 @@ export function sceneOf(
         shown: (
           <ul className="border-b border-rule">
             {proposals.map((l) => (
-              <li key={l.id} className="flex gap-4 border-t border-rule py-4">
+              <li key={l.id} className="flex gap-4 border-t border-rule py-3 lg:py-3.5">
                 <LaneTag tag={l.tag} tone={l.tone} />
                 <div className="min-w-0">
                   <p className="text-lg font-bold">{l.title}</p>

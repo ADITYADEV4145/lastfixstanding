@@ -1,4 +1,5 @@
-import type { ExperimentView } from "@/api/types";
+import type { ExperimentView, Hypothesis } from "@/api/types";
+import { sentence } from "./format";
 
 /** True when any patch, or the agent that should have written it, was a stand-in. */
 export const isRehearsal = (view: ExperimentView): boolean =>
@@ -23,3 +24,7 @@ export function writerOf(view: ExperimentView, candidateId: string): string | nu
   if (!run || run.adapter === "fake") return "Written by a coding agent";
   return `Written by ${agentNames[run.adapter] ?? run.adapter}`;
 }
+
+/** A rehearsal puts "Rehearsal:" before each name. The page says it once, on top, for all of them. */
+export const titleOfFix = (view: ExperimentView, hypothesis: Hypothesis): string =>
+  isRehearsal(view) ? sentence(hypothesis.title.replace(/^rehearsal:\s*/i, "")) : hypothesis.title;
