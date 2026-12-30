@@ -367,7 +367,7 @@ class AgentRun(Contract):
     agent_run_id: str = Field(default_factory=lambda: new_id("run"))
     experiment_id: str
     candidate_id: str
-    adapter: Literal["claude-code", "fake"]
+    adapter: Literal["claude-code", "codex", "gemini-cli", "fake"]
     model: str | None = None
     exit_code: int | None = None
     timed_out: bool = False
@@ -528,7 +528,7 @@ class FailureMatch(Contract):
 
 class ConnectorEvidence(Contract):
     evidence_id: str = Field(default_factory=lambda: new_id("evd"))
-    provider: Literal["github", "box", "pinecone", "deepgram", "claude"]
+    provider: Literal["github", "box", "pinecone", "deepgram", "model"]
     operation: str
     status_code: int | None
     outcome: Literal["ok", "error"]
@@ -611,7 +611,7 @@ class ComparisonView(Contract):
 
 
 class Capability(Contract):
-    name: Literal["sprites", "github", "claude", "box", "pinecone", "deepgram", "workos"]
+    name: Literal["sprites", "github", "model", "box", "pinecone", "deepgram", "workos"]
     state: ConnectionState
     detail: Annotated[str, Field(max_length=300)] = ""
 

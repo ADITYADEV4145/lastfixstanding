@@ -7,6 +7,8 @@
           "adapter": {
             "enum": [
               "claude-code",
+              "codex",
+              "gemini-cli",
               "fake"
             ],
             "title": "Adapter",
@@ -404,7 +406,7 @@
             "enum": [
               "sprites",
               "github",
-              "claude",
+              "model",
               "box",
               "pinecone",
               "deepgram",
@@ -691,7 +693,7 @@
               "box",
               "pinecone",
               "deepgram",
-              "claude"
+              "model"
             ],
             "title": "Provider",
             "type": "string"

@@ -23,7 +23,7 @@
         "box",
         "pinecone",
         "deepgram",
-        "claude"
+        "model"
       ],
       "title": "Provider",
       "type": "string"
