@@ -79,13 +79,57 @@ A deleted Sprite may hold its slot for a few seconds. `destroy` waits for up to 
 
 Other limits that matter: 10 creates a minute, 30 forks or checkpoints a minute for each source, 32 commands at once and 10 minutes for each command. Forkcast allows 585 seconds for a command, which keeps time to stop it, so `per_worker_seconds` above 585 is refused in this mode.
 
+## How long an experiment takes
+
+**No experiment has run on Fly.io, so these are estimates.** They come from complete experiments in which the real engine, evaluator, authoriser and shop worked through the Sprites code against the mocked API: two candidates, three trials for each case, two lanes. Every API call was delayed by 0.3 s, a fork or create by 5 s, a delete by 3 s. All of it shared four cores of one machine.
+
+| | 2 slots | 4 slots |
+| --- | --- | --- |
+| Forks after the template | 9, one at a time | 7 |
+| of these for candidates, control, evaluation | 2, 3, 4 | 2, 2, 3 |
+| Trials | 129 | 129 |
+| Commands sent | about 1,170 | about 1,150 |
+| Whole run in that mock, agents taking no time | 436 s | 222 s |
+| of this, measuring | 381 s | 179 s |
+| The same without any delay | 178 s | 137 s |
+
+In that run one candidate was rejected before the held-out cases. When both reach them there are 144 trials and one or, with 2 slots, one more fork, about 45 s more on 2 slots.
+
+What the mock leaves out:
+
+- Installing on a fresh Sprite: the tools, Python 3.12 if missing, the packages. Allow 60 to 120 s more.
+- The coding agents. One after another on 2 slots, side by side on 4, each up to `per_worker_seconds`.
+- The real delays. On 2 slots each extra 0.1 s in a command costs about 50 s, on 4 slots 10 to 17 s.
+
+So with 300 s for each agent:
+
+| | 2 slots | 4 slots |
+| --- | --- | --- |
+| Agents take 2 minutes each, commands 0.3 s | about 13 min | about 7 min |
+| Agents use all 5 minutes, both reach the held-out cases, commands 0.3 s | about 20 min | about 10 min |
+| The same with commands of 1 s | about 26 min | about 13 min |
+
+**The default of 900 s is too short for the Free plan.** When the time is up, the experiment ends as inconclusive, after the model money is spent. The approved plan holds the limit, so set it when planning. A higher limit costs nothing by itself.
+
+| `Budget` | Free plan | 4 slots |
+| --- | --- | --- |
+| `max_live_sandboxes` | 2 | 4 |
+| `max_concurrent_workers` | 1 | 2 |
+| `max_candidates` | 2 | 2 |
+| `per_worker_seconds` | 300 | 300 |
+| `wall_clock_seconds` | 2400 | 1500 |
+
+After the smoke test, put its `observed.seconds.exec`, `fork` and `destroy` in place of 0.3, 5 and 3. If a command takes more than about 2 s, use 3600 on the Free plan.
+
+If it has to be shorter, use more lanes (`sprites_evaluator(..., lanes=3)`, the Sprites have four CPUs) before fewer trials. With one trial there are 40 response times and no way to see an overlap.
+
 ## Cost of one experiment
 
 Published rates: $0.0385 for a CPU-hour used, $0.021875 for a GB-hour used, storage far below both. This is arithmetic, not a measurement.
 
 | | Sandbox time | CPU | Memory | Total |
 | --- | --- | --- | --- | --- |
-| Expected: template, control, 2 candidates, 2 evaluations, controller | 25 min, plus 15 min of controller | 0.3 h, $0.012 | 0.6 GB-h, $0.013 | about $0.03 |
+| Expected: template, control, 2 candidates, their evaluations, controller | 25 min, plus 20 min of controller | 0.3 h, $0.012 | 0.6 GB-h, $0.013 | about $0.03 |
 | Every sandbox pinned at 4 CPUs and 4 GB for 40 min, controller at 2 and 2 | 40 min, plus 40 min | 4.0 h, $0.154 | 4.0 GB-h, $0.088 | about $0.24 |
 
 $1 covers several full experiments even in the worst row. The model provider's charge is separate and will usually be larger. `fly sprites usage` shows the real figure.

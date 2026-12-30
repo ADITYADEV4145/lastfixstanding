@@ -187,9 +187,7 @@ class ProcessAuthoriserProvider:
         if admin is not None:
             await admin.aclose()
         if process is not None:
-            with contextlib.suppress(ProcessLookupError):
-                process.kill()
-            await process.wait()
+            await _stop(process)
 
     async def _start(self) -> httpx.AsyncClient:
         secret = secrets.token_hex(32)
@@ -211,15 +209,24 @@ class ProcessAuthoriserProvider:
             await process.stdin.drain()
             line = await asyncio.wait_for(process.stdout.readline(), 15)
             self._public_port, admin_port = (int(part) for part in line.split())
-        except (TimeoutError, ValueError, OSError) as exc:
-            with contextlib.suppress(ProcessLookupError):
-                process.kill()
-            await process.wait()
-            self._process = None
-            raise InfrastructureError("the authoriser did not start") from exc
+        except BaseException as exc:
+            await self._end()
+            if isinstance(exc, TimeoutError | ValueError | OSError):
+                raise InfrastructureError("the authoriser did not start") from exc
+            raise
         return httpx.AsyncClient(
             base_url=f"http://127.0.0.1:{admin_port}",
             headers={"x-admin-secret": secret},
             timeout=15,
             trust_env=False,
         )
+
+
+async def _stop(process: asyncio.subprocess.Process) -> None:
+    with contextlib.suppress(ProcessLookupError):
+        process.kill()
+    if process.stdin is not None:
+        process.stdin.close()
+        with contextlib.suppress(OSError):
+            await process.stdin.wait_closed()
+    await process.wait()

@@ -20,8 +20,14 @@ from .sprites import SpritesLifecycle
 from .template import RepositoryTemplateBuilder
 
 SPRITES_LANES = 2
-# What a package installer needs on a machine behind a proxy. Nothing else is passed on.
-INSTALL_VARIABLES = ("SSL_CERT_FILE", "HTTPS_PROXY", "NO_PROXY", "UV_SYSTEM_CERTS")
+# What uv may need from this machine: its proxy, certificates and cache. Nothing else goes on.
+INSTALL_VARIABLES = (
+    "SSL_CERT_FILE",
+    "HTTPS_PROXY",
+    "NO_PROXY",
+    "UV_SYSTEM_CERTS",
+    "UV_CACHE_DIR",
+)
 
 
 def local_evaluator(repo: Path = REPO_ROOT, *, lanes: int = 2) -> LastDropEvaluator:

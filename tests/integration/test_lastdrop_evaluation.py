@@ -20,6 +20,7 @@ from forkcast.evaluation import (
     InfrastructureError,
     LastDropEvaluator,
     LocalRuntimeFactory,
+    ProcessAuthoriserProvider,
     apply_patch,
 )
 
@@ -251,12 +252,17 @@ async def test_infrastructure_errors_are_named_as_such(checkout: Checkout, tmp_p
 
 
 async def test_cancelling_leaves_no_process_behind(checkout: Checkout) -> None:
-    workdir = checkout()
-    task = asyncio.create_task(run(workdir, pick("flash-sale"), make_spec(trials=5)))
-    await asyncio.sleep(1.5)
-    task.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await task
+    workdir, judge = checkout(), new_evaluator()
+    for delay in (0.1, 1.5):
+        task = asyncio.create_task(
+            run(workdir, pick("flash-sale"), make_spec(trials=5), judge=judge)
+        )
+        await asyncio.sleep(delay)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        provider = judge._authoriser
+        assert isinstance(provider, ProcessAuthoriserProvider) and provider._process is None
     here = str(workdir)
     left = []
     for entry in processes():

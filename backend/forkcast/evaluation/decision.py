@@ -19,6 +19,7 @@ from .invariants import worst
 from .metrics import UNITS, measure
 
 CONTROL = "control"
+HELDOUT_MISSING = "the held-out suite has not been run"
 BUILD_FAILURE = "build failure: "
 
 COVERAGE_LIMITS = [
@@ -77,7 +78,7 @@ def summarise(
     if missing:
         held = {c.case_id for c in heldout}
         if set(missing) == held:
-            gate(Verdict.UNKNOWN, "the held-out suite has not been run")
+            gate(Verdict.UNKNOWN, HELDOUT_MISSING)
         else:
             gate(Verdict.UNKNOWN, f"not fully run: {', '.join(missing)}"[:400])
     if any(
@@ -299,6 +300,12 @@ def _choose(
     trials: Trials,
 ) -> Choice:
     metric = spec.objective.metric
+    if all(c.gate_verdict is Verdict.FAIL for c in candidates) and (
+        baseline.rejection_reasons == [HELDOUT_MISSING]
+    ):
+        # The suite is kept for finalists. Without one the baseline has no use for it either.
+        text = "The baseline passed every case it ran, and every candidate failed a hard gate."
+        return DecisionOutcome.NO_WINNER, None, [], text
     if baseline.gate_verdict not in (Verdict.PASS, Verdict.FAIL) or (
         baseline.cases_failed + baseline.cases_passed == 0
     ):

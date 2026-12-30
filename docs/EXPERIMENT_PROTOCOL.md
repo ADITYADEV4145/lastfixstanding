@@ -87,7 +87,7 @@ Patch size then decides, if it differs. If it does not, the result is a tie. The
 
 The baseline's speed counts only when the baseline passes every case. Then a candidate has to beat it by the noise floor and without any overlap. A baseline that oversells is no speed target.
 
-Times move with the machine. The unchanged baseline had a p95 between 166 and 436 ms in different runs on this shared machine. A small lead means little.
+Times move with the machine. The unchanged baseline had a p95 between 166 and 436 ms in different runs on this shared machine. The leased reservation came out at 210, 247 and 354 ms in three runs of the same patch. A small lead means little, and an overlap of trials means nothing.
 
 ## Patches
 
@@ -103,7 +103,7 @@ find . \( -name .git -o -name .venv -o -name __pycache__ -o -name '.*_cache' \) 
 
 ## Measured results
 
-Trials passed out of 3, evaluator `lastdrop-1.0.0+a216ba96fc6d`. The five fixes are test-only and live in `tests/integration/test_lastdrop_reference/`.
+Trials passed out of 3, evaluator `lastdrop-1.0.0+7ecbcfe7167f`. The five fixes are test-only and live in `tests/integration/test_lastdrop_reference/`.
 
 | Case | Baseline | Process lock | Atomic decrement | Void on conflict | Single transaction | Leased reservation |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -115,27 +115,27 @@ Trials passed out of 3, evaluator `lastdrop-1.0.0+a216ba96fc6d`. The five fixes 
 | `declined-then-next-buyer` | 3 | 3 | 3 | 3 | 3 | 3 |
 | `authoriser-outage` | 3 | 3 | 3 | 3 | 3 | 3 |
 | `probe-d0e92d3f` crash, two units each | 0 | 3 | 0 | 3 | 3 | 3 |
-| `probe-17aa8668` repeats after errors | 3 | 3 | 3 | 3 | 3 | 3 |
+| `probe-17aa8668` repeats after errors | 3 and 2 | 3 | 3 | 3 | 3 | 3 |
 | `probe-5cf8575a` crash, two workers | 3 | 3 | 0 | 3 | 3 | 3 |
 | `probe-9e77211a` repeats after declines | 3 | 3 | 3 | 3 | 3 | 3 |
 | `heldout-crowd-three-workers` | 0 | 0 | 3 | 3 | 3 | 3 |
-| `heldout-contested-duplicates` | 0 | 0 | 3 | 0 | 3 | 3 |
+| `heldout-contested-duplicates` | 0 | 1 | 3 | 0 | 3 | 3 |
 | `heldout-impatient-clients` | 0 | 0 | 3 | 0 | 3 | 3 |
 | `heldout-crash-with-spare-stock` | 0 | 1 | 0 | 3 | 3 | 3 |
 | `heldout-mixed-refusals` | 0 | 3 | 3 | 3 | 3 | 3 |
 | Qualifies | | no | no | no | yes | yes |
-| p95 of `steady-sale`, ms | 247 and 176 | 1267 | 232 | 263 | 1452 | 227 |
+| p95 of `steady-sale`, ms | 288 and 352 | 1288 | 158 | 301 | 1544 | 354 |
 | Lines changed | | 8 | 29 | 33 | 21 | 122 |
 
-- **Process lock.** Two processes have two locks, so the item sells twice.
+- **Process lock.** Two processes have two locks, so the item sells twice. In some held-out cases it gets away with it now and then, which is why every trial has to pass.
 - **Atomic decrement.** It passes every fixed case. It takes the stock, then asks for the money. If the process dies in between, nobody gives the stock back. This is the one a generated case caught.
 - **Void on conflict.** The losing copy of a request voids the charge it shares with the winner, and a confirmed order is left unpaid.
 - **Single transaction.** Correct, and slow because the database is locked while the authoriser thinks.
 - **Leased reservation.** Correct and fast, at six times the code.
 
-The two correct fixes also passed all 12 fixed and held-out cases ten times each, 240 trials out of 240. The baseline oversold in 20 of 20 flash-sale trials.
+The two correct fixes also passed all 12 fixed and held-out cases ten times each, 240 trials out of 240, with an earlier evaluator version. The baseline oversold in 20 of 20 flash-sale trials.
 
-A full timeline is 48 trials. It took 32 to 65 seconds here with two trials side by side. The slowest is a fix that loses stock in a crash, because it gets its full five seconds every time.
+A full timeline is 48 trials. It took 38 to 69 seconds here with two trials side by side. The slowest is a fix that loses stock in a crash, because it gets its full five seconds every time.
 
 ## Run it again
 

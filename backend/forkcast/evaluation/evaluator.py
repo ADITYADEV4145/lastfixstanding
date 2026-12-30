@@ -187,7 +187,9 @@ class _Run:
             await asyncio.gather(*lanes)
         finally:
             for lane in lanes:
-                lane.cancel()
+                # A second cancellation would interrupt the cleanup that the first one started.
+                if not lane.cancelling():
+                    lane.cancel()
             await asyncio.gather(*lanes, return_exceptions=True)
         await self._fill(todo)
         order = {(case.case_id, trial): n for n, (case, trial) in enumerate(todo)}

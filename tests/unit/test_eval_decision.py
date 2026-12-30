@@ -231,6 +231,17 @@ def test_correct_baseline_has_to_be_beaten_by_more_than_noise() -> None:
         assert evaluator().decide(spec, results, patches("one"), []).outcome is outcome
 
 
+def test_a_sound_baseline_and_only_wrong_fixes_is_no_winner() -> None:
+    spec = make_spec("one")
+    without_heldout = [r for r in full_run(spec, "control") if r.origin.value != "heldout"]
+    wrong = full_run(spec, "one", broken={"double-click": Verdict.FAIL})
+    made = evaluator().decide(spec, without_heldout + wrong, patches("one"), [])
+    assert made.outcome is DecisionOutcome.NO_WINNER
+    unclear = full_run(spec, "one", broken={"double-click": Verdict.INFRA_ERROR})
+    made = evaluator().decide(spec, without_heldout + unclear, patches("one"), [])
+    assert made.outcome is DecisionOutcome.INCONCLUSIVE
+
+
 def test_nothing_is_decided_without_a_working_baseline() -> None:
     spec = make_spec("one")
     results = full_run(spec, "control", broken={"flash-sale": Verdict.INFRA_ERROR})
