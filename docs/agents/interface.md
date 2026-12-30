@@ -21,7 +21,7 @@ Run in `apps/web`, Node 22.12 or newer. Results from December 30, 2026.
 | `npm run types:check` | generated types match the contract | clean |
 | `npm run typecheck` | strict TypeScript | clean |
 | `npm run lint` | ESLint, no warnings allowed | clean |
-| `npm test` | unit and server-rendered tests | 159 passed |
+| `npm test` | unit and server-rendered tests | 161 passed |
 | `npm run test:build` | production build, then checks on it, some over HTTP | 8 passed |
 | `npm run e2e` | Playwright, both builds must exist | 108 passed |
 
