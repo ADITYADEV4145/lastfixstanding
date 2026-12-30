@@ -88,6 +88,8 @@ class SpritesSettings:
     # Forks inherit the template's rules, which let candidates reach their model. These roles run
     # a patch and have no business there. None keeps the inherited rules.
     measuring_policy: Sequence[Mapping[str, Any]] | None = field(default_factory=run_policy)
+    # For the case that a fork does not keep the services its template was made with.
+    services_on_fork: bool = False
     # Needs an organization admin's token, because a restricted one may not change labels.
     relabel_forks: bool = False
     delete_wait_s: float = 30.0
@@ -112,14 +114,23 @@ class SpritesLifecycle:
         self._ledger = OwnershipLedger(ledger_path)
         self._cleanup: set[asyncio.Task[Any]] = set()
 
-    async def create(self, *, name: str, experiment_id: str, labels: Sequence[str]) -> SandboxRef:
+    async def create(
+        self,
+        *,
+        name: str,
+        experiment_id: str,
+        labels: Sequence[str],
+        role: str = "template",
+        services: Mapping[str, Mapping[str, Any]] | None = None,
+    ) -> SandboxRef:
         wanted = self._labels(experiment_id, labels)
-        ref = self._draft(name, experiment_id, "template", wanted)
+        ref = self._draft(name, experiment_id, role, wanted)
+        offered = self.settings.services if services is None else services
         body = {
             "name": ref.name,
             "labels": wanted,
             "config": dict(self.settings.config),
-            "services": {k: dict(v) for k, v in self.settings.services.items()},
+            "services": {k: dict(v) for k, v in offered.items()},
         }
         return await self._provision(ref, self.api.create_sprite(body))
 
@@ -178,7 +189,11 @@ class SpritesLifecycle:
         saved = {str(c["id"]) for c in await self.api.list_checkpoints(ref.name)}
         final = reported[-1] if reported else wanted
         if final not in saved:
-            raise StreamInterrupted("the checkpoint is not in the Sprite's list")
+            raise StreamInterrupted(
+                f"checkpoint {final} was asked for on {ref.name} but is not in its list. "
+                "Look at the Sprite's checkpoints in the Fly.io dashboard"
+            )
+        log.info("checkpoint %s of %s is saved", final, ref.name)
         return CheckpointRef(checkpoint_id=final, source_sandbox=ref.name, mode=self.mode)
 
     async def fork(
@@ -201,6 +216,9 @@ class SpritesLifecycle:
         try:
             if role in MEASURING_ROLES and self.settings.measuring_policy is not None:
                 await self.set_network_policy(ref, self.settings.measuring_policy)
+            if role in MEASURING_ROLES and self.settings.services_on_fork:
+                for service, definition in self.settings.services.items():
+                    await self.api.put_service(ref.name, service, dict(definition))
             if self.settings.relabel_forks and set(ref.labels) != set(wanted):
                 body = await self.api.set_labels(ref.name, wanted)
                 ref = ref.model_copy(update={"labels": _labels_of(body) or wanted})
@@ -238,6 +256,7 @@ class SpritesLifecycle:
         except SandboxNotFound:
             pass
         self._ledger.mark_destroyed(ref)
+        log.info("%s is deleted", ref.name)
 
     async def list_owned(self, experiment_id: str) -> list[SandboxRef]:
         """What the ledger recorded and Fly.io still has, half-made Sprites included."""
@@ -256,6 +275,11 @@ class SpritesLifecycle:
                 owned.append(ref)
         return owned
 
+    async def abandoned(self, prefix: str) -> list[SandboxRef]:
+        """Sandboxes of owners that begin with `prefix` and were never seen to be gone."""
+        owners = self._ledger.owners(prefix)
+        return [ref for owner in owners for ref in await self.list_owned(owner)]
+
     async def unrecorded(self, experiment_id: str) -> list[str]:
         """Sprites named like this experiment that the ledger does not know. Never deleted here."""
         names = [str(s["name"]) for s in await self.api.list_sprites(PREFIX)]
@@ -264,7 +288,7 @@ class SpritesLifecycle:
     async def set_network_policy(self, ref: SandboxRef, rules: Sequence[Mapping[str, Any]]) -> None:
         self._ledger.require(ref)
         if not rules:
-            raise LifecycleError("an empty policy opens the whole internet")
+            raise LifecycleError(f"an empty policy would open the internet to {ref.name}")
         await self.api.set_network_policy(ref.name, rules)
 
     async def kill_marked(self, ref: SandboxRef, marker: str) -> bool:
@@ -346,10 +370,11 @@ class SpritesLifecycle:
         result = await self._run(ref, argv, home, None, 60, max_output_bytes)
         if result.exit_code in {44, 45, 47}:
             reason = "is too large" if result.exit_code == 47 else "is missing or passes a link"
-            raise InvalidPath(f"could not {what}: the path {reason}")
+            raise InvalidPath(f"could not {what} on {ref.name}: the path {reason}")
         if result.exit_code != 0 or result.truncated:
             detail = result.stderr.decode(errors="replace")[:300]
-            raise LifecycleError(f"could not {what} (exit {result.exit_code}) {detail}".strip())
+            why = "was cut off" if result.truncated else f"ended with exit code {result.exit_code}"
+            raise LifecycleError(f"could not {what} on {ref.name}, it {why}: {detail}")
         return result
 
     async def _provision(self, ref: SandboxRef, call: Awaitable[Json]) -> SandboxRef:
@@ -359,6 +384,8 @@ class SpritesLifecycle:
             if asyncio.iscoroutine(call):
                 call.close()
             raise
+        started = asyncio.get_running_loop().time()
+        log.info("making %s", ref.name)
         try:
             body = await call
         except asyncio.CancelledError:
@@ -377,7 +404,10 @@ class SpritesLifecycle:
         if self.settings.controller_label in built.labels:
             await self.api.delete_sprite(built.name)
             self._ledger.mark_destroyed(built)
-            raise OwnershipViolation("a sandbox inherited the controller's label and was removed")
+            raise OwnershipViolation(
+                f"{built.name} inherited the label {self.settings.controller_label} and was removed"
+            )
+        log.info("%s is ready after %.1f s", ref.name, asyncio.get_running_loop().time() - started)
         return built
 
     async def _look_again(self, ref: SandboxRef, error: LifecycleError) -> Json:
@@ -410,7 +440,11 @@ class SpritesLifecycle:
                 return
             except SandboxNotFound:
                 await asyncio.sleep(self.settings.poll_s)
-        log.warning("%s was cancelled while being made and stays in the ledger", ref.name)
+        log.warning(
+            "%s was cancelled while being made. It stays in the ledger and is removed by the next "
+            "clean-up, or by infrastructure/sprites_admin.py teardown --keep-hub",
+            ref.name,
+        )
 
     async def _wait_until_gone(self, name: str) -> None:
         """A Sprite holds its place in the plan until the deletion finishes."""
@@ -419,7 +453,11 @@ class SpritesLifecycle:
             await self.api.get_sprite(name)
             await asyncio.sleep(self.settings.poll_s)
             waited += self.settings.poll_s
-        log.warning("%s is still being deleted", name)
+        log.warning(
+            "%s is still being deleted after %g s. The next Sprite may be refused until it is gone",
+            name,
+            self.settings.delete_wait_s,
+        )
 
     async def _finish(self, work: Awaitable[Any]) -> None:
         """Cleanup outlives the cancelled caller and never replaces the error that led to it."""
@@ -429,7 +467,9 @@ class SpritesLifecycle:
         done, _ = await asyncio.wait({task}, timeout=60)
         for finished in done:
             if error := finished.exception():
-                log.warning("cleanup failed: %s", error)
+                log.error("cleaning up failed: %s", error)
+        if not done:
+            log.error("cleaning up takes more than a minute and goes on in the background")
 
     def _draft(self, name: str, experiment_id: str, role: str, labels: list[str]) -> SandboxRef:
         return SandboxRef.model_validate(

@@ -5,11 +5,14 @@ import base64
 import binascii
 import ipaddress
 import json
-from collections.abc import AsyncIterator, Mapping, Sequence
+import logging
+import time
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Self
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 import httpx
 
@@ -49,6 +52,27 @@ _INTERRUPTED = {"exec_stream_lost", "operation_timeout"}
 
 Json = dict[str, Any]
 
+log = logging.getLogger("forkcast.sprites")
+
+_NEXT_STEP = {
+    "free_plan_limit": "The plan's number of Sprites is reached. See what exists with "
+    "infrastructure/sprites_admin.py status, remove leftovers with teardown --keep-hub",
+    "org_limit_exceeded": "The organization's number of Sprites is reached. Remove some",
+    "concurrent_sprite_limit_exceeded": "Too many Sprites run at once. Stop or remove some",
+    "sprite_spend_limit_reached": "The Sprite's monthly limit is reached and it is stopped. Raise "
+    "it with: fly sprites spend-limit set NAME DOLLARS",
+    "unauthorized": "The token is missing, expired or revoked. Make a new one",
+    "sprite_name_prefix": "The token only covers names that begin with its prefix",
+    "sprite_create_limit": "The token has made as many Sprites as it may. Make a new one",
+    "forbidden": "The token does not allow this. docs/SPRITES_RUNBOOK.md says which one is needed",
+    "sprite_action_not_allowed": "The token does not allow this action. Make a new one",
+    "unsupported_on_sprites_2": "The Sprite or the API version is not the one this code is for",
+    "checkpoint_pinned": "A fork of this checkpoint still exists. Delete the fork first",
+    "exec_stream_lost": "The command may still have run",
+    "rate_limited": "Fly.io asks for a slower pace. Wait a minute",
+    "sprite_creation_rate_limited": "Ten Sprites a minute is the limit. Wait a minute",
+}
+
 
 @dataclass(frozen=True, slots=True)
 class SpritesApiConfig:
@@ -71,11 +95,18 @@ class SpritesApiConfig:
         token = env.get("FORKCAST_SPRITES_TOKEN") or None
         token_file = env.get("FORKCAST_SPRITES_TOKEN_FILE")
         if token is None and token_file:
-            token = Path(token_file).read_text().strip() or None
+            try:
+                token = Path(token_file).read_text().strip()
+            except (OSError, UnicodeDecodeError) as error:
+                raise ValueError(
+                    f"FORKCAST_SPRITES_TOKEN_FILE cannot be read ({type(error).__name__})"
+                ) from error
+            if not token:
+                raise ValueError("the file named in FORKCAST_SPRITES_TOKEN_FILE is empty")
         return cls(
-            base_url=env.get("FORKCAST_SPRITES_BASE_URL", PUBLIC_API).rstrip("/"),
+            base_url=(env.get("FORKCAST_SPRITES_BASE_URL") or PUBLIC_API).rstrip("/"),
             token=token,
-            api_version=env.get("FORKCAST_SPRITES_API_VERSION", API_VERSION),
+            api_version=env.get("FORKCAST_SPRITES_API_VERSION") or API_VERSION,
         )
 
 
@@ -84,6 +115,8 @@ class SpritesApi:
 
     def __init__(self, config: SpritesApiConfig, http: httpx.AsyncClient | None = None) -> None:
         self.config = config
+        # Told the kind of each call that worked and its seconds, for measuring.
+        self.watch: Callable[[str, float], None] | None = None
         self._http = http or httpx.AsyncClient(timeout=httpx.Timeout(30.0))
         self._headers = {"Sprites-Api-Version": config.api_version}
         if config.token:
@@ -91,6 +124,13 @@ class SpritesApi:
 
     async def close(self) -> None:
         await self._http.aclose()
+
+    @contextmanager
+    def _watched(self, method: str, path: str) -> Iterator[None]:
+        started = time.monotonic()
+        yield
+        if self.watch is not None:
+            self.watch(_kind_of_call(method, path), time.monotonic() - started)
 
     async def get(self, path: str, **params: str) -> Any:
         return (await self._send("GET", path, params=params, repeat=True)).json()
@@ -253,6 +293,12 @@ class SpritesApi:
         `until` names the event that means success. Without it the answer is lost, not
         finished, and the caller has to look at the real state.
         """
+        with explained(method, path), self._watched(method, path):
+            return await self._stream(method, path, body, until, wait_s)
+
+    async def _stream(
+        self, method: str, path: str, body: Json | None, until: str | None, wait_s: float | None
+    ) -> list[Json]:
         timeout = httpx.Timeout(30.0, read=wait_s or self.config.stream_timeout_s)
         events: list[Json] = []
         for attempt in range(self.config.attempts):
@@ -291,6 +337,18 @@ class SpritesApi:
         repeat: bool = False,
     ) -> httpx.Response:
         """`repeat` marks calls that are safe to send again after a lost connection."""
+        with explained(method, path), self._watched(method, path):
+            return await self._attempt(method, path, params, body, content, repeat)
+
+    async def _attempt(
+        self,
+        method: str,
+        path: str,
+        params: Mapping[str, str] | None,
+        body: Json | None,
+        content: bytes | None,
+        repeat: bool,
+    ) -> httpx.Response:
         for attempt in range(self.config.attempts):
             last = attempt + 1 == self.config.attempts
             try:
@@ -320,11 +378,68 @@ class SpritesApi:
         raise LifecycleError("the client allows no attempts")
 
     async def _pause(self, attempt: int, asked: float | None) -> None:
-        wait = asked if asked is not None else 0.5 * 2**attempt
-        await asyncio.sleep(min(wait, self.config.max_retry_wait_s))
+        wait = min(asked if asked is not None else 0.5 * 2**attempt, self.config.max_retry_wait_s)
+        log.info("Fly.io was busy or out of reach, trying again in %.1f s", wait)
+        await asyncio.sleep(wait)
 
     def _url(self, path: str) -> str:
         return f"{self.config.base_url.rstrip('/')}{path}"
+
+
+def _kind_of_call(method: str, path: str) -> str:
+    kinds = {
+        "POST exec": "exec",
+        "POST fork": "fork",
+        "POST checkpoint": "checkpoint",
+        "POST policy/network": "network_rules",
+        "DELETE ": "delete",
+    }
+    parts = path.strip("/").split("/")
+    if parts == ["sprites"]:
+        return "create" if method == "POST" else "list"
+    return kinds.get(f"{method} {'/'.join(parts[2:])}", "other")
+
+
+def _doing(method: str, path: str) -> str:
+    """What a request was for, in words and with the name of its Sprite."""
+    parts = [unquote(p) for p in path.strip("/").split("/")]
+    if parts[0] == "service-grants":
+        return f"{method} of a service grant"
+    if len(parts) < 2:
+        return "making a Sprite" if method == "POST" else "listing Sprites"
+    name, rest = parts[1], "/".join(parts[2:])
+    known = {
+        ("GET", ""): "looking at",
+        ("DELETE", ""): "deleting",
+        ("PUT", ""): "changing",
+        ("POST", "exec"): "running a command on",
+        ("GET", "exec"): "listing the commands of",
+        ("POST", "fork"): "forking",
+        ("POST", "checkpoint"): "saving a checkpoint of",
+        ("GET", "checkpoints"): "listing the checkpoints of",
+        ("POST", "policy/network"): "setting the network rules of",
+        ("GET", "policy/network"): "reading the network rules of",
+        ("POST", "stop"): "stopping",
+        ("PUT", "fs/write"): "writing a file on",
+    }
+    if doing := known.get((method, rest)):
+        return f"{doing} {name}"
+    return f"{method} {rest} on {name}"
+
+
+@contextmanager
+def explained(method: str, path: str) -> Iterator[None]:
+    """Adds what was being done, to which Sprite, and what helps, to an error on its way out."""
+    try:
+        yield
+    except LifecycleError as error:
+        said = str(error)
+        words = said.replace(":", " ").split()
+        named = next((c for c in _NEXT_STEP if c in words or f"({c}" in said), None)
+        help_text = f". {_NEXT_STEP[named]}" if named else ""
+        doing = _doing(method, path)
+        error.args = (f"{doing[0].upper()}{doing[1:]} failed, {said.rstrip('. ')}{help_text}.",)
+        raise
 
 
 async def read_events(response: httpx.Response) -> AsyncIterator[Json]:
