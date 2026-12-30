@@ -1,0 +1,4 @@
+.next-fixtures/
+out-fixtures/
+next-env.d.ts
+e2e/shots/
