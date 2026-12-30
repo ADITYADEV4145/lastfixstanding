@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { ComparisonView, ConnectorEvidence, ExperimentView, ForkcastEvent } from "@/api/types";
+import type { ComparisonView, ConnectorEvidence, ExperimentView, LastFixEvent } from "@/api/types";
 import { sideBySide, untouched } from "@/lib/facts";
 import { formatClock, formatMoment } from "@/lib/format";
 import type { Lane } from "@/lib/lanes";
@@ -11,7 +11,7 @@ import { LaneTag, VerdictGlyph } from "../glyphs";
 import { Matches } from "../matches";
 import { Code, Facts, Heading, Nothing } from "../states";
 
-const agentOutput = (e: ForkcastEvent) => e.type === "worker.log";
+const agentOutput = (e: LastFixEvent) => e.type === "worker.log";
 const columns = "grid grid-cols-[2.25rem_4.25rem_minmax(0,1fr)] gap-x-2 md:grid-cols-[2.75rem_4.75rem_minmax(0,1fr)_auto]";
 const line = `${columns} min-h-9 items-start px-3 py-2 text-note`;
 
@@ -21,7 +21,7 @@ function Row({
   comparison,
   lanes,
 }: {
-  event: ForkcastEvent;
+  event: LastFixEvent;
   view: ExperimentView;
   comparison: ComparisonView | null;
   lanes: Lane[];
@@ -68,13 +68,13 @@ export function EventLog({
 }: {
   view: ExperimentView;
   comparison: ComparisonView | null;
-  events: ForkcastEvent[];
+  events: LastFixEvent[];
   lanes: Lane[];
 }) {
   const [chatter, setChatter] = useState(true);
   if (events.length === 0) return <Nothing title="No events yet" />;
   const entries = foldLog(chatter ? events : events.filter((e) => !agentOutput(e)));
-  const row = (event: ForkcastEvent) => (
+  const row = (event: LastFixEvent) => (
     <Row event={event} view={view} comparison={comparison} lanes={lanes} />
   );
   return (
@@ -181,7 +181,7 @@ export function Receipts({ receipts }: { receipts: ConnectorEvidence[] }) {
 }
 
 /** Things the server measured about the run itself, from its facts. */
-function Notes({ view, events }: { view: ExperimentView; events: ForkcastEvent[] }) {
+function Notes({ view, events }: { view: ExperimentView; events: LastFixEvent[] }) {
   const facts = view.facts ?? {};
   const { template_tree_before: before, template_tree_after: after } = facts;
   const together = sideBySide(view, events);
@@ -249,7 +249,7 @@ export function LogView({
 }: {
   view: ExperimentView;
   comparison: ComparisonView | null;
-  events: ForkcastEvent[];
+  events: LastFixEvent[];
   lanes: Lane[];
 }) {
   const matches = view.memory_matches ?? [];

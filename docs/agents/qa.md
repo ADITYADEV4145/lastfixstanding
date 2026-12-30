@@ -13,7 +13,7 @@ The reviewer is an AI agent that had written none of the code. No other module w
 
 ## Findings
 
-Paths under `backend/forkcast/` are given without that prefix.
+Paths under `backend/lastfix/` are given without that prefix.
 
 ### Critical
 
@@ -41,7 +41,7 @@ Paths under `backend/forkcast/` are given without that prefix.
 
 ### Medium
 
-**M1. `kill -9` leaves the shop running in local mode.** `evaluation/runtime.py:180-240`, `docs/RUNNING.md:160`. After a kill during an evaluation and a restart, 2 to 4 shop processes and their `forkcast-run-*` folders were still there. The document says that the next start cleans up. Sandboxes, slots, events and evidence were fine. Fix: write the process group to the experiment's folder and end it at start, or start the shop so that it dies with its parent.
+**M1. `kill -9` leaves the shop running in local mode.** `evaluation/runtime.py:180-240`, `docs/RUNNING.md:160`. After a kill during an evaluation and a restart, 2 to 4 shop processes and their `lastfix-run-*` folders were still there. The document says that the next start cleans up. Sandboxes, slots, events and evidence were fine. Fix: write the process group to the experiment's folder and end it at start, or start the shop so that it dies with its parent.
 
 **M2. A shop process can outlive its trial.** `evaluation/runtime.py:232`. Only the process group is killed. A process that starts its own session stays, and can slow down or watch later trials. `lifecycle/local.py` has a sweep by marker that the runtime could use. On Sprites it ends with the sandbox, but not between trials. Test: `test_nothing_of_the_shop_outlives_its_trial`.
 
@@ -86,7 +86,7 @@ Paths under `backend/forkcast/` are given without that prefix.
 | --- | --- |
 | `uv sync` | ok |
 | `npm ci && npm run build` in `apps/web` | **fails**, C1 |
-| `python -m forkcast doctor --mode rehearsal` | ok, returns 0 |
+| `python -m lastfix doctor --mode rehearsal` | ok, returns 0 |
 | `ruff check .` and `mypy` | clean, 88 files |
 | `ruff format --check .` | one Markdown file, L9 |
 | `npm run lint` | clean |

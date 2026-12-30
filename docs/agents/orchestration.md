@@ -4,7 +4,7 @@
 status: DONE for local code. The acceptance point "real model produces a plan and two patches" is
         BLOCKED on model access and a spending limit.
 branch/commit: agent/orchestration, see `git log`
-owned files: backend/forkcast/{orchestrator,planner,workers,memory,artifacts},
+owned files: backend/lastfix/{orchestrator,planner,workers,memory,artifacts},
         tests/unit/test_{orchestrator,planner,workers,memory,artifacts}*, docs/AGENT_PROTOCOL.md,
         docs/agents/orchestration.md
 interface versions: contracts 1.0.0, unchanged
@@ -17,16 +17,16 @@ next gate: G1, then G2 with one real provider
 ## Putting it together
 
 ```python
-from forkcast.orchestrator.build import build_engine
-from forkcast.orchestrator.config import EngineConfig
-from forkcast.orchestrator.engine import EngineParts
-from forkcast.planner.models import CliPlanModel, MessagesPlanModel
-from forkcast.planner.profile import lastdrop_profile
-from forkcast.workers.adapters import CliOptions
-from forkcast.workers.agent import CliCodingAgent
+from lastfix.orchestrator.build import build_engine
+from lastfix.orchestrator.config import EngineConfig
+from lastfix.orchestrator.engine import EngineParts
+from lastfix.planner.models import CliPlanModel, MessagesPlanModel
+from lastfix.planner.profile import lastdrop_profile
+from lastfix.workers.adapters import CliOptions
+from lastfix.workers.agent import CliCodingAgent
 
 engine = build_engine(
-    data_dir,  # forkcast.db, artifacts/ and public/demo.json live here
+    data_dir,  # lastfix.db, artifacts/ and public/demo.json live here
     EngineParts(
         lifecycle=lifecycle,  # LifecycleProvider; its mode is the engine's mode
         templates=templates,  # TemplateBuilder

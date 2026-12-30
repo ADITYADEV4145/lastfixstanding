@@ -4,9 +4,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from forkcast.contracts import models as m
-from forkcast.memory.local import LocalFailureMemory, UnverifiedFailure
-from forkcast.orchestrator.store import Store
+from lastfix.contracts import models as m
+from lastfix.memory.local import LocalFailureMemory, UnverifiedFailure
+from lastfix.orchestrator.store import Store
 
 ORPHAN = m.InvariantId.CHARGES_MATCH_ORDERS
 OVERSELL = m.InvariantId.SALES_WITHIN_STOCK

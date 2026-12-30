@@ -14,17 +14,17 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from forkcast.compose import compose, head_commit
-from forkcast.contracts.models import (
+from lastfix.compose import compose, head_commit
+from lastfix.contracts.models import (
     TERMINAL_EXPERIMENT_STATES,
     Budget,
     PlanRequest,
     ProjectCreate,
 )
-from forkcast.lifecycle.assembly import INSTALL_VARIABLES
-from forkcast.security.hashing import spec_digest
-from forkcast.settings import Settings
-from forkcast.workers.loop import ADAPTER, contract_knows_the_loop
+from lastfix.lifecycle.assembly import INSTALL_VARIABLES
+from lastfix.security.hashing import spec_digest
+from lastfix.settings import Settings
+from lastfix.workers.loop import ADAPTER, contract_knows_the_loop
 
 from tests.unit.test_eval_support import REFERENCE, ROOT, needs_git
 from tests.unit.test_orchestrator_support import plan_json
@@ -93,18 +93,18 @@ async def test_plan_code_and_measure_with_counted_requests(
 ) -> None:
     address, seen = endpoint
     env = {
-        "FORKCAST_DATA_DIR": str(tmp_path / "data"),
-        "FORKCAST_CODING_AGENT": ADAPTER,
-        "FORKCAST_MODEL_KIND": "openai",
-        "FORKCAST_MODEL": "scripted-double",
-        "FORKCAST_FREE_MODELS": "scripted-double",
-        "FORKCAST_MODEL_METERED": "false",
-        "FORKCAST_MODEL_BASE_URL": address,
-        "FORKCAST_MODEL_RPD": "50",
-        "FORKCAST_LOOP_REQUESTS": "8",
-        "FORKCAST_PLANNING_USD": "0",
-        "FORKCAST_AGENT_ENV": "DOUBLE_KEY",
-        "FORKCAST_TRIALS": "1",
+        "LASTFIX_DATA_DIR": str(tmp_path / "data"),
+        "LASTFIX_CODING_AGENT": ADAPTER,
+        "LASTFIX_MODEL_KIND": "openai",
+        "LASTFIX_MODEL": "scripted-double",
+        "LASTFIX_FREE_MODELS": "scripted-double",
+        "LASTFIX_MODEL_METERED": "false",
+        "LASTFIX_MODEL_BASE_URL": address,
+        "LASTFIX_MODEL_RPD": "50",
+        "LASTFIX_LOOP_REQUESTS": "8",
+        "LASTFIX_PLANNING_USD": "0",
+        "LASTFIX_AGENT_ENV": "DOUBLE_KEY",
+        "LASTFIX_TRIALS": "1",
         "DOUBLE_KEY": KEY,
     } | {name: os.environ[name] for name in INSTALL_VARIABLES if name in os.environ}
     composition = await compose(Settings.from_env(env), env)

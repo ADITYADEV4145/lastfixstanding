@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 
 import pytest
-from forkcast.contracts.models import (
+from lastfix.contracts.models import (
     CaseOrigin,
     ExecutionMode,
     FailureMatch,
@@ -11,9 +11,9 @@ from forkcast.contracts.models import (
     InvariantId,
     ScenarioParams,
 )
-from forkcast.evaluation import HarnessTiming, parse_model_cases
-from forkcast.evaluation.cases import runnable
-from forkcast.evaluation.workload import build_trace
+from lastfix.evaluation import HarnessTiming, parse_model_cases
+from lastfix.evaluation.cases import runnable
+from lastfix.evaluation.workload import build_trace
 
 from tests.unit.test_eval_support import evaluator, make_spec
 

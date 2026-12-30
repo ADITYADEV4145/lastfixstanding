@@ -10,7 +10,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import pytest
-from forkcast.contracts.models import (
+from lastfix.contracts.models import (
     Budget,
     CaseResult,
     ExecutionMode,
@@ -26,8 +26,8 @@ from forkcast.contracts.models import (
     WorkloadCase,
     utcnow,
 )
-from forkcast.evaluation import DirectorySource, LastDropEvaluator, PatchError, parse_patch
-from forkcast.evaluation.metrics import summarise_latency
+from lastfix.evaluation import DirectorySource, LastDropEvaluator, PatchError, parse_patch
+from lastfix.evaluation.metrics import summarise_latency
 
 ROOT = Path(__file__).resolve().parents[2]
 REFERENCE = ROOT / "tests" / "integration" / "test_lastdrop_reference"

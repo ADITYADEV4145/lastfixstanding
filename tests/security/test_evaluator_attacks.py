@@ -9,8 +9,8 @@ import signal
 from pathlib import Path
 
 import pytest
-from forkcast.contracts.models import CaseResult, Verdict, WorkloadCase
-from forkcast.evaluation import DirectorySource, HarnessAssets, LastDropEvaluator
+from lastfix.contracts.models import CaseResult, Verdict, WorkloadCase
+from lastfix.evaluation import DirectorySource, HarnessAssets, LastDropEvaluator
 
 from tests.security import shop_variants as shop
 from tests.unit.test_eval_support import evaluator, full_run, local_sandbox, make_patch, make_spec

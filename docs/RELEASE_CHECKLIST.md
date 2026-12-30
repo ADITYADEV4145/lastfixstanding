@@ -19,7 +19,7 @@ Deadline: Saturday, January 2, 2027, 1:29 PM IST (January 1, 11:59 PM Pacific). 
 - [x] The history holds no secret by pattern (hardening, December 30)
 - [ ] The page's label for a rehearsal also looks at the planner, so that a rehearsal that stops before its first patch has one (`apps/web/src/lib/provenance.ts`)
 - [ ] The pages, the drawings and the sample data say "prepared in advance", nowhere "by hand"
-- [ ] **[owner]** Final name. `scripts/rename_product.py OLD NEW --dry-run` lists what a change touches
+- [x] Final name: Last Fix Standing (owner, December 30)
 - [ ] All of this again at the release commit, in a new clone, the page build included
 
 ## Accounts and money
@@ -27,8 +27,8 @@ Deadline: Saturday, January 2, 2027, 1:29 PM IST (January 1, 11:59 PM Pacific). 
 - [ ] **[owner]** Fly.io account, plan and card decided
 - [ ] **[owner]** Two short-lived Fly.io tokens made, never pasted anywhere
 - [ ] **[owner]** GitHub and the model provider connected in the Fly.io dashboard
-- [ ] **[owner]** Each connector's policy: GitHub, Box and Pinecone for `forkcast-hub` only, the model for `fcx-cand-` and the hub
-- [ ] **[owner]** Spending limits at Fly.io and at the model provider, and `FORKCAST_MAX_MODEL_USD`
+- [ ] **[owner]** Each connector's policy: GitHub, Box and Pinecone for `lastfix-hub` only, the model for `lfx-cand-` and the hub
+- [ ] **[owner]** Spending limits at Fly.io and at the model provider, and `LASTFIX_MAX_MODEL_USD`
 - [ ] **[owner]** Box and Pinecone, only if there is time
 
 ## Proof on Fly.io
@@ -60,7 +60,6 @@ The Free plan needs 2 sandboxes, 1 agent at a time and about 2400 seconds. The f
 ## The repository
 
 - [ ] **[owner]** Licence and the name in it confirmed
-- [ ] **[owner]** Decide whether `docs/FORKCAST_SPEC.md` goes public. It holds a name and private planning notes
 - [ ] **[owner]** Decide whether the held-out cases go public before or after the final run. After is better
 - [x] The README says how the project was built and who directed it (December 30). **[owner]** Read that paragraph and correct it if it is not how you would say it
 - [ ] Box at the top of the README, connector table and `docs/SPONSOR_EVIDENCE.md` match the final run

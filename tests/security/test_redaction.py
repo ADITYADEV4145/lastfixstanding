@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import pytest
-from forkcast.artifacts.demo import _clean
-from forkcast.security.redact import redact
+from lastfix.artifacts.demo import _clean
+from lastfix.security.redact import redact
 
 HIDDEN = {
     "github token": "ghp_" + "a1" * 15,

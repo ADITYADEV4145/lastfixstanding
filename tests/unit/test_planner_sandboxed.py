@@ -7,11 +7,11 @@ import json
 from pathlib import Path
 
 import pytest
-from forkcast.contracts.models import SandboxRef
-from forkcast.lifecycle import SpritesLifecycle, run_policy
-from forkcast.planner.planner import PlannerError
-from forkcast.planner.sandboxed import SandboxPlanModel
-from forkcast.workers.adapters import CliOptions
+from lastfix.contracts.models import SandboxRef
+from lastfix.lifecycle import SpritesLifecycle, run_policy
+from lastfix.planner.planner import PlannerError
+from lastfix.planner.sandboxed import SandboxPlanModel
+from lastfix.workers.adapters import CliOptions
 from test_workers import executable
 
 from tests.unit.test_lifecycle_support import FakeSprites, refusal
@@ -52,10 +52,10 @@ async def test_a_plan_is_made_in_a_candidate_name_and_nothing_stays(
     model._ask = look  # type: ignore[method-assign, assignment]
     text = await model.complete("Answer in JSON.", "the prompt", 20)
     assert text.startswith("All tests pass")
-    assert str(seen["name"]).startswith("fcx-cand-plan-")
+    assert str(seen["name"]).startswith("lfx-cand-plan-")
     assert seen["policy"] == RULES
     created = next(b for m, p, b in fake.requests if (m, p) == ("POST", "/sprites"))
-    assert created["services"] == {} and created["labels"][0] == "forkcast-sandbox"
+    assert created["services"] == {} and created["labels"][0] == "lastfix-sandbox"
     assert seen["files"] == ["app", "argv.json", "prompt.txt"], "no file of the repository"
     assert fake.sprites == {}
     assert model.model_id == "fake-model"
@@ -88,7 +88,7 @@ async def test_a_leftover_is_removed_before_the_next_plan(
 ) -> None:
     life = fake.lifecycle()
     model = planner(life, tmp_path, "garbage")
-    fake.plan("DELETE", r"/sprites/fcx-cand-plan-.*", refusal(403, "forbidden"))
+    fake.plan("DELETE", r"/sprites/lfx-cand-plan-.*", refusal(403, "forbidden"))
     with pytest.raises(PlannerError, match="did not return a result"):
         await model.complete("s", "p", 10)
     left = list(fake.sprites)

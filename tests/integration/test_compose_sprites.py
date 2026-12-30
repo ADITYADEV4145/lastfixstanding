@@ -7,13 +7,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from forkcast.compose import SetupError, compose, head_commit
-from forkcast.contracts.interfaces import EngineError
-from forkcast.contracts.models import Budget, ExecutionMode, PlanRequest, ProjectCreate
-from forkcast.lifecycle import SpritesLifecycle
-from forkcast.planner.sandboxed import SandboxPlanModel
-from forkcast.settings import Settings
-from forkcast.workers.loop import ADAPTER, contract_knows_the_loop
+from lastfix.compose import SetupError, compose, head_commit
+from lastfix.contracts.interfaces import EngineError
+from lastfix.contracts.models import Budget, ExecutionMode, PlanRequest, ProjectCreate
+from lastfix.lifecycle import SpritesLifecycle
+from lastfix.planner.sandboxed import SandboxPlanModel
+from lastfix.settings import Settings
+from lastfix.workers.loop import ADAPTER, contract_knows_the_loop
 
 
 @pytest.fixture
@@ -25,18 +25,18 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
     token = tmp_path / "token"
     token.write_text("example-token-value\n")
     return {
-        "FORKCAST_MODE": "sprites",
-        "FORKCAST_DATA_DIR": str(tmp_path / "data"),
-        "FORKCAST_SPRITES_TOKEN_FILE": str(token),
-        "FORKCAST_CODING_AGENT": "claude-code",
-        "FORKCAST_GITHUB_REPO": "acme/shop",
-        "FORKCAST_SPRITE_ENV": "no-such-program",
+        "LASTFIX_MODE": "sprites",
+        "LASTFIX_DATA_DIR": str(tmp_path / "data"),
+        "LASTFIX_SPRITES_TOKEN_FILE": str(token),
+        "LASTFIX_CODING_AGENT": "claude-code",
+        "LASTFIX_GITHUB_REPO": "acme/shop",
+        "LASTFIX_SPRITE_ENV": "no-such-program",
     }
 
 
 async def test_an_empty_variable_counts_as_not_set(env: dict[str, str]) -> None:
     """A copied example file sets every name to nothing."""
-    env |= {"FORKCAST_SPRITES_BASE_URL": "", "FORKCAST_SPRITES_API_VERSION": ""}
+    env |= {"LASTFIX_SPRITES_BASE_URL": "", "LASTFIX_SPRITES_API_VERSION": ""}
     composition = await compose(Settings.from_env(env), env)
     try:
         config = composition.engine._parts.lifecycle.api.config  # type: ignore[attr-defined]
@@ -45,23 +45,23 @@ async def test_an_empty_variable_counts_as_not_set(env: dict[str, str]) -> None:
     finally:
         await composition.close()
     with pytest.raises(SetupError, match="TOKEN_FILE"):
-        empty = {**env, "FORKCAST_SPRITES_TOKEN_FILE": ""}
+        empty = {**env, "LASTFIX_SPRITES_TOKEN_FILE": ""}
         await compose(Settings.from_env(empty), empty)
 
 
-@pytest.mark.skipif(not contract_knows_the_loop(), reason="AgentRun.adapter lacks forkcast-loop")
+@pytest.mark.skipif(not contract_knows_the_loop(), reason="AgentRun.adapter lacks lastfix-loop")
 async def test_the_built_in_agent_keeps_candidates_away_from_the_model(
     env: dict[str, str],
 ) -> None:
     env |= {
-        "FORKCAST_CODING_AGENT": ADAPTER,
-        "FORKCAST_MODEL_KIND": "openrouter",
-        "FORKCAST_MODEL": "a/b:free",
-        "FORKCAST_FREE_MODELS": "a/b:free",
-        "FORKCAST_MODEL_METERED": "false",
-        "FORKCAST_MODEL_RPD": "50",
-        "FORKCAST_LOOP_REQUESTS": "40",
-        "FORKCAST_PLANNING_USD": "0",
+        "LASTFIX_CODING_AGENT": ADAPTER,
+        "LASTFIX_MODEL_KIND": "openrouter",
+        "LASTFIX_MODEL": "a/b:free",
+        "LASTFIX_FREE_MODELS": "a/b:free",
+        "LASTFIX_MODEL_METERED": "false",
+        "LASTFIX_MODEL_RPD": "50",
+        "LASTFIX_LOOP_REQUESTS": "40",
+        "LASTFIX_PLANNING_USD": "0",
     }
     composition = await compose(Settings.from_env(env), env)
     try:

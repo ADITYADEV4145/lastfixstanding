@@ -23,9 +23,9 @@ from pathlib import Path
 from statistics import median
 from typing import Any
 
-from forkcast.contracts.models import CheckpointRef, SandboxRef
-from forkcast.lifecycle import SpritesApi, SpritesApiConfig, SpritesLifecycle, run_policy
-from forkcast.lifecycle.treehash import tree_digest
+from lastfix.contracts.models import CheckpointRef, SandboxRef
+from lastfix.lifecycle import SpritesApi, SpritesApiConfig, SpritesLifecycle, run_policy
+from lastfix.lifecycle.treehash import tree_digest
 
 SENTINEL = "sentinel.txt"
 DIGEST = Path(sys.modules[tree_digest.__module__].__file__ or "").read_text()
@@ -175,7 +175,7 @@ class Smoke:
 async def smoke(env: dict[str, str], plan_limit: int = 3) -> dict[str, Any]:
     config = SpritesApiConfig(token=env["SPRITES_TOKEN"])
     api = SpritesApi(config)
-    with tempfile.TemporaryDirectory(prefix="forkcast-smoke-") as scratch:
+    with tempfile.TemporaryDirectory(prefix="lastfix-smoke-") as scratch:
         try:
             return await Smoke(
                 SpritesLifecycle(api, Path(scratch, "ledger.json")), plan_limit

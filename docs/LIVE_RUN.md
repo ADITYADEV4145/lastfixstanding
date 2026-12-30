@@ -36,7 +36,7 @@ Expect `Done. The hub serves commit ...` and an address. Keep the address.
 | `These settings are not right` | Fix the names it lists. They come from `infrastructure/models/` |
 | `free_plan_limit` | Three Sprites exist. Delete one in the dashboard |
 | a step `ended with exit code` | Run the same command again. It goes on from there |
-| `not set` at the spending limit | Dashboard, `forkcast-hub`, Spend limit, 1 dollar |
+| `not set` at the spending limit | Dashboard, `lastfix-hub`, Spend limit, 1 dollar |
 
 To change the model later, run the same command with another `--model`.
 
@@ -46,9 +46,9 @@ In the Fly.io dashboard: the organization, **Sprites**, **Connectors**, **Add co
 
 | Connector | Name prefix |
 | --- | --- |
-| GitHub, for the one repository | `forkcast-hub` |
-| the model, with `openrouter-free`, `gemini-free` or `claude` | `forkcast-hub` |
-| the model, with `claude-code` or `codex-plan` | `fcx-cand-` |
+| GitHub, for the one repository | `lastfix-hub` |
+| the model, with `openrouter-free`, `gemini-free` or `claude` | `lastfix-hub` |
+| the model, with `claude-code` or `codex-plan` | `lfx-cand-` |
 
 A provider's key goes into Fly.io's form only. Box and Pinecone can wait until step 7.
 
@@ -74,8 +74,8 @@ Expect eight times ok and `Settled for the table`. Copy those answers into `docs
 | --- | --- |
 | 3 Model | Prefix, credit or the model's name. Free models disappear, so try the next name of the list |
 | 4 Create | Token or free places. If the token's prefix is refused, see the runbook, Unconfirmed |
-| 6 Authoriser | It prints a value for `FORKCAST_INTERNAL_HOSTS`. Put it in a file and run setup with `--settings FILE --yes` |
-| 7 One case | Set `FORKCAST_FORK_SERVICES=true` in the same way |
+| 6 Authoriser | It prints a value for `LASTFIX_INTERNAL_HOSTS`. Put it in a file and run setup with `--settings FILE --yes` |
+| 7 One case | Set `LASTFIX_FORK_SERVICES=true` in the same way |
 
 ### 5. Measure the unchanged shop (A or C, 5 to 10 min, a few cents, no model)
 
@@ -98,7 +98,7 @@ Expect the baseline to fail, two patches and a decision. "Nobody won" is a real 
 
 | If it goes wrong | Do this |
 | --- | --- |
-| `Making a plan asks a model before you approve` | `FORKCAST_PLANNING_USD` is missing. All the ready model blocks set it |
+| `Making a plan asks a model before you approve` | `LASTFIX_PLANNING_USD` is missing. All the ready model blocks set it |
 | `This may take 34 model requests, and 20 are left` | Wait, plan one fix, or change the model |
 | A fix failed with `rate limit` | The other one goes on. Run again with one fix, or change the model |
 | It ended at its time limit | Use a higher limit. Up to 3600 is allowed |
@@ -114,7 +114,7 @@ Only after step 6. `docs/CONNECTORS.md` has the clicks. Put the settings in a fi
 uv run python infrastructure/sprites_admin.py publish EXPERIMENT_ID        # then with --yes
 ```
 
-It exports the sanitised report. The page is still private. Opening it to everyone is the owner's decision: `fly sprites config update forkcast-hub --url-auth public`.
+It exports the sanitised report. The page is still private. Opening it to everyone is the owner's decision: `fly sprites config update lastfix-hub --url-auth public`.
 
 ### 9. Clean up (A or C, 1 min)
 
@@ -137,7 +137,7 @@ Local mode runs the real model, the real shop and the real evaluator on the owne
 ```
 export MODEL_KEY=...                 # typed into this terminal only
 set -a; . infrastructure/models/openrouter-free.env; set +a
-export FORKCAST_AGENT_ENV=MODEL_KEY
+export LASTFIX_AGENT_ENV=MODEL_KEY
 scripts/dev.sh local
 ```
 

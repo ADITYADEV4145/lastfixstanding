@@ -2,9 +2,9 @@
 
 Written December 30, 2026 from public documentation. **None of this has run against a real connector.** What could not be confirmed is under [Unconfirmed](#unconfirmed).
 
-A connector keeps a provider's key at Fly.io. The Sprite calls an internal address and Fly.io adds the key, so Forkcast never has one, asks for one or stores one. If a page or a person asks you to paste a key into Forkcast, something is wrong.
+A connector keeps a provider's key at Fly.io. The Sprite calls an internal address and Fly.io adds the key, so Last Fix Standing never has one, asks for one or stores one. If a page or a person asks you to paste a key into Last Fix Standing, something is wrong.
 
-The checks below run on the hub. From your own computer, put `uv run python infrastructure/sprites_admin.py on-hub` in front and leave out `python -m forkcast.`, for example `on-hub connectors.smoke github --issue 1`.
+The checks below run on the hub. From your own computer, put `uv run python infrastructure/sprites_admin.py on-hub` in front and leave out `python -m lastfix.`, for example `on-hub connectors.smoke github --issue 1`.
 
 ## The rule for every connector
 
@@ -16,25 +16,25 @@ In the Fly.io dashboard, open the organization, then **Connectors**, then **Add 
 
 | Connector | Name prefix |
 | --- | --- |
-| GitHub, Box, Pinecone, Deepgram | `forkcast-hub` |
-| Model, with the built-in agent | `forkcast-hub` |
-| Model, with Claude Code, Codex or Gemini CLI | `fcx-cand-` |
+| GitHub, Box, Pinecone, Deepgram | `lastfix-hub` |
+| Model, with the built-in agent | `lastfix-hub` |
+| Model, with Claude Code, Codex or Gemini CLI | `lfx-cand-` |
 
-A prefix also matches longer names, so do not name anything else `forkcast-hub...`.
+A prefix also matches longer names, so do not name anything else `lastfix-hub...`.
 
-**A connector takes one prefix.** With the built-in agent that is enough, because the hub asks the model for everybody and the candidates are closed. The other programs run inside a candidate, so their connector admits `fcx-cand-` and the hub cannot plan through it. Two ways lead out:
+**A connector takes one prefix.** With the built-in agent that is enough, because the hub asks the model for everybody and the candidates are closed. The other programs run inside a candidate, so their connector admits `lfx-cand-` and the hub cannot plan through it. Two ways lead out:
 
-- `FORKCAST_PLANNER_PLACE=sandbox`, the default: each plan is made in a Sprite of its own named `fcx-cand-plan-...`. It exists before any template, reaches the model's gateway and nothing else, gets the prompt and no file of the repository, and is deleted whatever happens. One that could not be deleted is removed before the next plan.
-- `FORKCAST_PLANNER_PLACE=hub`: a second connection to the same provider with the prefix `forkcast-hub`. Fly.io's pages speak of several accounts of one provider, but nobody here has tried it.
+- `LASTFIX_PLANNER_PLACE=sandbox`, the default: each plan is made in a Sprite of its own named `lfx-cand-plan-...`. It exists before any template, reaches the model's gateway and nothing else, gets the prompt and no file of the repository, and is deleted whatever happens. One that could not be deleted is removed before the next plan.
+- `LASTFIX_PLANNER_PLACE=hub`: a second connection to the same provider with the prefix `lastfix-hub`. Fly.io's pages speak of several accounts of one provider, but nobody here has tried it.
 
 Do not solve it with **Allow all sprites**. That would let the evaluation Sprites, which run patched code, spend model credit.
 
 ## GitHub
 
-1. Add GitHub and approve it on GitHub's page. Access follows your own GitHub permissions, so grant only the Forkcast repository if GitHub offers that choice.
-2. Set the prefix to `forkcast-hub`.
-3. On the controller set `FORKCAST_GITHUB_REPO=owner/name`.
-4. Check: `python -m forkcast.connectors.smoke github --issue 1 --commit FULL_SHA`. It only reads. Expect three lines about the repository, issue and commit, and three receipts with status 200.
+1. Add GitHub and approve it on GitHub's page. Access follows your own GitHub permissions, so grant only the Last Fix Standing repository if GitHub offers that choice.
+2. Set the prefix to `lastfix-hub`.
+3. On the controller set `LASTFIX_GITHUB_REPO=owner/name`.
+4. Check: `python -m lastfix.connectors.smoke github --issue 1 --commit FULL_SHA`. It only reads. Expect three lines about the repository, issue and commit, and three receipts with status 200.
 
 The class has no way to write. The connector itself may allow writing, so the prefix still matters. GitHub makes no charge for this.
 
@@ -42,10 +42,10 @@ The class has no way to write. The connector itself may allow writing, so the pr
 
 1. In Box, make a folder used for nothing else. Put the requirements file directly in it.
 2. Add Box in Fly.io and approve it. Box asks for read and write to **everything your Box account can reach**, not one folder. A separate free Box account with only this folder is the safest choice.
-3. Set the prefix to `forkcast-hub`.
-4. Set `FORKCAST_BOX_FOLDER_ID` and `FORKCAST_BOX_REQUIREMENTS_FILE_ID`. Both are the numbers in the item's Box address. The root folder is refused.
-5. Check reading: `python -m forkcast.connectors.smoke box`, on the hub. Then writing: add `--yes`. That makes one new folder with one small file and reads it back.
-6. Review the requirements: `python -m forkcast.connectors.review show`, then `approve --digest DIGEST --by YOUR_NAME`.
+3. Set the prefix to `lastfix-hub`.
+4. Set `LASTFIX_BOX_FOLDER_ID` and `LASTFIX_BOX_REQUIREMENTS_FILE_ID`. Both are the numbers in the item's Box address. The root folder is refused.
+5. Check reading: `python -m lastfix.connectors.smoke box`, on the hub. Then writing: add `--yes`. That makes one new folder with one small file and reads it back.
+6. Review the requirements: `python -m lastfix.connectors.review show`, then `approve --digest DIGEST --by YOUR_NAME`.
 
 Until step 6, plans are made without the file and the interface says so. If the file changes later, planning stops until it is reviewed again.
 
@@ -63,7 +63,7 @@ The file is Markdown with one tagged entry in each line, or JSON. Everything els
 ]}
 ```
 
-A tag is one of the invariants in `docs/CONTRACTS.md`, or `scenario` with names from `ScenarioParams`. The planner gets a sentence written by Forkcast plus a short quote. Entries that read like instructions are dropped and listed, but that filter is a word list and can be fooled, which is why you review the result. A scenario entry informs the plan. It does not add a test case by itself.
+A tag is one of the invariants in `docs/CONTRACTS.md`, or `scenario` with names from `ScenarioParams`. The planner gets a sentence written by Last Fix Standing plus a short quote. Entries that read like instructions are dropped and listed, but that filter is a word list and can be fooled, which is why you review the result. A scenario entry informs the plan. It does not add a test case by itself.
 
 An export makes a new folder and never replaces anything. It holds the manifest, decision, results, counterexamples, replay notes and patches, plus `export.json` with their hashes. Agent logs stay out. A patch that seems to hold a secret or an address is left out and listed. Fly.io's connector cannot delete Box files, so remove old exports in Box yourself.
 
@@ -72,11 +72,11 @@ Fly.io allows 50 MiB for an upload and 64 MiB for a download. The Box connection
 ## Pinecone
 
 1. In Pinecone, make a project for this and an API key limited to it. Enter the key in Fly.io's dashboard, nowhere else.
-2. Set the prefix to `forkcast-hub`.
-3. Set `FORKCAST_PINECONE_INDEX`, for example `forkcast-failures`.
-4. Run `python -m forkcast.connectors.smoke pinecone` on the controller and read the usage line it prints. It should show where the gateway serves an index. Put that route, with `{index}` in place of the name, in `FORKCAST_PINECONE_INDEX_PATH`. Forkcast does not guess it.
-5. Make the index: `python -m forkcast.connectors.smoke pinecone --create-index --yes`. An index made in Pinecone's own console is probably of the newer document kind, which does not take vectors and is refused.
-6. After a first experiment found a real failure, check storing and finding: `python -m forkcast.connectors.smoke pinecone --database PATH/forkcast.db --yes`. It refuses to run without a verified failure, because it does not invent one.
+2. Set the prefix to `lastfix-hub`.
+3. Set `LASTFIX_PINECONE_INDEX`, for example `lastfix-failures`.
+4. Run `python -m lastfix.connectors.smoke pinecone` on the controller and read the usage line it prints. It should show where the gateway serves an index. Put that route, with `{index}` in place of the name, in `LASTFIX_PINECONE_INDEX_PATH`. Last Fix Standing does not guess it.
+5. Make the index: `python -m lastfix.connectors.smoke pinecone --create-index --yes`. An index made in Pinecone's own console is probably of the newer document kind, which does not take vectors and is refused.
+6. After a first experiment found a real failure, check storing and finding: `python -m lastfix.connectors.smoke pinecone --database PATH/lastfix.db --yes`. It refuses to run without a verified failure, because it does not invent one.
 
 The defaults are the hosted model `llama-text-embed-v2` with 1024 dimensions and cosine. Changing the model or dimension needs a new index. Pinecone has a free Starter plan. The model costs $0.16 for a million tokens beyond what a plan includes, and one failure is a few hundred tokens.
 
@@ -84,7 +84,7 @@ Every failure is also kept locally. If Pinecone does not answer within 15 second
 
 ## Deepgram, optional
 
-Off unless `FORKCAST_DEEPGRAM=on`. It takes one PCM WAV clip of at most a minute and 8 MB. **Saving the key and each connection test in Fly.io's dashboard transcribes an 18-second sample that Deepgram bills.** So does each transcription. There is no screen for it. A transcript is only text and still needs an ordinary plan and approval.
+Off unless `LASTFIX_DEEPGRAM=on`. It takes one PCM WAV clip of at most a minute and 8 MB. **Saving the key and each connection test in Fly.io's dashboard transcribes an 18-second sample that Deepgram bills.** So does each transcription. There is no screen for it. A transcript is only text and still needs an ordinary plan and approval.
 
 ## Model
 
@@ -92,13 +92,13 @@ One command chooses everything: `sprites_admin.py setup --model NAME`. The names
 
 | Name | Program | Connector | Prefix |
 | --- | --- | --- | --- |
-| `openrouter-free` | built in | OpenRouter, own free key | `forkcast-hub` |
-| `gemini-free` | built in | Gemini, own free key | `forkcast-hub` |
-| `claude` | built in | Anthropic key, or Claude with linked billing | `forkcast-hub` |
-| `claude-code` | Claude Code | the same | `fcx-cand-` |
-| `codex-plan` | Codex | Codex, signed in with ChatGPT | `fcx-cand-` |
+| `openrouter-free` | built in | OpenRouter, own free key | `lastfix-hub` |
+| `gemini-free` | built in | Gemini, own free key | `lastfix-hub` |
+| `claude` | built in | Anthropic key, or Claude with linked billing | `lastfix-hub` |
+| `claude-code` | Claude Code | the same | `lfx-cand-` |
+| `codex-plan` | Codex | Codex, signed in with ChatGPT | `lfx-cand-` |
 
-`FORKCAST_MODEL_KIND=openai` works with the built-in agent and with Codex too, and has no ready file.
+`LASTFIX_MODEL_KIND=openai` works with the built-in agent and with Codex too, and has no ready file.
 
 ### Which one to take
 
@@ -109,7 +109,7 @@ Read on December 30, 2026. Some pages were stored copies from November and Decem
 | Claude Haiku 5.5, built-in agent | [$0.10 and $0.50](https://platform.claude.com/docs/en/about-claude/pricing) for a million tokens read and written. Estimated 5 to 10 cents a run, at most the 50 cents of its plan | [4,000 requests a minute](https://platform.claude.com/docs/en/api/rate-limits) on the Start tier. New organizations may start lower | at most 54 requests | low |
 | OpenRouter, a `:free` model | nothing | [20 a minute, 50 a day](https://openrouter.ai/docs/api_reference/limits.md), 1,000 a day once 10 credits were ever bought | at most 34 requests, so one full run a day | middle. Free providers are often busy, and a free model can disappear |
 | Gemini 3.5 Flash-Lite, free key | nothing, and [Google uses the prompts](https://ai.google.dev/gemini-api/docs/pricing) to improve its products | Google [publishes no numbers](https://ai.google.dev/gemini-api/docs/rate-limits.md.txt) and shows them in AI Studio. [Others report](https://www.scriptbyai.com/gemini-api-free-tier-limits/) 10 to 15 a minute and 500 a day | at most 44 | middle. A small model, so the patches may be weaker |
-| Gemini 3.8 Flash, free key | the same | reported 5 a minute and 20 a day | needs `FORKCAST_LOOP_REQUESTS=7` and leaves no second run | high |
+| Gemini 3.8 Flash, free key | the same | reported 5 a minute and 20 a day | needs `LASTFIX_LOOP_REQUESTS=7` and leaves no second run | high |
 | Codex on ChatGPT Plus | the plan | [an estimated 15 to 180 messages in five hours](https://learn.chatgpt.com/docs/pricing.md), by model, and weekly limits | not countable from here | middle. No page confirms the connector's route |
 | Claude Code with Console credit | Sonnet 5.6, [$2 and $10](https://platform.claude.com/docs/en/about-claude/pricing). Estimated $1 to $3 | as above | its own choice, up to 60 turns a fix | low |
 
@@ -119,7 +119,7 @@ How many requests a fix needs is an estimate. The shop has five Python files, ab
 
 ### What keeps a free model free
 
-- With `FORKCAST_MODEL_METERED=false`, a model that is not in `FORKCAST_FREE_MODELS` is refused at start, the planner's too. So is a missing name.
+- With `LASTFIX_MODEL_METERED=false`, a model that is not in `LASTFIX_FREE_MODELS` is refused at start, the planner's too. So is a missing name.
 - For OpenRouter, a name without `:free` is refused, and each request forbids every provider with a price above zero. If an answer still reports a cost, everything stops.
 - Claude Code gets the same name for its small background tasks, which otherwise go to a Claude model.
 - For Gemini nothing on our side can tell a free project from one with billing. Use a project without a billing account.
@@ -129,7 +129,7 @@ How many requests a fix needs is an estimate. The shop has five Python files, ab
 
 | Program | With OpenRouter |
 | --- | --- |
-| Claude Code | possible through its Anthropic address, `FORKCAST_MODEL_KIND=openrouter`. OpenRouter [guarantees it for Anthropic's own models only](https://openrouter.ai/docs/cookbook/coding-agents/claude-code-integration.md) |
+| Claude Code | possible through its Anthropic address, `LASTFIX_MODEL_KIND=openrouter`. OpenRouter [guarantees it for Anthropic's own models only](https://openrouter.ai/docs/cookbook/coding-agents/claude-code-integration.md) |
 | Codex | possible as a [provider of its own](https://openrouter.ai/docs/cookbook/coding-agents/codex-cli.md). With models that are not OpenAI's it warns about missing details |
 | Gemini CLI | not possible |
 
@@ -167,16 +167,16 @@ Not built. It is a sign-in service that would be added to the API directly, not 
 
 | Question | What the code does |
 | --- | --- |
-| Where the gateway serves a Pinecone index's own host | Required setting `FORKCAST_PINECONE_INDEX_PATH`, no default |
-| Whether `embed` is at the root of the Pinecone connector, like `rerank` | Default `embed`, `FORKCAST_PINECONE_EMBED_PATH` |
-| Whether the Pinecone connector passes on `X-Pinecone-Api-Version: 2026-10`. Another project reports using `2025-10` | `FORKCAST_PINECONE_API_VERSION`. Both answer formats are read |
-| Whether the Box gateway follows Box's download redirect | A redirect that reaches Forkcast is refused, and the check fails visibly |
-| Whether Box serves its other routes under `2.0` for every account type | `FORKCAST_BOX_API_PATH`, `FORKCAST_BOX_UPLOAD_PATH` |
+| Where the gateway serves a Pinecone index's own host | Required setting `LASTFIX_PINECONE_INDEX_PATH`, no default |
+| Whether `embed` is at the root of the Pinecone connector, like `rerank` | Default `embed`, `LASTFIX_PINECONE_EMBED_PATH` |
+| Whether the Pinecone connector passes on `X-Pinecone-Api-Version: 2026-10`. Another project reports using `2025-10` | `LASTFIX_PINECONE_API_VERSION`. Both answer formats are read |
+| Whether the Box gateway follows Box's download redirect | A redirect that reaches Last Fix Standing is refused, and the check fails visibly |
+| Whether Box serves its other routes under `2.0` for every account type | `LASTFIX_BOX_API_PATH`, `LASTFIX_BOX_UPLOAD_PATH` |
 | Where `access_reason` stands, and what the program's exit code is when nothing is connected | Reads the reason in both places, trusts the exit code only for `connected` |
 | Whether the provider part of the address is exactly `github`, `box`, `pinecone`, `deepgram` | It has to contain that word, or the lookup is refused |
 | Base address and route for Codex on a ChatGPT plan and for Gemini CLI | Used as given, `confirmed` is false on the endpoint, and there is no free test for the first |
-| Whether Fly.io's list of connectors has Gemini. Its pages that could be read do not name it, but public entries describe using it | `doctor --live` says `none` for a connector that does not exist. A Custom API connector would then need `FORKCAST_MODEL_PATH` |
-| The chat routes below the OpenRouter and Gemini addresses | `v1/chat/completions` and `v1beta/openai/chat/completions`, or `FORKCAST_MODEL_PATH` |
+| Whether Fly.io's list of connectors has Gemini. Its pages that could be read do not name it, but public entries describe using it | `doctor --live` says `none` for a connector that does not exist. A Custom API connector would then need `LASTFIX_MODEL_PATH` |
+| The chat routes below the OpenRouter and Gemini addresses | `v1/chat/completions` and `v1beta/openai/chat/completions`, or `LASTFIX_MODEL_PATH` |
 | Whether one provider can be connected twice, with two prefixes. The lookup's page mentions several matching accounts | Not needed with the built-in agent |
 | Whether a Sprite with deny-all network rules still reaches the gateway | See the same line in `docs/SPRITES_RUNBOOK.md` |
 | Free limits of Pinecone's Starter plan | Look at Pinecone's pricing page before heavy use |

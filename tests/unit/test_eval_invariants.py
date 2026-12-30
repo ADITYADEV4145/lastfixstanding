@@ -1,16 +1,16 @@
 from __future__ import annotations
 
 import pytest
-from forkcast.contracts.models import (
+from lastfix.contracts.models import (
     InvariantId,
     StoreCharge,
     StoreOrder,
     StoreState,
     Verdict,
 )
-from forkcast.evaluation import HarnessAssets
-from forkcast.evaluation.invariants import Observation, Wish, check
-from forkcast.evaluation.replay import DISCONNECTED, GAVE_UP, NO_ANSWER, Answer, Replay
+from lastfix.evaluation import HarnessAssets
+from lastfix.evaluation.invariants import Observation, Wish, check
+from lastfix.evaluation.replay import DISCONNECTED, GAVE_UP, NO_ANSWER, Answer, Replay
 
 I = InvariantId  # noqa: E741
 SHOP = HarnessAssets().fixture()

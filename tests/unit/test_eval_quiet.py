@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 
 import pytest
-from forkcast.evaluation.quiet import Quiet
+from lastfix.evaluation.quiet import Quiet
 
 
 async def test_a_timed_trial_never_shares_the_evaluator() -> None:

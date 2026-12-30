@@ -7,7 +7,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from forkcast.contracts.models import (
+from lastfix.contracts.models import (
     CaseResult,
     ExperimentSpec,
     InvariantId,
@@ -15,7 +15,7 @@ from forkcast.contracts.models import (
     Verdict,
     WorkloadCase,
 )
-from forkcast.evaluation import (
+from lastfix.evaluation import (
     DirectorySource,
     InfrastructureError,
     LastDropEvaluator,
@@ -281,7 +281,7 @@ async def test_a_taken_port_is_never_mistaken_for_our_application(
     second = await factory.open(local_sandbox(checkout("two")), "http://127.0.0.1:9")
     try:
         await first.start(initial_stock=1, server_workers=1)
-        monkeypatch.setattr("forkcast.evaluation.runtime._free_port", lambda: first._port)
+        monkeypatch.setattr("lastfix.evaluation.runtime._free_port", lambda: first._port)
         with pytest.raises(InfrastructureError, match="port was taken"):
             await second.start(initial_stock=1, server_workers=1)
     finally:

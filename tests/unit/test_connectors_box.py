@@ -9,15 +9,15 @@ from typing import Any
 
 import httpx
 import pytest
-from forkcast.connectors.box import BoxExporter, BoxFolder, capsule_files
-from forkcast.connectors.gateway import ConnectorError
-from forkcast.connectors.requirements import (
+from lastfix.connectors.box import BoxExporter, BoxFolder, capsule_files
+from lastfix.connectors.gateway import ConnectorError
+from lastfix.connectors.requirements import (
     ApprovalFile,
     ReviewedRequirements,
     SourceDocument,
     read_requirements,
 )
-from forkcast.contracts import models as m
+from lastfix.contracts import models as m
 from test_connectors_support import Bench
 from test_orchestrator_support import Lab
 

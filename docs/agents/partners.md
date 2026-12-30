@@ -2,7 +2,7 @@
 
     status: PARTIAL. All code is written and tested against mocks. No real provider was called. Live gate: BLOCKED on Fly.io access.
     branch/commit: agent/partners, see `git log`
-    owned files: backend/forkcast/connectors, tests/unit/test_connectors*, tests/live/test_connectors_live.py, docs/CONNECTORS.md, docs/SPONSOR_EVIDENCE.md, docs/agents/partners.md
+    owned files: backend/lastfix/connectors, tests/unit/test_connectors*, tests/live/test_connectors_live.py, docs/CONNECTORS.md, docs/SPONSOR_EVIDENCE.md, docs/agents/partners.md
     interface versions: contracts 1.1.0
     next gate: G1 for GitHub, G3 for Box and Pinecone
 
@@ -26,7 +26,7 @@ A receipt says `sprites_gateway` only when no transport was injected, so tests c
 
 ## Wiring
 
-    from forkcast.connectors import ConnectorConfig, build_connectors
+    from lastfix.connectors import ConnectorConfig, build_connectors
 
     parts = build_connectors(
         ConnectorConfig.from_env(),
@@ -65,8 +65,8 @@ Restricted, not connected, outside a Sprite, slow lookup, cut-off JSON, foreign 
 
 ## For the lead
 
-1. **`docs/CONTRACTS.md`, Names:** "The model connector admits `fcx-cand-` and `forkcast-hub`" is not possible with one connector, which has a single name prefix. Decide how the controller plans. `docs/CONNECTORS.md` lists the choices.
+1. **`docs/CONTRACTS.md`, Names:** "The model connector admits `lfx-cand-` and `lastfix-hub`" is not possible with one connector, which has a single name prefix. Decide how the controller plans. `docs/CONNECTORS.md` lists the choices.
 2. Give `LocalFailureMemory` the contract's `list_records`, which the composite calls.
-3. Optional: a route that calls `requirements.propose()` and `approve()`. Until then `python -m forkcast.connectors.review` does it.
+3. Optional: a route that calls `requirements.propose()` and `approve()`. Until then `python -m lastfix.connectors.review` does it.
 4. Optional: put `memory.status` in the experiment's facts, to show who answered.
 5. Clear `resource_id` in published events too.

@@ -7,19 +7,19 @@ import time
 from pathlib import Path
 
 import pytest
-from forkcast.contracts.interfaces import (
+from lastfix.contracts.interfaces import (
     CapacityExceeded,
     LifecycleError,
     LifecycleProvider,
     OwnershipViolation,
     SandboxNotFound,
 )
-from forkcast.contracts.models import ExecutionMode, SandboxRef, new_id
-from forkcast.lifecycle import LocalLifecycle
-from forkcast.lifecycle.errors import InvalidPath
-from forkcast.lifecycle.names import sandbox_name
-from forkcast.lifecycle.network import MAX_LANES, app_service, service_url
-from forkcast.lifecycle.treehash import tree_digest
+from lastfix.contracts.models import ExecutionMode, SandboxRef, new_id
+from lastfix.lifecycle import LocalLifecycle
+from lastfix.lifecycle.errors import InvalidPath
+from lastfix.lifecycle.names import sandbox_name
+from lastfix.lifecycle.network import MAX_LANES, app_service, service_url
+from lastfix.lifecycle.treehash import tree_digest
 
 from tests.unit.test_lifecycle_support import running
 
@@ -32,7 +32,7 @@ def life(tmp_path: Path) -> LocalLifecycle:
 
 
 async def template(life: LocalLifecycle) -> SandboxRef:
-    ref = await life.create(name="template", experiment_id=EXP, labels=["forkcast-sandbox"])
+    ref = await life.create(name="template", experiment_id=EXP, labels=["lastfix-sandbox"])
     await life.put_file(ref, "sentinel.txt", b"original")
     return ref
 
@@ -41,7 +41,7 @@ async def test_it_is_a_provider_that_admits_to_being_local(life: LocalLifecycle)
     assert isinstance(life, LifecycleProvider)
     ref = await template(life)
     assert ref.mode is ExecutionMode.LOCAL
-    assert ref.name == "fcx-tmpl-exp-00aa"
+    assert ref.name == "lfx-tmpl-exp-00aa"
     assert (await life.checkpoint(ref, "x")).mode is ExecutionMode.LOCAL
 
 
@@ -95,12 +95,12 @@ async def test_output_is_capped_without_stalling_the_command(life: LocalLifecycl
 async def test_the_controllers_environment_stays_out(
     life: LocalLifecycle, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("FORKCAST_SPRITES_TOKEN", "must-not-leak")
+    monkeypatch.setenv("LASTFIX_SPRITES_TOKEN", "must-not-leak")
     ref = await template(life)
     seen = (await life.exec(ref, ["env"], env={"GIVEN": "yes"})).stdout.decode()
     names = {line.split("=")[0] for line in seen.splitlines()}
     assert "must-not-leak" not in seen
-    assert names == {"PATH", "HOME", "TMPDIR", "LANG", "GIVEN", "FORKCAST_RUN"}
+    assert names == {"PATH", "HOME", "TMPDIR", "LANG", "GIVEN", "LASTFIX_RUN"}
 
 
 async def test_a_timeout_kills_children_even_in_their_own_session(life: LocalLifecycle) -> None:
@@ -182,9 +182,9 @@ async def test_destroy_is_scoped_and_can_be_repeated(life: LocalLifecycle, tmp_p
     other = await life.create(name="template", experiment_id="exp_other", labels=[])
     foreign = [
         mine.model_copy(update={"experiment_id": "exp_other"}),
-        mine.model_copy(update={"name": "forkcast-hub"}),
+        mine.model_copy(update={"name": "lastfix-hub"}),
         mine.model_copy(update={"name": "somebody-else"}),
-        mine.model_copy(update={"name": "fcx-tmpl-exp-00aa-unknown"}),
+        mine.model_copy(update={"name": "lfx-tmpl-exp-00aa-unknown"}),
         mine.model_copy(update={"sandbox_id": "lsb_other"}),
     ]
     for ref in foreign:
@@ -257,16 +257,16 @@ def test_the_digest_can_be_repeated_with_coreutils(tmp_path: Path) -> None:
 
 
 def test_names_start_with_the_role() -> None:
-    assert sandbox_name("template", EXP, "template") == "fcx-tmpl-exp-00aa"
-    assert sandbox_name("control", EXP, "1") == "fcx-ctrl-exp-00aa-1"
-    assert sandbox_name("candidate", EXP, "Cand A") == "fcx-cand-exp-00aa-cand-a"
-    given = "fcx-eval-exp-00aa-12"
+    assert sandbox_name("template", EXP, "template") == "lfx-tmpl-exp-00aa"
+    assert sandbox_name("control", EXP, "1") == "lfx-ctrl-exp-00aa-1"
+    assert sandbox_name("candidate", EXP, "Cand A") == "lfx-cand-exp-00aa-cand-a"
+    given = "lfx-eval-exp-00aa-12"
     assert sandbox_name("evaluation", EXP, given) == given
     for role in ("control", "evaluation", "template"):
-        assert not sandbox_name(role, EXP, "1").startswith("fcx-cand-")
+        assert not sandbox_name(role, EXP, "1").startswith("lfx-cand-")
 
 
-@pytest.mark.parametrize("name", ["fcx-cand-exp-00aa-1", "fcx-eval-exp-other-1", "forkcast-hub"])
+@pytest.mark.parametrize("name", ["lfx-cand-exp-00aa-1", "lfx-eval-exp-other-1", "lastfix-hub"])
 def test_a_name_of_another_role_or_experiment_is_refused(name: str) -> None:
     with pytest.raises(LifecycleError, match="not a name for"):
         sandbox_name("evaluation", EXP, name)
@@ -274,7 +274,7 @@ def test_a_name_of_another_role_or_experiment_is_refused(name: str) -> None:
 
 def test_real_experiment_names_leave_room_for_the_service() -> None:
     longest = sandbox_name("evaluation", new_id("exp"), "99")
-    assert service_url(app_service(MAX_LANES - 1)[0], longest).startswith("http://lastdrop-4--fcx-")
+    assert service_url(app_service(MAX_LANES - 1)[0], longest).startswith("http://lastdrop-4--lfx-")
     with pytest.raises(LifecycleError, match="63"):
         sandbox_name("candidate", EXP, "x" * 60)
     with pytest.raises(LifecycleError, match="too long"):
@@ -289,8 +289,8 @@ async def test_everything_of_an_experiment_is_found_whatever_its_role(
     roles = ("control", "candidate", "evaluation")
     forks = [await life.fork(source, saved, name="1", role=r, labels=[]) for r in roles]
     assert [f.name for f in forks] == [
-        "fcx-ctrl-exp-00aa-1",
-        "fcx-cand-exp-00aa-1",
-        "fcx-eval-exp-00aa-1",
+        "lfx-ctrl-exp-00aa-1",
+        "lfx-cand-exp-00aa-1",
+        "lfx-eval-exp-00aa-1",
     ]
     assert await life.list_owned(EXP) == [source, *forks]

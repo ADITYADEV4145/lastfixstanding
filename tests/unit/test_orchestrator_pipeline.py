@@ -7,13 +7,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from forkcast.contracts import models as m
-from forkcast.contracts.interfaces import (
+from lastfix.contracts import models as m
+from lastfix.contracts.interfaces import (
     CapacityExceeded,
     LifecycleError,
     TransientLifecycleError,
 )
-from forkcast.orchestrator.config import EngineConfig
+from lastfix.orchestrator.config import EngineConfig
 from test_orchestrator_support import APP, FAST, FakeAgent, Lab, case, writes
 
 S = m.ExperimentState
@@ -86,7 +86,7 @@ async def test_who_runs_which_cases(tmp_path: Path) -> None:
     assert ran["conditional-stock-update"] == everything
     assert ran["in-process-mutex"] == everything[:3]
     names = [name for _, name in lab.evaluator.sandboxes]
-    assert not any(name.startswith("fcx-cand-") for name in names), "a candidate was evaluated"
+    assert not any(name.startswith("lfx-cand-") for name in names), "a candidate was evaluated"
 
 
 def forks_of(lab: Lab, candidate: str) -> list[str]:
@@ -120,14 +120,14 @@ async def test_names_say_the_role_and_count_up(tmp_path: Path) -> None:
     part = view.spec.experiment_id.replace("_", "-")
     rows = {r.name: r.role for r in lab.engine.store.sandboxes(view.spec.experiment_id)}
     assert rows == {
-        f"fcx-tmpl-{part}": "template",
-        f"fcx-cand-{part}-1": "candidate",
-        f"fcx-cand-{part}-2": "candidate",
-        f"fcx-ctrl-{part}-1": "control",
-        f"fcx-ctrl-{part}-2": "control",
-        f"fcx-eval-{part}-1": "evaluation",
-        f"fcx-eval-{part}-2": "evaluation",
-        f"fcx-eval-{part}-3": "evaluation",
+        f"lfx-tmpl-{part}": "template",
+        f"lfx-cand-{part}-1": "candidate",
+        f"lfx-cand-{part}-2": "candidate",
+        f"lfx-ctrl-{part}-1": "control",
+        f"lfx-ctrl-{part}-2": "control",
+        f"lfx-eval-{part}-1": "evaluation",
+        f"lfx-eval-{part}-2": "evaluation",
+        f"lfx-eval-{part}-3": "evaluation",
     }
 
 

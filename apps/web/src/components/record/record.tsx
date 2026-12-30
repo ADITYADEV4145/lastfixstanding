@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import type {
   ComparisonView,
   ExperimentView,
-  ForkcastEvent,
+  LastFixEvent,
   PatchText,
 } from "@/api/types";
 import { headlineOf } from "@/lib/decision";
@@ -81,7 +81,7 @@ export function Record({
   id?: string | null;
   view: ExperimentView;
   comparison: ComparisonView | null;
-  events: ForkcastEvent[];
+  events: LastFixEvent[];
   patchTexts?: PatchText[];
   owner: boolean;
   canExport?: boolean;

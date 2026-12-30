@@ -6,8 +6,8 @@ from pathlib import Path
 
 import httpx
 import pytest
-from forkcast.contracts.models import ScenarioParams
-from forkcast.evaluation import AuthoriserChannel, HarnessTiming, ProcessAuthoriserProvider
+from lastfix.contracts.models import ScenarioParams
+from lastfix.evaluation import AuthoriserChannel, HarnessTiming, ProcessAuthoriserProvider
 
 from tests.unit.test_eval_support import local_sandbox
 

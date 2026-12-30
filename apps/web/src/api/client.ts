@@ -43,14 +43,14 @@ export function createClient(send: typeof fetch = defaultSend, base = "") {
   async function request(path: string, init: RequestInit = {}): Promise<Response> {
     const headers = new Headers(init.headers);
     const method = init.method ?? "GET";
-    if (method !== "GET") headers.set("x-forkcast-request", "1");
+    if (method !== "GET") headers.set("x-lastfix-request", "1");
     if (init.body !== undefined) headers.set("content-type", "application/json");
     let response: Response;
     try {
       response = await send(base + path, { ...init, method, headers, credentials: "same-origin" });
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") throw error;
-      throw new ApiError(0, "offline", "The Forkcast server did not answer.");
+      throw new ApiError(0, "offline", "The Last Fix Standing server did not answer.");
     }
     if (response.ok) return response;
     const body: unknown = await response.json().catch(() => null);

@@ -166,7 +166,7 @@ describe("the run", () => {
     const at = (type: string) => events.findIndex((e) => e.type === type) + 1;
     expect(runOf(view, comparison, events, 0).results).toEqual([]);
     const forked = runOf(view, comparison, events, at("sprite.forked"));
-    expect(forked.lanes.map((l) => l.written)).toEqual([null, "fcx-cand-sample-1", null]);
+    expect(forked.lanes.map((l) => l.written)).toEqual([null, "lfx-cand-sample-1", null]);
     expect(forked.lanes.map((l) => l.forks.length)).toEqual([0, 0, 0]);
     expect(forked.decided).toBe(false);
     expect(runOf(view, comparison, events, at("evaluation.case.completed")).results).toHaveLength(1);
@@ -392,8 +392,8 @@ describe("words and numbers", () => {
   });
 
   it("keeps the end of a long fork name", () => {
-    expect(shortName("fcx-cand-sample-1")).toBe("fcx-cand-sample-1");
-    expect(shortName("fcx-cand-exp-71c5189987bcb607-2")).toBe("fcx-cand-exp\u202689987bcb607-2");
+    expect(shortName("lfx-cand-sample-1")).toBe("lfx-cand-sample-1");
+    expect(shortName("lfx-cand-exp-71c5189987bcb607-2")).toBe("lfx-cand-exp\u202689987bcb607-2");
   });
 
   it("drops Markdown marks and keeps the words", () => {
@@ -425,7 +425,7 @@ describe("client", () => {
     await client.session();
     await client.signIn("a long passphrase");
     await client.signOut();
-    expect(calls.map((c) => new Headers(c.headers).get("x-forkcast-request"))).toEqual([null, "1", "1"]);
+    expect(calls.map((c) => new Headers(c.headers).get("x-lastfix-request"))).toEqual([null, "1", "1"]);
     expect(calls.every((c) => c.credentials === "same-origin")).toBe(true);
   });
 

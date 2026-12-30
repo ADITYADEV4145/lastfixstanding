@@ -1,6 +1,6 @@
-# Forkcast
+# Last Fix Standing
 
-Forkcast is a personal engineering agent that takes a bug report, has coding agents write competing fixes in copies of the same computer, and measures every fix with tests the agents never see. It keeps the evidence, remembers what broke, and recommends a patch only when one passed everything.
+Last Fix Standing is a personal engineering agent that takes a bug report, has coding agents write competing fixes in copies of the same computer, and measures every fix with tests the agents never see. It keeps the evidence, remembers what broke, and recommends a patch only when one passed everything.
 
 > **Status, December 30, 2026: complete and tested on one machine, not yet run on Fly.io.**
 
@@ -11,11 +11,11 @@ Forkcast is a personal engineering agent that takes a bug report, has coding age
 | Fixes | prepared in advance. No coding agent has written one during a run yet |
 | GitHub, model, Box, Pinecone, Deepgram | written and tested against doubles. Nothing is connected |
 
-Forkcast was built with Claude Code during Fly.io Hack-mas 2026, under its owner's direction. Claude wrote most of the code, the tests, the prepared fixes and these pages. An agent that had written none of it reviewed it, and [its findings](docs/agents/qa.md) and [what became of them](docs/agents/harden.md) are in the repository.
+Last Fix Standing was built with Claude Code during Fly.io Hack-mas 2026, under its owner's direction. Claude wrote most of the code, the tests, the prepared fixes and these pages. An agent that had written none of it reviewed it, and [its findings](docs/agents/qa.md) and [what became of them](docs/agents/harden.md) are in the repository.
 
 ## What makes it different
 
-Copying a computer is the easy part. The point of Forkcast is the measurement.
+Copying a computer is the easy part. The point of Last Fix Standing is the measurement.
 
 - **The judge did not write the code.** A patch leaves its sandbox as a diff, is checked, and is applied to a clean copy that no agent has touched.
 - **Two independent records.** The evaluator reads the shop's database itself, and it runs the payment stand-in with a ledger of its own. What the application says about itself is compared with both.
@@ -75,7 +75,7 @@ The system under test is LastDrop, a small shop in `demo/lastdrop` with one hood
 2. The unfixed shop and every fix get the same requests with the same seeds.
 3. A fix qualifies only when seven rules hold in every trial of every case. Among them: never sell more than there is, one order for each request, one charge of the right amount for each order, and no false answer to a buyer. "Could not be measured" never counts as passed.
 4. Qualified fixes are ranked by 95th percentile response time, then by patch size. A difference inside the noise is a tie, and with fewer than three trials nothing is said about speed.
-5. If nobody qualifies, there is no recommendation. Forkcast never merges or deploys anything.
+5. If nobody qualifies, there is no recommendation. Last Fix Standing never merges or deploys anything.
 
 The full method is in [docs/EXPERIMENT_PROTOCOL.md](docs/EXPERIMENT_PROTOCOL.md).
 
@@ -94,7 +94,7 @@ The script prints a passphrase and an address. Sign in, add a project with any o
 Without the pages:
 
 ```
-uv run python -m forkcast run --mode rehearsal
+uv run python -m lastfix run --mode rehearsal
 ```
 
 It shows the plan and its hash and waits for a yes. [docs/RUNNING.md](docs/RUNNING.md) has the details and what to do when something fails, and [docs/LIVE_RUN.md](docs/LIVE_RUN.md) the way to a run on Fly.io.
@@ -162,7 +162,7 @@ Without them, the issue comes from a file, failures are searched in the local da
 | Path | Contents |
 | --- | --- |
 | `apps/web` | the pages, a static Next.js export |
-| `backend/forkcast` | API, orchestrator, planner, coding agents, evaluator, Sprites and connector code |
+| `backend/lastfix` | API, orchestrator, planner, coding agents, evaluator, Sprites and connector code |
 | `demo/lastdrop` | the shop with the bug |
 | `evaluation` | the payment stand-in, the clean fixture and the held-out cases |
 | `rehearsal` | the prepared patches and a synthetic issue |

@@ -5,8 +5,8 @@ from typing import Any
 
 import httpx
 import pytest
-from forkcast.connectors.gateway import ConnectorError
-from forkcast.connectors.issues import GitHubIssueSource, LocalIssueSource
+from lastfix.connectors.gateway import ConnectorError
+from lastfix.connectors.issues import GitHubIssueSource, LocalIssueSource
 from test_connectors_support import Bench, replies
 
 SHA = "a" * 40

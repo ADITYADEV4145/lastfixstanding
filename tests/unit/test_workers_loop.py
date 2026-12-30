@@ -10,10 +10,10 @@ from typing import Any
 
 import httpx
 import pytest
-from forkcast.contracts.interfaces import AgentTask
-from forkcast.contracts.models import AgentRun, SandboxRef
-from forkcast.lifecycle import LocalLifecycle
-from forkcast.workers.loop import ADAPTER, LoopCodingAgent
+from lastfix.contracts.interfaces import AgentTask
+from lastfix.contracts.models import AgentRun, SandboxRef
+from lastfix.lifecycle import LocalLifecycle
+from lastfix.workers.loop import ADAPTER, LoopCodingAgent
 from test_workers import a_task
 from test_workers_chat import Endpoint, openai_calls, openai_text
 

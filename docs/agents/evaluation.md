@@ -3,7 +3,7 @@
 ```
 status: DONE for local mode. No Sprites run and no coding-agent patch has been evaluated.
 branch/commit: agent/evaluation, see git log
-owned files: demo/lastdrop/, evaluation/, backend/forkcast/evaluation/, tests/unit/test_eval*,
+owned files: demo/lastdrop/, evaluation/, backend/lastfix/evaluation/, tests/unit/test_eval*,
   tests/integration/test_lastdrop*, docs/EXPERIMENT_PROTOCOL.md, this file
 interface versions: contracts 1.0.0, evaluator lastdrop-1.0.0+a216ba96fc6d, fixture lastdrop-v1,
   held-out suite lastdrop-heldout-v1
@@ -11,7 +11,7 @@ actual commands and output summary:
   uv run pytest -q                       122 passed in 88 s
   uv run ruff check . ; uv run mypy      clean
   (in demo/lastdrop) uv run pytest -q    6 passed
-  uv run python -m forkcast.evaluation --trials 3 --patch ...   table in EXPERIMENT_PROTOCOL.md
+  uv run python -m lastfix.evaluation --trials 3 --patch ...   table in EXPERIMENT_PROTOCOL.md
 live vs mock vs skipped: all local, with real uvicorn processes, SQLite files and HTTP. Decision
   tests use synthetic results. Nothing ran on Fly.io.
 observed failure cases: the baseline oversold in 20 of 20 flash-sale trials. Three of five

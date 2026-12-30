@@ -46,7 +46,7 @@ The owner, the operator and Fly.io are trusted. A file given to `import-demo` is
 - Nothing is created before the owner approves the digest of one exact plan. The digest, the evaluator, the held-out suite, the fixture and the lock file are compared again at the start.
 - Twenty approvals at once gave one approval. Twenty starts at once gave one run. A second experiment is refused while one runs. (tested)
 - The plan cannot ask for more than the operator allows. A run with a limit of 60 s ended after 61 s and left nothing behind. (tested)
-- A time limit is not a spending limit. Codex and Gemini CLI get no limit in dollars from Forkcast, so set one at the provider.
+- A time limit is not a spending limit. Codex and Gemini CLI get no limit in dollars from Last Fix Standing, so set one at the provider.
 - Planning calls a model before approval. That spending has its own small limit.
 
 ### Patches
@@ -76,7 +76,7 @@ Local mode is folders and ordinary processes. A patched shop or a coding agent r
 - it found and could read the held-out cases, like every other file of yours
 - it read the environment of your other processes, where keys often are
 
-A shop could also kill the keeper, which is an ordinary process of yours too. Nothing stops it from filling the disk or using up the processor and memory either. The working folders are in `~/.local/share/forkcast` by default, outside this checkout, so an agent has to go looking for the held-out file. Nothing prevents that.
+A shop could also kill the keeper, which is an ordinary process of yours too. Nothing stops it from filling the disk or using up the processor and memory either. The working folders are in `~/.local/share/lastfix` by default, outside this checkout, so an agent has to go looking for the held-out file. Nothing prevents that.
 
 Run local mode only with code and agents that you would run anyway. Without isolation the held-out suite is held out only by good manners.
 
@@ -97,7 +97,7 @@ Run local mode only with code and agents that you would run anyway. Without isol
 ## Secrets and personal data
 
 - The history of all branches holds no key, token, private key or passphrase hash. (scanned by pattern)
-- It holds the owner's name in `LICENSE` and in `docs/FORKCAST_SPEC.md`. The specification also describes a planned form with contact details, without the details. Decide whether that file belongs in a public repository.
+- It holds the owner's name in `LICENSE` only. Private planning notes were taken out of the history before it was published.
 - Commits carry no personal mail address and no path of a private machine.
 - `npm audit` and `pip-audit` reported no known vulnerability in the locked packages of the pages, the controller and the shop.
 - Logs, events, artifacts and the public report pass through a redactor. It knows a fixed set of shapes, among them authorization headers, bearer tokens, and keys of GitHub, OpenAI, Anthropic, Google, AWS and Slack. A secret of another shape gets through. **Read a report before publishing it.**

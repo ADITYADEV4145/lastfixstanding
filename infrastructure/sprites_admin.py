@@ -1,4 +1,4 @@
-"""Sets up, shows and removes Forkcast's own Sprites and grants, and runs commands on the hub.
+"""Sets up, shows and removes this product's own Sprites and grants, and runs commands on the hub.
 
     uv run python infrastructure/sprites_admin.py setup --model openrouter-free
     uv run python infrastructure/sprites_admin.py on-hub doctor --live
@@ -8,7 +8,7 @@
 
 setup, publish and teardown only print their plan until --yes is added. Everything can be run
 again, and setup skips what is done. With the fly program signed in and FLY_ORG set, tokens are
-made as they are needed. Without it, SPRITES_TOKEN and FORKCAST_HUB_TOKEN have to be set. No token
+made as they are needed. Without it, SPRITES_TOKEN and LASTFIX_HUB_TOKEN have to be set. No token
 is ever printed.
 """
 
@@ -32,43 +32,43 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from forkcast.compose import passphrase
-from forkcast.contracts.interfaces import LifecycleError, SandboxNotFound
-from forkcast.lifecycle import SpritesApi, SpritesApiConfig, run_policy
-from forkcast.lifecycle.names import HUB, PREFIX, SHORT
-from forkcast.lifecycle.network import (
+from lastfix.compose import passphrase
+from lastfix.contracts.interfaces import LifecycleError, SandboxNotFound
+from lastfix.lifecycle import SpritesApi, SpritesApiConfig, run_policy
+from lastfix.lifecycle.names import HUB, PREFIX, SHORT
+from lastfix.lifecycle.network import (
     AUTHORISER_PORT,
     AUTHORISER_SERVICE,
     BUILD_POLICY,
     MAX_LANES,
     app_service,
 )
-from forkcast.lifecycle.sprites import CONTROLLER_LABEL, SANDBOX_LABEL
-from forkcast.lifecycle.template import UV_VERSION
-from forkcast.settings import Settings, SettingsError
+from lastfix.lifecycle.sprites import CONTROLLER_LABEL, SANDBOX_LABEL
+from lastfix.lifecycle.template import UV_VERSION
+from lastfix.settings import Settings, SettingsError
 
-GRANT_PREFIX = "forkcast-"
+GRANT_PREFIX = "lastfix-"
 HOME = "/home/sprite"
-APP = f"{HOME}/forkcast"
-CONFIG = f"{HOME}/.config/forkcast"
+APP = f"{HOME}/lastfix"
+CONFIG = f"{HOME}/.config/lastfix"
 TOKEN_FILE = f"{CONFIG}/sprites-token"
 SETTINGS_FILE = f"{CONFIG}/hub.env"
 REPO = Path(__file__).resolve().parents[1]
 WEB = REPO / "apps" / "web"
 MODELS = Path(__file__).resolve().parent / "models"
-PHRASE = "FORKCAST_OWNER_PASSPHRASE_SHA256"
+PHRASE = "LASTFIX_OWNER_PASSPHRASE_SHA256"
 MAX_UPLOAD = 16 * 1024 * 1024
 LOAD = f'set -a; . "{SETTINGS_FILE}"; set +a; '
 EXPORT = f"{CONFIG}/export-next"
 # The database belongs to one process, so a report can only be exported while the server is down.
 SERVER_NOTE = f"{CONFIG}/server.pid"
-SERVER_MARK = "SERVED_BY=forkcast-hub"
+SERVER_MARK = "SERVED_BY=lastfix-hub"
 SERVE = (
     LOAD
     + f'export {SERVER_MARK}; echo "$$" >"{SERVER_NOTE}"; '
-    + f'next="{EXPORT}"; if [ -s "$next" ]; then .venv/bin/python -m forkcast export-demo '
+    + f'next="{EXPORT}"; if [ -s "$next" ]; then .venv/bin/python -m lastfix export-demo '
     + '"$(cat "$next")" --yes >"$next.log" 2>&1; echo "$?" >"$next.exit"; rm -f "$next"; fi; '
-    + "exec .venv/bin/python -m forkcast serve"
+    + "exec .venv/bin/python -m lastfix serve"
 )
 # The number alone could belong to something else by now, so the mark has to be there as well.
 END_SERVER = [
@@ -137,7 +137,7 @@ async def ours(api: SpritesApi) -> tuple[list[dict[str, Any]], list[dict[str, An
 async def status(api: SpritesApi) -> None:
     sprites, held = await ours(api)
     total = len(await api.list_sprites(""))
-    print(f"{total} Sprites in the organization, {len(sprites)} are Forkcast's")
+    print(f"{total} Sprites in the organization, {len(sprites)} are Last Fix Standing's")
     for s in sprites:
         print(f"  {s['name']}  {s.get('status')}  {' '.join(s.get('labels') or [])}")
     for g in held:
@@ -168,7 +168,7 @@ def explain(plan: Plan, commit: str) -> None:
     print(f"1. Create the Sprite {HUB} with label {CONTROLLER_LABEL}, 2 CPUs and 2 GB at most")
     print(f"2. Copy commit {commit[:12]} to it and install the locked packages")
     print("3. " + (f"Copy the web pages, {web_state()}" if plan.web else "Copy no web pages"))
-    print("4. Store its token, which covers names that begin with fcx- only")
+    print("4. Store its token, which covers names that begin with lfx- only")
     print("5. Ask you for a passphrase if there is none yet, and store its hash with")
     print("\n".join(shown or ["   the settings that are there already"]))
     print(f"6. Serve the pages on port 8080 and offer the authoriser on port {AUTHORISER_PORT}")
@@ -244,7 +244,7 @@ async def teardown(api: SpritesApi, *, yes: bool, keep_hub: bool) -> None:
     for g in held:
         print(f"delete grant {g['id']} for {g['service_name']}")
     if not sprites and not held:
-        print("There is nothing of Forkcast's to delete.")
+        print("There is nothing of Last Fix Standing's to delete.")
     elif not yes:
         print("Nothing was changed. Add --yes to delete these for good.")
     else:
@@ -267,19 +267,19 @@ async def _hub(api: SpritesApi) -> None:
 
 
 async def _install(api: SpritesApi, commit: str) -> None:
-    mark = f"{APP}/.venv/forkcast-commit"
+    mark = f"{APP}/.venv/lastfix-commit"
     if await _reads(api, mark) == commit:
         progress("    already there")
         return
-    with tempfile.TemporaryDirectory(prefix="forkcast-setup-") as scratch:
-        bundle = Path(scratch, "forkcast.bundle")
+    with tempfile.TemporaryDirectory(prefix="lastfix-setup-") as scratch:
+        bundle = Path(scratch, "lastfix.bundle")
         _git("bundle", "create", "-q", str(bundle), "HEAD")
         data = await asyncio.to_thread(bundle.read_bytes)
-    await _send(api, "/tmp/forkcast.bundle", data, "the repository")  # noqa: S108
+    await _send(api, "/tmp/lastfix.bundle", data, "the repository")  # noqa: S108
     tools = f"{HOME}/.tools"
     steps: list[list[str]] = [
         ["sh", "-c", '[ -d "$1/.git" ] || git init -q "$1"', "sh", APP],
-        ["git", "-C", APP, "fetch", "-q", "/tmp/forkcast.bundle", "HEAD"],  # noqa: S108
+        ["git", "-C", APP, "fetch", "-q", "/tmp/lastfix.bundle", "HEAD"],  # noqa: S108
         ["git", "-C", APP, "checkout", "-q", "--force", "--detach", commit],
         ["python3", "-m", "venv", tools],
         [f"{tools}/bin/python", "-m", "pip", "install", "-q", f"uv=={UV_VERSION}"],
@@ -335,12 +335,12 @@ async def _pages(api: SpritesApi) -> None:
     if await _reads(api, f"{target}.sha256") == digest:
         progress("    already there")
         return
-    await _send(api, "/tmp/forkcast-pages.tar", data, "the web pages")  # noqa: S108
+    await _send(api, "/tmp/lastfix-pages.tar", data, "the web pages")  # noqa: S108
     unpack = (
         'rm -rf -- "$2.new" && mkdir -p "$2.new" && tar -xf "$1" --no-same-owner -C "$2.new" && '
         'rm -rf -- "$2" && mv -- "$2.new" "$2" && printf %s "$3" >"$2.sha256"'
     )
-    await _run(api, ["sh", "-c", unpack, "sh", "/tmp/forkcast-pages.tar", target, digest])  # noqa: S108
+    await _run(api, ["sh", "-c", unpack, "sh", "/tmp/lastfix-pages.tar", target, digest])  # noqa: S108
 
 
 async def _token(api: SpritesApi, plan: Plan) -> None:
@@ -349,7 +349,7 @@ async def _token(api: SpritesApi, plan: Plan) -> None:
         if done.exit_code != 0:
             raise SystemExit(
                 "The hub has no token yet. Sign in with `fly auth login` and give --org, or set "
-                "FORKCAST_HUB_TOKEN as docs/SPRITES_RUNBOOK.md shows"
+                "LASTFIX_HUB_TOKEN as docs/SPRITES_RUNBOOK.md shows"
             )
         progress("    keeping the one that is there")
         return
@@ -359,15 +359,15 @@ async def _token(api: SpritesApi, plan: Plan) -> None:
 async def _settings(api: SpritesApi, plan: Plan, commit: str, ask: Callable[[], str]) -> str:
     """Earlier settings stay unless this setup changes them. Returns a mark for this release."""
     known = parse_settings(await _reads(api, SETTINGS_FILE) or "")
-    if plan.chosen.get("FORKCAST_CODING_AGENT"):
+    if plan.chosen.get("LASTFIX_CODING_AGENT"):
         # Another model's limits and prices must not survive a change of model.
         gone = {n for path in MODELS.glob("*.env") for n in parse_settings(path.read_text())}
         known = {k: v for k, v in known.items() if k not in gone}
     values = {**known, **plan.chosen}
-    values["FORKCAST_MODE"] = "sprites"
-    values["FORKCAST_SPRITES_TOKEN_FILE"] = TOKEN_FILE
-    values.setdefault("FORKCAST_MAX_SANDBOXES", "2")
-    values.setdefault("FORKCAST_DATA_DIR", f"{HOME}/forkcast-data")
+    values["LASTFIX_MODE"] = "sprites"
+    values["LASTFIX_SPRITES_TOKEN_FILE"] = TOKEN_FILE
+    values.setdefault("LASTFIX_MAX_SANDBOXES", "2")
+    values.setdefault("LASTFIX_DATA_DIR", f"{HOME}/lastfix-data")
     if plan.new_phrase or not values.get(PHRASE):
         values[PHRASE] = passphrase.digest(ask())
     check_settings(values)
@@ -385,7 +385,7 @@ async def _services(api: SpritesApi, release: str) -> None:
         {
             "endpoint": {"port": 8080, "protocol": "http"},
             # The last argument is unused. It makes a new release a new definition.
-            "process": {"argv": ["sh", "-c", SERVE, "forkcast", release], "cwd": APP},
+            "process": {"argv": ["sh", "-c", SERVE, "lastfix", release], "cwd": APP},
             "restart": "always",
         },
     )
@@ -478,13 +478,13 @@ RUNNING, LOST = 99, 98
 
 
 async def on_hub(api: SpritesApi, args: Sequence[str], *, poll_s: float = 3) -> int:
-    """Runs `python -m forkcast ARGS` on the hub, however long it takes, and shows its output."""
+    """Runs `python -m lastfix ARGS` on the hub, however long it takes, and shows its output."""
     first = args[0] if args else ""
-    module = {"calibrate": "forkcast.compose.calibrate"}.get(
-        first, f"forkcast.{first}" if first.startswith("connectors.") else "forkcast"
+    module = {"calibrate": "lastfix.compose.calibrate"}.get(
+        first, f"lastfix.{first}" if first.startswith("connectors.") else "lastfix"
     )
-    rest = args[1:] if module != "forkcast" else args
-    log = f"/tmp/forkcast-{hashlib.sha256(os.urandom(16)).hexdigest()[:12]}.log"  # noqa: S108
+    rest = args[1:] if module != "lastfix" else args
+    log = f"/tmp/lastfix-{hashlib.sha256(os.urandom(16)).hexdigest()[:12]}.log"  # noqa: S108
     script = LOAD + 'exec .venv/bin/python -m "$@"'
     command = ["sh", "-c", script, "sh", module, *rest]
     start = await api.exec(HUB, ["sh", "-c", _START, "sh", log, *command], cwd=APP, timeout_s=30)
@@ -561,11 +561,11 @@ def fly_program() -> Fly | None:
 def make_tokens(fly: Fly, org: str, *, hub: bool) -> tuple[str, str | None]:
     """Two short-lived tokens. They go from fly into memory and are never shown."""
     create = ["tokens", "create", "sprites", "--org", org, "--name"]
-    mine = fly([*create, "forkcast-setup", "--expiry", "2h"])
+    mine = fly([*create, "lastfix-setup", "--expiry", "2h"])
     if not hub:
         return mine, None
     narrow = ["--name-prefix", PREFIX, "--max-sprites", "120", "--expiry", "168h"]
-    return mine, fly([*create, "forkcast-hub", *narrow])
+    return mine, fly([*create, "lastfix-hub", *narrow])
 
 
 def parse_settings(text: str) -> dict[str, str]:
@@ -576,8 +576,8 @@ def parse_settings(text: str) -> dict[str, str]:
         if not line or line.startswith("#"):
             continue
         name, mark, value = line.partition("=")
-        if not mark or not name.startswith("FORKCAST_") or not name.isidentifier():
-            raise SystemExit(f"this line is not a FORKCAST_ setting: {name[:40]}")
+        if not mark or not name.startswith("LASTFIX_") or not name.isidentifier():
+            raise SystemExit(f"this line is not a LASTFIX_ setting: {name[:40]}")
         found[name] = " ".join(shlex.split(value))
     return {k: v for k, v in found.items() if v}
 
@@ -589,15 +589,15 @@ def chosen_settings(model: str | None, file: Path | None, repo: str | None) -> d
     if file:
         values |= parse_settings(file.read_text())
     if repo:
-        values["FORKCAST_GITHUB_REPO"] = repo
-    if "FORKCAST_SPRITES_TOKEN" in values:
-        raise SystemExit("Leave FORKCAST_SPRITES_TOKEN out. Setup stores the token on its own")
+        values["LASTFIX_GITHUB_REPO"] = repo
+    if "LASTFIX_SPRITES_TOKEN" in values:
+        raise SystemExit("Leave LASTFIX_SPRITES_TOKEN out. Setup stores the token on its own")
     return values
 
 
 def check_settings(values: Mapping[str, str]) -> None:
     try:
-        Settings.from_env({**values, "FORKCAST_MODE": "sprites"})
+        Settings.from_env({**values, "LASTFIX_MODE": "sprites"})
     except SettingsError as error:
         raise SystemExit("These settings are not right:\n" + "\n".join(error.problems)) from error
 
@@ -605,10 +605,12 @@ def check_settings(values: Mapping[str, str]) -> None:
 def _ask_phrase() -> str:
     if not sys.stdin.isatty():
         raise SystemExit(
-            f"Nobody can type a passphrase here. Make one with `python -m forkcast "
+            f"Nobody can type a passphrase here. Make one with `python -m lastfix "
             f"hash-passphrase` and set {PHRASE}"
         )
-    first = getpass.getpass("Passphrase for the owner of this Forkcast, 12 characters or more: ")
+    first = getpass.getpass(
+        "Passphrase for the owner of this Last Fix Standing, 12 characters or more: "
+    )
     if getpass.getpass("Once more: ") != first:
         raise SystemExit("The two passphrases differ")
     return first
@@ -621,7 +623,7 @@ def _git(*args: str) -> bytes:
 
 async def _main(args: argparse.Namespace) -> int:
     fly = fly_program()
-    token, hub_token = os.environ.get("SPRITES_TOKEN"), os.environ.get("FORKCAST_HUB_TOKEN")
+    token, hub_token = os.environ.get("SPRITES_TOKEN"), os.environ.get("LASTFIX_HUB_TOKEN")
     acting = args.command != "setup" or args.yes
     if token is None and acting:
         if fly is None or not args.org:
@@ -676,13 +678,13 @@ def parser() -> argparse.ArgumentParser:
     commands.add_parser("status", parents=[shared])
     make = commands.add_parser("setup", parents=[shared])
     make.add_argument("--model", choices=sorted(p.stem for p in MODELS.glob("*.env")))
-    make.add_argument("--settings", type=Path, help="a file with more FORKCAST_ settings")
+    make.add_argument("--settings", type=Path, help="a file with more LASTFIX_ settings")
     make.add_argument("--repo", metavar="OWNER/NAME", help="the repository issues come from")
     make.add_argument("--spend", type=int, default=1, help="dollars a month for the hub")
     make.add_argument("--new-passphrase", action="store_true")
     make.add_argument("--no-web", action="store_true", help="leave the pages out")
     make.add_argument("--lifecycle-grants", action="store_true", help="see the runbook first")
-    there = commands.add_parser("on-hub", parents=[shared], help="run python -m forkcast there")
+    there = commands.add_parser("on-hub", parents=[shared], help="run python -m lastfix there")
     there.add_argument("arguments", nargs=argparse.REMAINDER, metavar="COMMAND")
     show = commands.add_parser("publish", parents=[shared], help="export one finished experiment")
     show.add_argument("experiment_id")

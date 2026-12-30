@@ -9,14 +9,14 @@ import type {
   ComparisonView,
   ExperimentState,
   ExperimentView,
-  ForkcastEvent,
+  LastFixEvent,
 } from "@/api/types";
 import { experimentStateWords, isTerminal, timelineStateWords } from "@/lib/words";
 
 export interface LiveExperiment {
   view: ExperimentView | null;
   comparison: ComparisonView | null;
-  events: ForkcastEvent[];
+  events: LastFixEvent[];
   stream: StreamStatus;
   error: ApiError | null;
   refresh: () => Promise<void>;
@@ -24,7 +24,7 @@ export interface LiveExperiment {
 }
 
 /** Shows a state change at once. The refetch that follows is what counts. */
-export function applyEvent(view: ExperimentView, event: ForkcastEvent): ExperimentView {
+export function applyEvent(view: ExperimentView, event: LastFixEvent): ExperimentView {
   const next = event.data?.state;
   if (typeof next !== "string") return view;
   if (event.type === "experiment.state" && Object.hasOwn(experimentStateWords, next))
@@ -39,12 +39,12 @@ export function applyEvent(view: ExperimentView, event: ForkcastEvent): Experime
   return view;
 }
 
-const quiet = new Set<ForkcastEvent["type"]>(["worker.log"]);
+const quiet = new Set<LastFixEvent["type"]>(["worker.log"]);
 
 export function useExperiment(id: string): LiveExperiment {
   const [view, setView] = useState<ExperimentView | null>(null);
   const [comparison, setComparison] = useState<ComparisonView | null>(null);
-  const [events, setEvents] = useState<ForkcastEvent[]>([]);
+  const [events, setEvents] = useState<LastFixEvent[]>([]);
   const [stream, setStream] = useState<StreamStatus>("connecting");
   const [error, setError] = useState<ApiError | null>(null);
   const latest = useRef(0);

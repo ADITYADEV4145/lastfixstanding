@@ -4,7 +4,7 @@ import asyncio
 import random
 
 import pytest
-from forkcast.orchestrator.slots import NoCapacity, OverlapMeter, SlotPool
+from lastfix.orchestrator.slots import NoCapacity, OverlapMeter, SlotPool
 
 
 @pytest.mark.parametrize("capacity", [1, 2, 5])

@@ -374,7 +374,7 @@ export interface components {
              * Adapter
              * @enum {string}
              */
-            adapter: "claude-code" | "codex" | "gemini-cli" | "forkcast-loop" | "fake";
+            adapter: "claude-code" | "codex" | "gemini-cli" | "lastfix-loop" | "fake";
             /** Agent Run Id */
             agent_run_id?: string;
             /** Candidate Id */

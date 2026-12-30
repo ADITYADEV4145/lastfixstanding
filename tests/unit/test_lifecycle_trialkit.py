@@ -8,9 +8,9 @@ import tarfile
 from pathlib import Path
 
 import pytest
-from forkcast.evaluation import InfrastructureError
-from forkcast.lifecycle import RuntimeSettings, trialkit
-from forkcast.lifecycle.runtime import SpritesRuntime
+from lastfix.evaluation import InfrastructureError
+from lastfix.lifecycle import RuntimeSettings, trialkit
+from lastfix.lifecycle.runtime import SpritesRuntime
 
 
 def test_words_about_the_port_count_only_while_somebody_holds_it(tmp_path: Path) -> None:

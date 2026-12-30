@@ -1,6 +1,6 @@
 """Needs real Fly.io access and spends a few cents of credit.
 
-FORKCAST_LIVE_SPRITES=1 SPRITES_TOKEN=... uv run pytest -m live tests/live/test_sprites_smoke.py
+LASTFIX_LIVE_SPRITES=1 SPRITES_TOKEN=... uv run pytest -m live tests/live/test_sprites_smoke.py
 """
 
 from __future__ import annotations
@@ -16,8 +16,8 @@ pytestmark = pytest.mark.live
 
 
 @pytest.mark.skipif(
-    os.environ.get("FORKCAST_LIVE_SPRITES") != "1" or not os.environ.get("SPRITES_TOKEN"),
-    reason="set FORKCAST_LIVE_SPRITES=1 and SPRITES_TOKEN to use real Sprites",
+    os.environ.get("LASTFIX_LIVE_SPRITES") != "1" or not os.environ.get("SPRITES_TOKEN"),
+    reason="set LASTFIX_LIVE_SPRITES=1 and SPRITES_TOKEN to use real Sprites",
 )
 async def test_two_forks_differ_and_the_source_does_not() -> None:
     receipt = await smoke(dict(os.environ))

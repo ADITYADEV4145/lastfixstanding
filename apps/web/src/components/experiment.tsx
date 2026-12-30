@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api, type ApiError, toApiError } from "@/api/client";
 import type { StreamStatus } from "@/api/events";
-import type { ExperimentView, ForkcastEvent } from "@/api/types";
+import type { ExperimentView, LastFixEvent } from "@/api/types";
 import { useExperiment } from "@/hooks/use-experiment";
 import { useLoad } from "@/hooks/use-load";
 import { formatElapsed, formatTime } from "@/lib/format";
@@ -60,7 +60,7 @@ function LiveBar({
   onChange,
 }: {
   view: ExperimentView;
-  events: ForkcastEvent[];
+  events: LastFixEvent[];
   stream: StreamStatus;
   onChange: (view: ExperimentView) => void;
 }) {

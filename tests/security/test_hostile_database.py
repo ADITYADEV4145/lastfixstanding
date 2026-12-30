@@ -13,8 +13,8 @@ import time
 from pathlib import Path
 
 import pytest
-from forkcast.evaluation import HarnessAssets, StoreContractError, read_store
-from forkcast.evaluation.store import READ_LIMIT_S
+from lastfix.evaluation import HarnessAssets, StoreContractError, read_store
+from lastfix.evaluation.store import READ_LIMIT_S
 
 SHOP = HarnessAssets().fixture()
 ITEMS = "CREATE TABLE items(item_id, name, stock, price_cents);"
@@ -59,7 +59,7 @@ def test_it_is_refused_quickly_and_in_little_memory(tmp_path: Path, name: str) -
         """
         import resource, sys
         from pathlib import Path
-        from forkcast.evaluation import HarnessAssets, StoreContractError, read_store
+        from lastfix.evaluation import HarnessAssets, StoreContractError, read_store
         resource.setrlimit(resource.RLIMIT_AS, (700_000_000, 700_000_000))
         try:
             read_store(Path(sys.argv[1]), HarnessAssets().fixture(), 1)
@@ -84,9 +84,9 @@ def test_the_clock_stops_a_read_that_returns_nothing(
     conn = sqlite3.connect(path)
     conn.executescript(f"{ITEMS}{ORDERS}{SEED}")
     conn.close()
-    monkeypatch.setattr("forkcast.evaluation.store.READ_LIMIT_S", 0.2)
+    monkeypatch.setattr("lastfix.evaluation.store.READ_LIMIT_S", 0.2)
     monkeypatch.setattr(
-        "forkcast.evaluation.store._check_table",
+        "lastfix.evaluation.store._check_table",
         lambda conn, *_: conn.execute(f"{ENDLESS} SELECT count(*) FROM n").fetchone(),
     )
     started = time.monotonic()

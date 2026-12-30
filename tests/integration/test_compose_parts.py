@@ -5,10 +5,10 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 
 import pytest
-from forkcast.compose import Composition, SetupError, compose, head_commit
-from forkcast.compose.headless import clean
-from forkcast.contracts.interfaces import EngineError, LifecycleError
-from forkcast.contracts.models import (
+from lastfix.compose import Composition, SetupError, compose, head_commit
+from lastfix.compose.headless import clean
+from lastfix.contracts.interfaces import EngineError, LifecycleError
+from lastfix.contracts.models import (
     Budget,
     ExecutionMode,
     IssueRef,
@@ -16,15 +16,15 @@ from forkcast.contracts.models import (
     ProjectCreate,
     SandboxRef,
 )
-from forkcast.evaluation import parse_patch
-from forkcast.planner.planner import near_duplicates
-from forkcast.rehearsal import FOLDER, Fixes, IssueFile, RehearsalAgent, SetName, is_rehearsal
-from forkcast.settings import REPO_ROOT, Settings
+from lastfix.evaluation import parse_patch
+from lastfix.planner.planner import near_duplicates
+from lastfix.rehearsal import FOLDER, Fixes, IssueFile, RehearsalAgent, SetName, is_rehearsal
+from lastfix.settings import REPO_ROOT, Settings
 
 
 @pytest.fixture
 async def composition(tmp_path: Path) -> AsyncIterator[Composition]:
-    env = {"FORKCAST_DATA_DIR": str(tmp_path), "FORKCAST_MAX_SANDBOXES": "3"}
+    env = {"LASTFIX_DATA_DIR": str(tmp_path), "LASTFIX_MAX_SANDBOXES": "3"}
     composition = await compose(Settings.from_env(env, mode="rehearsal"), {})
     await composition.engine.start()
     yield composition
@@ -70,8 +70,8 @@ async def test_a_plan_is_marked_as_a_rehearsal(composition: Composition, count: 
 async def test_the_operator_sets_the_ceiling(composition: Composition) -> None:
     project_id = await project(composition)
     for budget, name in (
-        (Budget(max_model_usd=0.5), "FORKCAST_MAX_MODEL_USD"),
-        (Budget(max_live_sandboxes=4), "FORKCAST_MAX_SANDBOXES"),
+        (Budget(max_model_usd=0.5), "LASTFIX_MAX_MODEL_USD"),
+        (Budget(max_live_sandboxes=4), "LASTFIX_MAX_SANDBOXES"),
     ):
         with pytest.raises(EngineError, match=name):
             await composition.engine.plan(
@@ -85,7 +85,7 @@ async def test_no_capability_claims_a_connection(composition: Composition) -> No
 
 
 async def test_local_mode_without_an_agent_plans_nothing(tmp_path: Path) -> None:
-    composition = await compose(Settings.from_env({"FORKCAST_DATA_DIR": str(tmp_path)}), {})
+    composition = await compose(Settings.from_env({"LASTFIX_DATA_DIR": str(tmp_path)}), {})
     try:
         body = PlanRequest(project_id=await project(composition), goal="Do not oversell")
         with pytest.raises(EngineError) as caught:
@@ -97,10 +97,10 @@ async def test_local_mode_without_an_agent_plans_nothing(tmp_path: Path) -> None
 
 async def test_a_chosen_agent_is_wired_without_being_run(tmp_path: Path) -> None:
     env = {
-        "FORKCAST_DATA_DIR": str(tmp_path),
-        "FORKCAST_CODING_AGENT": "claude-code",
-        "FORKCAST_MODEL": "some-model",
-        "FORKCAST_AGENT_ENV": "SOME_KEY",
+        "LASTFIX_DATA_DIR": str(tmp_path),
+        "LASTFIX_CODING_AGENT": "claude-code",
+        "LASTFIX_MODEL": "some-model",
+        "LASTFIX_AGENT_ENV": "SOME_KEY",
         "SOME_KEY": "value-that-stays-private",
         "PATH": "/usr/bin",
     }
@@ -114,7 +114,7 @@ async def test_a_chosen_agent_is_wired_without_being_run(tmp_path: Path) -> None
     finally:
         await composition.close()
     for allowed, budget, code in (("0.1", 0.0, "planning_budget"), ("0.3", 0.0, "model_budget")):
-        more = {"FORKCAST_PLANNING_USD": allowed}
+        more = {"LASTFIX_PLANNING_USD": allowed}
         composition = await compose(Settings.from_env({**env, **more}), env)
         try:
             assert await refusal(composition, budget) == code
@@ -134,7 +134,7 @@ async def refusal(composition: Composition, usd: float = 0.0) -> str:
 
 
 async def test_a_variable_for_the_agent_has_to_exist(tmp_path: Path) -> None:
-    env = {"FORKCAST_DATA_DIR": str(tmp_path), "FORKCAST_AGENT_ENV": "SOME_KEY"}
+    env = {"LASTFIX_DATA_DIR": str(tmp_path), "LASTFIX_AGENT_ENV": "SOME_KEY"}
     with pytest.raises(SetupError, match="SOME_KEY"):
         await compose(Settings.from_env(env), {})
 
@@ -142,7 +142,7 @@ async def test_a_variable_for_the_agent_has_to_exist(tmp_path: Path) -> None:
 async def test_sprites_mode_says_what_is_missing_and_lets_go_of_the_database(
     tmp_path: Path,
 ) -> None:
-    settings = Settings.from_env({"FORKCAST_DATA_DIR": str(tmp_path)}, mode="sprites")
+    settings = Settings.from_env({"LASTFIX_DATA_DIR": str(tmp_path)}, mode="sprites")
     for _ in range(2):
         with pytest.raises(SetupError, match="Sprites mode"):
             await compose(settings, {})
@@ -151,7 +151,7 @@ async def test_sprites_mode_says_what_is_missing_and_lets_go_of_the_database(
 async def test_the_stand_in_refuses_to_work_on_a_sprite(composition: Composition) -> None:
     agent = RehearsalAgent(composition.engine._parts.lifecycle, Fixes("mixed"))
     sprite = SandboxRef(
-        name="fcx-cand-1",
+        name="lfx-cand-1",
         sandbox_id="s",
         mode=ExecutionMode.SPRITES,
         workdir="/home/sprite/repo",

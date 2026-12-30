@@ -11,9 +11,9 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from forkcast.evaluation import keeper
-from forkcast.leftovers import OWNER, PREFIX, new_marker, note, sweep_notes, sweep_scratch
-from forkcast.lifecycle import LocalLifecycle
+from lastfix.evaluation import keeper
+from lastfix.leftovers import OWNER, PREFIX, new_marker, note, sweep_notes, sweep_scratch
+from lastfix.lifecycle import LocalLifecycle
 
 from tests.security import shop_variants as shop
 from tests.unit.test_eval_support import ROOT
@@ -46,7 +46,7 @@ def orphan_note(path: Path, marker: str, **changes: object) -> None:
 
 
 def test_only_marked_processes_of_a_dead_controller_are_ended(tmp_path: Path) -> None:
-    ours, live = new_marker("FORKCAST_APP"), new_marker("FORKCAST_APP")
+    ours, live = new_marker("LASTFIX_APP"), new_marker("LASTFIX_APP")
     foreign = "HOME=/nobody"
     processes = [sleeper(dict([marker.split("=")])) for marker in (ours, live, foreign, f"{ours}0")]
     folders = [tmp_path / f"{PREFIX}{n}" for n in range(3)]
@@ -68,7 +68,7 @@ def test_only_marked_processes_of_a_dead_controller_are_ended(tmp_path: Path) ->
 
 def test_a_command_of_a_killed_controller_ends_with_the_next_start(tmp_path: Path) -> None:
     LocalLifecycle(tmp_path)
-    marker = new_marker("FORKCAST_RUN")
+    marker = new_marker("LASTFIX_RUN")
     process = sleeper(dict([marker.split("=")]))
     orphan_note(tmp_path / "running" / "x.json", marker)
     try:
@@ -81,7 +81,7 @@ def test_a_command_of_a_killed_controller_ends_with_the_next_start(tmp_path: Pat
 
 
 def test_the_keeper_ends_what_left_its_session_and_its_environment(tmp_path: Path) -> None:
-    marker = new_marker("FORKCAST_APP")
+    marker = new_marker("LASTFIX_APP")
     name, _, value = marker.partition("=")
     hide = "import os\nif os.fork() == 0:\n os.setsid()\n if os.fork() == 0:\n"
     hide += f"  open({str(tmp_path / 'pid')!r}, 'w').write(str(os.getpid()))\n"

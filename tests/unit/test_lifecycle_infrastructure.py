@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from forkcast.compose import passphrase
+from lastfix.compose import passphrase
 
 from infrastructure import sprites_admin
 from infrastructure.smoke import Smoke
@@ -64,7 +64,7 @@ FREE = sprites_admin.chosen_settings("openrouter-free", None, "acme/shop")
 def hub(fake: FakeSprites, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """The hub's folders and upload places inside the fake, and a small web build."""
     home = fake.home(HUB)
-    uploads = {"/tmp/forkcast": f"{home}/upload"}  # noqa: S108
+    uploads = {"/tmp/lastfix": f"{home}/upload"}  # noqa: S108
     fake.aliases = {"/home/sprite/": f"{home}/", **uploads}
     pages = tmp_path / "web" / "out"
     pages.mkdir(parents=True)
@@ -72,7 +72,7 @@ def hub(fake: FakeSprites, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> P
     monkeypatch.setattr(sprites_admin, "WEB", tmp_path / "web")
 
     async def install(api: object, commit: str) -> None:
-        (home / "forkcast").mkdir(exist_ok=True)
+        (home / "lastfix").mkdir(exist_ok=True)
 
     async def answers(api: object) -> None:
         return None
@@ -123,13 +123,13 @@ async def test_setup_puts_everything_in_place(
 ) -> None:
     asked = await admin_setup(fake)
     assert asked == [["sprites", "spend-limit", "set", HUB, "1", "-o", "acme"]]
-    assert (hub / "forkcast/apps/web/out/index.html").read_text() == "<p>pages</p>"
-    config = hub / ".config/forkcast"
+    assert (hub / "lastfix/apps/web/out/index.html").read_text() == "<p>pages</p>"
+    config = hub / ".config/lastfix"
     assert (config / "sprites-token").read_text() == "hub-token-value"
     stored = sprites_admin.parse_settings((config / "hub.env").read_text())
-    assert stored["FORKCAST_OWNER_PASSPHRASE_SHA256"] == passphrase.digest(PHRASE)
-    assert stored["FORKCAST_MODE"] == "sprites" and stored["FORKCAST_MAX_SANDBOXES"] == "2"
-    assert stored["FORKCAST_GITHUB_REPO"] == "acme/shop"
+    assert stored["LASTFIX_OWNER_PASSPHRASE_SHA256"] == passphrase.digest(PHRASE)
+    assert stored["LASTFIX_MODE"] == "sprites" and stored["LASTFIX_MAX_SANDBOXES"] == "2"
+    assert stored["LASTFIX_GITHUB_REPO"] == "acme/shop"
     services = fake.sprites[HUB]["services"]
     assert set(services) == {"authoriser", "http"}
     assert "hub.env" in services["http"]["process"]["argv"][2]
@@ -149,35 +149,35 @@ async def test_setup_can_be_repeated_and_grants_stay_narrow(fake: FakeSprites, h
     assert not any(p.endswith("fs/write") for _, p, _ in fake.requests), "the pages are there"
     assert fake.sprites[HUB]["services"]["http"]["process"]["argv"][-1] == first
     assert list(fake.sprites) == [HUB]
-    assert fake.sprites[HUB]["labels"] == ["forkcast-controller"]
+    assert fake.sprites[HUB]["labels"] == ["lastfix-controller"]
     routes = {
         g["service_name"]: (g["source"]["labels_all"], g["target"]["labels_all"])
         for g in fake.grants
     }
     assert routes == {
         **{
-            f"lastdrop{lane}": (["forkcast-controller"], ["forkcast-sandbox"])
+            f"lastdrop{lane}": (["lastfix-controller"], ["lastfix-sandbox"])
             for lane in ("", "-2", "-3", "-4")
         },
-        "authoriser": (["forkcast-sandbox"], ["forkcast-controller"]),
+        "authoriser": (["lastfix-sandbox"], ["lastfix-controller"]),
     }
 
     paid = sprites_admin.chosen_settings("claude", None, None)
     await admin_setup(fake, chosen=paid, hub_token=None)
-    stored = sprites_admin.parse_settings((hub / ".config/forkcast/hub.env").read_text())
-    assert stored["FORKCAST_MODEL"] == "claude-haiku-5-5"
-    assert "FORKCAST_FREE_MODELS" not in stored and "FORKCAST_MODEL_RPD" not in stored
-    assert stored["FORKCAST_GITHUB_REPO"] == "acme/shop"
+    stored = sprites_admin.parse_settings((hub / ".config/lastfix/hub.env").read_text())
+    assert stored["LASTFIX_MODEL"] == "claude-haiku-5-5"
+    assert "LASTFIX_FREE_MODELS" not in stored and "LASTFIX_MODEL_RPD" not in stored
+    assert stored["LASTFIX_GITHUB_REPO"] == "acme/shop"
     assert fake.sprites[HUB]["services"]["http"]["process"]["argv"][-1] != first
 
 
 async def test_setup_stops_before_it_can_disturb_anything(fake: FakeSprites, hub: Path) -> None:
-    with pytest.raises(SystemExit, match="FORKCAST_FREE_MODELS"):
-        await admin_setup(fake, chosen={**FREE, "FORKCAST_MODEL": "some/paid"})
-    fake.add("fcx-eval-exp-1-1", ["forkcast-sandbox"])
-    with pytest.raises(SystemExit, match="may be running: fcx-eval-exp-1-1"):
+    with pytest.raises(SystemExit, match="LASTFIX_FREE_MODELS"):
+        await admin_setup(fake, chosen={**FREE, "LASTFIX_MODEL": "some/paid"})
+    fake.add("lfx-eval-exp-1-1", ["lastfix-sandbox"])
+    with pytest.raises(SystemExit, match="may be running: lfx-eval-exp-1-1"):
         await admin_setup(fake)
-    del fake.sprites["fcx-eval-exp-1-1"]
+    del fake.sprites["lfx-eval-exp-1-1"]
     with pytest.raises(SystemExit, match="no token yet"):
         await admin_setup(fake, hub_token=None)
 
@@ -191,17 +191,17 @@ async def test_the_code_arrives_once_for_each_commit(
     async def without_pypi(api: Any, argv: Sequence[str], user: str | None = None) -> None:
         if argv[0].endswith(("python3", "/python", "/uv")):
             skipped.append(argv[-1])
-            (hub / "forkcast/.venv").mkdir(exist_ok=True)
+            (hub / "lastfix/.venv").mkdir(exist_ok=True)
             return
         await run(api, argv, user)
 
     monkeypatch.setattr(sprites_admin, "_run", without_pypi)
-    fake.add(HUB, ["forkcast-controller"])
+    fake.add(HUB, ["lastfix-controller"])
     api = fake.lifecycle().api
     commit = sprites_admin._git("rev-parse", "HEAD").decode().strip()
     await sprites_admin._install(api, commit)
-    assert (hub / "forkcast/backend/forkcast/__main__.py").is_file()
-    assert (hub / "forkcast/.venv/forkcast-commit").read_text() == commit
+    assert (hub / "lastfix/backend/lastfix/__main__.py").is_file()
+    assert (hub / "lastfix/.venv/lastfix-commit").read_text() == commit
     assert len(skipped) == 3
     fake.requests.clear()
     await sprites_admin._install(api, commit)
@@ -215,13 +215,13 @@ async def test_a_secret_never_travels_in_a_command(
 
     async def note(api: Any, argv: Sequence[str], user: str | None = None) -> None:
         ran.append((argv[0], user))
-        (hub / ".config/forkcast").mkdir(parents=True, exist_ok=True)
+        (hub / ".config/lastfix").mkdir(parents=True, exist_ok=True)
 
     monkeypatch.setattr(sprites_admin, "_run", note)
-    fake.add(HUB, ["forkcast-controller"])
+    fake.add(HUB, ["lastfix-controller"])
     path = sprites_admin.TOKEN_FILE
     await SECRET(fake.lifecycle().api, path, "hub-token-value")
-    stored = hub / ".config/forkcast/sprites-token"
+    stored = hub / ".config/lastfix/sprites-token"
     assert stored.read_text() == "hub-token-value" and stored.stat().st_mode & 0o777 == 0o600
     assert ran == [("mkdir", None), ("chown", "root")]
 
@@ -242,33 +242,33 @@ def test_the_two_tokens_come_from_fly_and_the_second_is_narrow() -> None:
 
     assert sprites_admin.make_tokens(fly, "acme", hub=True) == ("token-1", "token-2")
     assert "--name-prefix" not in asked[0] and asked[0][-2:] == ["--expiry", "2h"]
-    assert asked[1][asked[1].index("--name-prefix") + 1] == "fcx-"
+    assert asked[1][asked[1].index("--name-prefix") + 1] == "lfx-"
 
 
-@pytest.mark.parametrize("line", ["PATH=/x", "FORKCAST_A B=1", "just words", "FORKCAST_X"])
+@pytest.mark.parametrize("line", ["PATH=/x", "LASTFIX_A B=1", "just words", "LASTFIX_X"])
 def test_only_our_own_settings_are_taken(line: str) -> None:
     with pytest.raises(SystemExit):
         sprites_admin.parse_settings(line)
-    text = "# note\nFORKCAST_MODEL='a b'\nFORKCAST_PORT=\n"
-    assert sprites_admin.parse_settings(text) == {"FORKCAST_MODEL": "a b"}
+    text = "# note\nLASTFIX_MODEL='a b'\nLASTFIX_PORT=\n"
+    assert sprites_admin.parse_settings(text) == {"LASTFIX_MODEL": "a b"}
 
 
 async def test_a_command_on_the_hub_is_followed_to_its_end(
     fake: FakeSprites, hub: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     await admin_setup(fake)
-    program = hub / "forkcast/.venv/bin/python"
+    program = hub / "lastfix/.venv/bin/python"
     program.parent.mkdir(parents=True)
     program.write_text(
-        '#!/bin/sh\necho "$2 $3 mode=$FORKCAST_MODE"; sleep 0.3; echo later; exit 3\n'
+        '#!/bin/sh\necho "$2 $3 mode=$LASTFIX_MODE"; sleep 0.3; echo later; exit 3\n'
     )
     program.chmod(0o755)
     api = fake.lifecycle().api
     assert await sprites_admin.on_hub(api, ["doctor", "--live"], poll_s=0.1) == 3
     out = capsys.readouterr().out
-    assert "forkcast doctor mode=sprites" in out and out.rstrip().endswith("later")
+    assert "lastfix doctor mode=sprites" in out and out.rstrip().endswith("later")
     await sprites_admin.on_hub(api, ["calibrate", "--yes"], poll_s=0.1)
-    assert "forkcast.compose.calibrate --yes" in capsys.readouterr().out
+    assert "lastfix.compose.calibrate --yes" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("code", [0, 2])
@@ -280,7 +280,7 @@ async def test_a_report_is_exported_while_the_server_is_down(
     code: int,
 ) -> None:
     await admin_setup(fake)
-    program = hub / "forkcast/.venv/bin/python"
+    program = hub / "lastfix/.venv/bin/python"
     program.parent.mkdir(parents=True)
     program.write_text(f'#!/bin/sh\n[ "$3" = serve ] && exit 0\necho "ran $3 $4 $5"; exit {code}\n')
     program.chmod(0o755)
@@ -297,14 +297,14 @@ async def test_a_report_is_exported_while_the_server_is_down(
     else:
         await sprites_admin.publish(api, "exp_1", yes=True, wait_s=2)
     assert "ran export-demo exp_1 --yes" in capsys.readouterr().out
-    assert not (hub / ".config/forkcast/export-next").exists()
+    assert not (hub / ".config/lastfix/export-next").exists()
     with pytest.raises(SystemExit, match="not the id"):
         await sprites_admin.publish(api, "exp 1; ls", yes=True)
 
 
 async def test_an_interrupted_command_is_told_to_stop(fake: FakeSprites, hub: Path) -> None:
     await admin_setup(fake)
-    program = hub / "forkcast/.venv/bin/python"
+    program = hub / "lastfix/.venv/bin/python"
     program.parent.mkdir(parents=True)
     ended = hub / "ended"
     program.write_text(
@@ -324,27 +324,27 @@ async def test_an_interrupted_command_is_told_to_stop(fake: FakeSprites, hub: Pa
 async def test_teardown_removes_only_our_own(
     fake: FakeSprites, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    fake.add("fcx-tmpl-exp-1", ["forkcast-sandbox"])
-    fake.add(HUB, ["forkcast-controller"])
-    fake.add("fcx-cand-exp-1-1", ["forkcast-sandbox"])
-    fake.add("fcx-notes", [])
-    fake.add("somebody", ["forkcast-sandbox"])
+    fake.add("lfx-tmpl-exp-1", ["lastfix-sandbox"])
+    fake.add(HUB, ["lastfix-controller"])
+    fake.add("lfx-cand-exp-1-1", ["lastfix-sandbox"])
+    fake.add("lfx-notes", [])
+    fake.add("somebody", ["lastfix-sandbox"])
     fake.grants = [*sprites_admin.grants(False), {"id": "theirs", "service_name": "db"}]
     api = fake.lifecycle().api
 
     await sprites_admin.teardown(api, yes=False, keep_hub=False)
     assert len(fake.sprites) == 5 and len(fake.grants) == 6
     await sprites_admin.teardown(api, yes=True, keep_hub=True)
-    assert set(fake.sprites) == {HUB, "fcx-notes", "somebody"}
+    assert set(fake.sprites) == {HUB, "lfx-notes", "somebody"}
     assert len(fake.grants) == 6
     await sprites_admin.teardown(api, yes=True, keep_hub=False)
-    assert set(fake.sprites) == {"fcx-notes", "somebody"}
+    assert set(fake.sprites) == {"lfx-notes", "somebody"}
     assert [g["id"] for g in fake.grants] == ["theirs"]
     deleted = [p.rsplit("/", 1)[-1] for m, p, _ in fake.requests if m == "DELETE"]
-    names = [d for d in deleted if d.startswith("fcx-") or d == HUB]
-    assert names == ["fcx-cand-exp-1-1", "fcx-tmpl-exp-1", HUB]
+    names = [d for d in deleted if d.startswith("lfx-") or d == HUB]
+    assert names == ["lfx-cand-exp-1-1", "lfx-tmpl-exp-1", HUB]
     await sprites_admin.teardown(api, yes=True, keep_hub=False)
-    assert "nothing of Forkcast's" in capsys.readouterr().out
+    assert "nothing of Last Fix Standing's" in capsys.readouterr().out
 
 
 def test_only_the_marked_server_is_ended(tmp_path: Path) -> None:

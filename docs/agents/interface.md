@@ -29,7 +29,7 @@ Run in `apps/web`, Node 22.12 or newer. Results from December 30, 2026.
 npm run build && npm run build:fixtures && CHROMIUM_PATH=/path/to/chrome npm run e2e
 ```
 
-`npm run build` writes `apps/web/out`. Pass that folder to `create_app(..., web_dir=...)`. Set `FORKCAST_SITE_URL` to the public address when you build for release. Link previews need full addresses, so without it the pages carry no picture for them.
+`npm run build` writes `apps/web/out`. Pass that folder to `create_app(..., web_dir=...)`. Set `LASTFIX_SITE_URL` to the public address when you build for release. Link previews need full addresses, so without it the pages carry no picture for them.
 
 `node brand/render.mjs` draws the social card and the touch icon again after a change in `brand/card.html` or `src/app/icon.svg`.
 

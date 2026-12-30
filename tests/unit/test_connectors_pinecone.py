@@ -7,15 +7,15 @@ from typing import Any
 
 import httpx
 import pytest
-from forkcast.connectors.gateway import ConnectorError
-from forkcast.connectors.pinecone import CompositeMemory, PineconeIndex, PineconeSettings
-from forkcast.contracts import models as m
-from forkcast.memory.local import LocalFailureMemory
-from forkcast.orchestrator.store import Store
+from lastfix.connectors.gateway import ConnectorError
+from lastfix.connectors.pinecone import CompositeMemory, PineconeIndex, PineconeSettings
+from lastfix.contracts import models as m
+from lastfix.memory.local import LocalFailureMemory
+from lastfix.orchestrator.store import Store
 from test_connectors_support import Bench
 from test_memory import record
 
-SETTINGS = PineconeSettings(index="forkcast-failures", index_path="mock-index/{index}", dimension=4)
+SETTINGS = PineconeSettings(index="lastfix-failures", index_path="mock-index/{index}", dimension=4)
 MODE = m.ExecutionMode.FAKE
 
 

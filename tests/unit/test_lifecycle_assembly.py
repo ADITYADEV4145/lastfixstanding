@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from forkcast.lifecycle import (
+from lastfix.lifecycle import (
     LocalLifecycle,
     local_evaluator,
     local_templates,

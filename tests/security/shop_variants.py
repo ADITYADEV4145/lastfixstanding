@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from forkcast.evaluation import DirectorySource
+from lastfix.evaluation import DirectorySource
 
 ROOT = Path(__file__).resolve().parents[2]
 UNIQUE = ("request_id TEXT NOT NULL,", "request_id TEXT NOT NULL UNIQUE,")

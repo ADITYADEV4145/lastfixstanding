@@ -8,7 +8,7 @@ const names = [...Object.keys(samples), "empty", "error", "offline"] as const;
 type Choice = SampleName | "empty" | "error" | "offline";
 
 function choice(): Choice {
-  const key = "forkcast-sample";
+  const key = "lastfix-sample";
   const asked = new URLSearchParams(location.search).get("sample");
   if (asked && (names as readonly string[]).includes(asked)) sessionStorage.setItem(key, asked);
   return (sessionStorage.getItem(key) as Choice | null) ?? "win";
@@ -141,7 +141,7 @@ export function openSource(url: string): StreamSource {
   setTimeout(() => {
     fire("open");
     for (const event of sample?.events ?? [])
-      if (event.seq > after) fire("forkcast", JSON.stringify(event));
+      if (event.seq > after) fire("lastfix", JSON.stringify(event));
     if (sample?.view.decision || sample?.view.state === "failed" || sample?.view.state === "cancelled")
       fire("end", "{}");
   }, 60);

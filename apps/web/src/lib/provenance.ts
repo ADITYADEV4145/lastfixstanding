@@ -15,7 +15,7 @@ const agentNames: Record<string, string> = {
   "claude-code": "Claude Code",
   codex: "Codex",
   "gemini-cli": "Gemini CLI",
-  "forkcast-loop": "the built-in agent",
+  "lastfix-loop": "the built-in agent",
 };
 
 /** Which program wrote a patch, as the run recorded it. */

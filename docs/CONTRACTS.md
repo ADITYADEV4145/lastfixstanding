@@ -1,6 +1,6 @@
 # Contracts, version 1.1.0
 
-The code is the contract: `backend/forkcast/contracts/models.py` (data, states, allowed transitions, events), `backend/forkcast/contracts/interfaces.py` (what each module must provide) and `schemas/openapi.json` (HTTP). This page records the decisions the types cannot express.
+The code is the contract: `backend/lastfix/contracts/models.py` (data, states, allowed transitions, events), `backend/lastfix/contracts/interfaces.py` (what each module must provide) and `schemas/openapi.json` (HTTP). This page records the decisions the types cannot express.
 
 ## Trust boundaries
 
@@ -82,11 +82,11 @@ Ranking uses the approved objective, on latency-eligible cases only (cases with 
 
 ## Approval
 
-The owner approves the SHA-256 of the canonical plan (`security/hashing.py`). A changed plan needs a new approval. Nothing that costs money or creates a sandbox runs before `approved`, with one exception: writing the plan itself needs a model. That stays off until the owner sets a planning budget (`FORKCAST_PLANNING_USD`).
+The owner approves the SHA-256 of the canonical plan (`security/hashing.py`). A changed plan needs a new approval. Nothing that costs money or creates a sandbox runs before `approved`, with one exception: writing the plan itself needs a model. That stays off until the owner sets a planning budget (`LASTFIX_PLANNING_USD`).
 
 ## Events
 
-`seq` starts at 1 for each experiment and has no gaps. State changes and their events commit in one SQLite transaction. SSE sends `id: <seq>`, event name `forkcast`, then `end` once the experiment is terminal and drained. Clients resume with `Last-Event-ID` or `?after=` and drop anything they have already seen.
+`seq` starts at 1 for each experiment and has no gaps. State changes and their events commit in one SQLite transaction. SSE sends `id: <seq>`, event name `lastfix`, then `end` once the experiment is terminal and drained. Clients resume with `Last-Event-ID` or `?after=` and drop anything they have already seen.
 
 Data in events, beyond the message:
 
@@ -102,7 +102,7 @@ Data in events, beyond the message:
 
 ## Names
 
-The controller is `forkcast-hub`. Everything an experiment creates starts with its role, so that a connector policy can admit candidates and nobody else: `fcx-tmpl-<experiment>`, `fcx-ctrl-<experiment>-<n>`, `fcx-cand-<experiment>-<n>`, `fcx-eval-<experiment>-<n>`. The controller's token is limited to the prefix `fcx-`. A connector policy holds one name prefix, so the model connector admits either `forkcast-hub`, for the built-in agent `forkcast-loop` which asks the model from the controller, or `fcx-cand-`, for the CLI agents which run inside a candidate. No other connector admits any sandbox.
+The controller is `lastfix-hub`. Everything an experiment creates starts with its role, so that a connector policy can admit candidates and nobody else: `lfx-tmpl-<experiment>`, `lfx-ctrl-<experiment>-<n>`, `lfx-cand-<experiment>-<n>`, `lfx-eval-<experiment>-<n>`. The controller's token is limited to the prefix `lfx-`. A connector policy holds one name prefix, so the model connector admits either `lastfix-hub`, for the built-in agent `lastfix-loop` which asks the model from the controller, or `lfx-cand-`, for the CLI agents which run inside a candidate. No other connector admits any sandbox.
 
 The control timeline ends as `measured`, never as `rejected`: a baseline that shows its known defect did its job.
 

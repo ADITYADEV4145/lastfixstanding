@@ -10,7 +10,7 @@ import type {
   ExperimentState,
   ExperimentView,
   FailureRecord,
-  ForkcastEvent,
+  LastFixEvent,
   Hypothesis,
   InvariantId,
   InvariantResult,
@@ -27,7 +27,7 @@ export { cases };
 
 // Everything in this folder is invented so the interface can be worked on without a server.
 // Its shape follows the engine: the same events, case names, answers and wording.
-export const SENTINEL = "forkcast-sample-fixture";
+export const SENTINEL = "lastfix-sample-fixture";
 
 const START = Date.UTC(2026, 11, 30, 9, 0, 0);
 const at = (seconds: number) => new Date(START + seconds * 1000).toISOString();
@@ -46,7 +46,7 @@ function hex(seed: string, length: number) {
 const evaluator = "lastdrop-sample";
 const commit = hex("commit", 40);
 const checkpoint = "sample-checkpoint-v1";
-const template = "fcx-tmpl-sample";
+const template = "lfx-tmpl-sample";
 const speed: Objective = {
   metric: "p95_latency_ms",
   direction: "minimize",
@@ -250,7 +250,7 @@ interface Plan {
 export interface Sample {
   view: ExperimentView;
   comparison: ComparisonView;
-  events: ForkcastEvent[];
+  events: LastFixEvent[];
   patches: Record<string, string>;
 }
 
@@ -418,7 +418,7 @@ function assemble(plan: Plan): Sample {
       candidate_id: candidate,
       hypothesis_id: plan.hypotheses.find((h) => h.candidate_id === candidate)?.hypothesis_id ?? null,
       checkpoint_id: checkpoint,
-      sandbox_name: `fcx-${short}-sample-${number}`,
+      sandbox_name: `lfx-${short}-sample-${number}`,
       sandbox_id: `sample-id-${hex(candidate + role, 8)}`,
       mode: "fake",
       base_commit: commit,
@@ -679,9 +679,9 @@ interface Parts {
   finished: boolean;
 }
 
-function eventsOf(plan: Plan, id: string, parts: Parts): ForkcastEvent[] {
-  const events: ForkcastEvent[] = [];
-  const emit = (second: number, type: ForkcastEvent["type"], message: string, more: Partial<ForkcastEvent> = {}) =>
+function eventsOf(plan: Plan, id: string, parts: Parts): LastFixEvent[] {
+  const events: LastFixEvent[] = [];
+  const emit = (second: number, type: LastFixEvent["type"], message: string, more: Partial<LastFixEvent> = {}) =>
     events.push({
       schema_version: "1.1.0",
       seq: events.length + 1,
@@ -799,8 +799,8 @@ function eventsOf(plan: Plan, id: string, parts: Parts): ForkcastEvent[] {
         });
     }
     for (const t of testers.filter((x) => mine.some((r) => r.timeline_id === x.timeline_id))) {
-      if (t.role === "control") t.sandbox_name = `fcx-ctrl-sample-${phases.indexOf(phase) + 1}`;
-      else t.sandbox_name = `fcx-eval-sample-${(made += 1)}`;
+      if (t.role === "control") t.sandbox_name = `lfx-ctrl-sample-${phases.indexOf(phase) + 1}`;
+      else t.sandbox_name = `lfx-eval-sample-${(made += 1)}`;
       fork(start - 0.5, t);
     }
     for (const r of mine)

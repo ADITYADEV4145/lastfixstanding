@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { followEvents, mergeEvents, type StreamSource, type StreamStatus } from "@/api/events";
-import type { ForkcastEvent } from "@/api/types";
+import type { LastFixEvent } from "@/api/types";
 
 const event = (seq: number) =>
-  ({ seq, experiment_id: "exp_1", type: "worker.log", message: `m${seq}`, mode: "fake" }) as ForkcastEvent;
+  ({ seq, experiment_id: "exp_1", type: "worker.log", message: `m${seq}`, mode: "fake" }) as LastFixEvent;
 
 class FakeSource implements StreamSource {
   readyState = 0;
@@ -21,7 +21,7 @@ class FakeSource implements StreamSource {
     this.listeners.get(type)?.({ data } as MessageEvent<string>);
   }
   send(seq: number) {
-    this.fire("forkcast", JSON.stringify(event(seq)));
+    this.fire("lastfix", JSON.stringify(event(seq)));
   }
 }
 
@@ -130,9 +130,9 @@ describe("followEvents", () => {
 
   it("ignores a message that is not an event", () => {
     const s = setup();
-    s.source(0).fire("forkcast", "not json");
-    s.source(0).fire("forkcast", "null");
-    s.source(0).fire("forkcast", '{"seq":"1"}');
+    s.source(0).fire("lastfix", "not json");
+    s.source(0).fire("lastfix", "null");
+    s.source(0).fire("lastfix", '{"seq":"1"}');
     expect(s.seen).toEqual([]);
   });
 });

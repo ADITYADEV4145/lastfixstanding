@@ -1,6 +1,6 @@
 # Limits
 
-What Forkcast cannot do or has not shown, as of December 30, 2026.
+What Last Fix Standing cannot do or has not shown, as of December 30, 2026.
 
 ## Not shown yet
 

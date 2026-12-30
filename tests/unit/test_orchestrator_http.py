@@ -9,13 +9,13 @@ from typing import Any
 
 import httpx
 import pytest
-from forkcast.api.app import create_app
-from forkcast.contracts import models as m
-from forkcast.security.auth import OwnerAuth
+from lastfix.api.app import create_app
+from lastfix.contracts import models as m
+from lastfix.security.auth import OwnerAuth
 from test_orchestrator_support import COMMIT, Lab
 
 PHRASE = "correct horse battery"
-HEADERS = {"x-forkcast-request": "1"}
+HEADERS = {"x-lastfix-request": "1"}
 
 
 @pytest.fixture
@@ -41,7 +41,7 @@ def parse(stream: str) -> tuple[list[dict[str, Any]], bool]:
     events, ended = [], False
     for block in stream.split("\n\n"):
         fields = dict(line.split(": ", 1) for line in block.splitlines() if ": " in line)
-        if fields.get("event") == "forkcast":
+        if fields.get("event") == "lastfix":
             body = json.loads(fields["data"])
             assert int(fields["id"]) == body["seq"]
             events.append(body)

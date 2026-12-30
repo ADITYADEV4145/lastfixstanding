@@ -5,14 +5,14 @@ import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createClient } from "@/api/client";
 import { followEvents, type StreamSource, type StreamStatus } from "@/api/events";
-import type { ForkcastEvent } from "@/api/types";
+import type { LastFixEvent } from "@/api/types";
 import { parseDiff } from "@/lib/diff";
 
 const web = new URL("../..", import.meta.url).pathname;
 const root = join(web, "../..");
 const port = 18765;
 const base = `http://127.0.0.1:${port}`;
-const scratch = mkdtempSync(join(tmpdir(), "forkcast-ui-"));
+const scratch = mkdtempSync(join(tmpdir(), "lastfix-ui-"));
 
 let server: ChildProcess;
 let cookie = "";
@@ -141,7 +141,7 @@ it("takes the owner from a bug to a downloaded patch, through a broken stream", 
   const { spec_sha256 } = await api.digest(id);
   expect((await api.approve(id, spec_sha256)).state).toBe("approved");
 
-  const events: ForkcastEvent[] = [];
+  const events: LastFixEvent[] = [];
   const statuses: StreamStatus[] = [];
   const opened: string[] = [];
   const ended = new Promise<void>((done) => {

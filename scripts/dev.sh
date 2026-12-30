@@ -13,10 +13,10 @@ uv sync --quiet
 if [ ! -f apps/web/out/index.html ]; then
   (cd apps/web && npm ci && npm run build)
 fi
-if [ -z "${FORKCAST_OWNER_PASSPHRASE_SHA256:-}" ] && ! grep -qs '^FORKCAST_OWNER_PASSPHRASE_SHA256=.' .env; then
-  made="$("${run[@]}" python -m forkcast hash-passphrase)"
-  export FORKCAST_OWNER_PASSPHRASE_SHA256="${made##*=}"
+if [ -z "${LASTFIX_OWNER_PASSPHRASE_SHA256:-}" ] && ! grep -qs '^LASTFIX_OWNER_PASSPHRASE_SHA256=.' .env; then
+  made="$("${run[@]}" python -m lastfix hash-passphrase)"
+  export LASTFIX_OWNER_PASSPHRASE_SHA256="${made##*=}"
   echo "Passphrase for this run only: $(sed -n 's/^Passphrase, shown only now: //p' <<<"$made")"
 fi
-"${run[@]}" python -m forkcast doctor --mode "$mode" || echo "Continuing, although something is missing."
-exec "${run[@]}" python -m forkcast serve --mode "$mode" "$@"
+"${run[@]}" python -m lastfix doctor --mode "$mode" || echo "Continuing, although something is missing."
+exec "${run[@]}" python -m lastfix serve --mode "$mode" "$@"

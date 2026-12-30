@@ -11,9 +11,9 @@ from pathlib import Path
 
 import httpx
 import pytest
-from forkcast.contracts.models import ExecutionMode, SandboxRef
-from forkcast.evaluation import ApplicationStartError, InfrastructureError
-from forkcast.lifecycle import (
+from lastfix.contracts.models import ExecutionMode, SandboxRef
+from lastfix.evaluation import ApplicationStartError, InfrastructureError
+from lastfix.lifecycle import (
     BuiltTemplate,
     LocalLifecycle,
     RepositoryTemplateBuilder,
@@ -21,8 +21,8 @@ from forkcast.lifecycle import (
     SpritesRuntimeFactory,
     hub_service_url,
 )
-from forkcast.lifecycle.errors import TemplateError
-from forkcast.lifecycle.treehash import tree_digest
+from lastfix.lifecycle.errors import TemplateError
+from lastfix.lifecycle.treehash import tree_digest
 
 from tests.unit.test_lifecycle_support import (
     FakeSprites,
@@ -47,7 +47,7 @@ def repo(tmp_path: Path) -> Path:
 def local_builder(tmp_path: Path, repo: Path) -> tuple[LocalLifecycle, RepositoryTemplateBuilder]:
     life = LocalLifecycle(tmp_path / "data")
     builder = RepositoryTemplateBuilder(
-        life, repo, fixture_digest=FIXTURE, install_env=OFFLINE, labels=["forkcast-sandbox"]
+        life, repo, fixture_digest=FIXTURE, install_env=OFFLINE, labels=["lastfix-sandbox"]
     )
     return life, builder
 
@@ -192,7 +192,7 @@ async def test_mocked_sprites_build_a_closed_template_and_run_the_application(
         http=http,
     )
     address = await hub_service_url()(fork, 9100)
-    assert address == "http://authoriser--forkcast-hub.sprite.internal"
+    assert address == "http://authoriser--lastfix-hub.sprite.internal"
     runtime = await factory.open(fork, address)
     assert runtime.source_tree_sha256 == await builder.tree_digest(fork)
     with pytest.raises(InfrastructureError, match="are in use"):

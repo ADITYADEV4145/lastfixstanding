@@ -7,7 +7,7 @@ from typing import Any
 
 import httpx
 import pytest
-from forkcast.connectors.gateway import (
+from lastfix.connectors.gateway import (
     ConnectorError,
     ConnectorFinder,
     GatewayClient,
@@ -15,7 +15,7 @@ from forkcast.connectors.gateway import (
     parse_discovery,
     segment,
 )
-from forkcast.contracts.models import ConnectionState
+from lastfix.contracts.models import ConnectionState
 from test_connectors_support import Bench, connected, gateway_url, mock_sprite_env, replies
 
 

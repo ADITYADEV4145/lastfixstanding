@@ -3,7 +3,7 @@
     status: DONE for local mode. Sprites mode works against the mocked API only. No Sprite, connector or model was used.
     branch: agent/core
     interface versions: contracts 1.1.0, evaluator lastdrop-1.0.0+7ecbcfe7167f
-    owned files: backend/forkcast/{orchestrator,planner,workers,memory,artifacts,lifecycle,evaluation}, demo,
+    owned files: backend/lastfix/{orchestrator,planner,workers,memory,artifacts,lifecycle,evaluation}, demo,
       evaluation, infrastructure, their tests and docs
     next gate: smoke test on real Sprites, then the baseline through sprites_evaluator on the hub
 
@@ -12,13 +12,13 @@ This page replaces what `platform.md`, `orchestration.md` and `evaluation.md` sa
 ## Putting it together
 
 ```python
-from forkcast.lifecycle import (
+from lastfix.lifecycle import (
     LocalLifecycle, SpritesApi, SpritesApiConfig, SpritesLifecycle,
     local_evaluator, local_templates, sprites_evaluator, sprites_templates, lockfile_digest,
 )
 
 local_evaluator(repo=REPO_ROOT, *, lanes=2) -> LastDropEvaluator
-sprites_evaluator(lifecycle, repo=REPO_ROOT, *, hub="forkcast-hub", authoriser_port=9100, lanes=2,
+sprites_evaluator(lifecycle, repo=REPO_ROOT, *, hub="lastfix-hub", authoriser_port=9100, lanes=2,
                   settings=None, http=None) -> LastDropEvaluator
 local_templates(lifecycle, repo=REPO_ROOT, *, env=None) -> RepositoryTemplateBuilder
 sprites_templates(lifecycle, repo=REPO_ROOT, *, model_hosts=(), internal_hosts=(), python=None,
@@ -36,7 +36,7 @@ A failure memory of its own also needs `list_records(project_id)`, newest first.
 
 ## What changed
 
-- **Names.** `fcx-<role>-<experiment>-<n>`, counted from 1. A name of another role or experiment is refused.
+- **Names.** `lfx-<role>-<experiment>-<n>`, counted from 1. A name of another role or experiment is refused.
 - **Two locks on the model.** The connector admits by prefix. Control and evaluation forks also lose the network rule for the gateway as soon as they exist.
 - **Readiness.** The Sprite itself checks that every worker is up, the port is bound, and each socket on it belongs to a process of this start. Another program on the port is an infrastructure error.
 - **Fewer calls.** One command prepares a trial and returns its database, one reads the store. A trial takes about nine commands, before about twenty. The template compiles bytecode, which halves each start of the shop in both modes.

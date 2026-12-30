@@ -1,6 +1,6 @@
 # Design
 
-Forkcast should read as a laboratory record, not a dashboard. The page has one job: show the same tests hitting the unfixed shop and every fix, and let the reader check the result.
+Last Fix Standing should read as a laboratory record, not a dashboard. The page has one job: show the same tests hitting the unfixed shop and every fix, and let the reader check the result.
 
 ## What carries the idea
 

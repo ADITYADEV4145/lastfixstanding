@@ -12,8 +12,8 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from forkcast.connectors.gateway import ConnectorFinder, GatewayClient, Provider
-from forkcast.contracts import models as m
+from lastfix.connectors.gateway import ConnectorFinder, GatewayClient, Provider
+from lastfix.contracts import models as m
 
 SCRIPT = """#!{python}
 import json, sys
@@ -62,7 +62,7 @@ class MockProvider:
     def _handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
         for header in ("authorization", "api-key", "x-api-key", "cookie"):
-            assert header not in request.headers, "a credential header left Forkcast"
+            assert header not in request.headers, "a credential header left Last Fix Standing"
         assert request.url.host == "sprite.internal"
         return self._handler(request)
 

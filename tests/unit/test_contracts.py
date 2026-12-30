@@ -5,8 +5,8 @@ import sys
 from pathlib import Path
 
 import pytest
-from forkcast.contracts import models as m
-from forkcast.security.redact import redact
+from lastfix.contracts import models as m
+from lastfix.security.redact import redact
 from pydantic import ValidationError
 
 ROOT = Path(__file__).resolve().parents[2]

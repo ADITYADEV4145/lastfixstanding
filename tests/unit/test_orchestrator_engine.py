@@ -5,9 +5,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from forkcast.contracts import models as m
-from forkcast.contracts.interfaces import EngineError
-from forkcast.security.hashing import spec_digest
+from lastfix.contracts import models as m
+from lastfix.contracts.interfaces import EngineError
+from lastfix.security.hashing import spec_digest
 from test_orchestrator_support import (
     APP,
     COMMIT,

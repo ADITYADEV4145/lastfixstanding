@@ -8,14 +8,14 @@ from typing import Any
 
 import httpx
 import pytest
-from forkcast.connectors import review, smoke
-from forkcast.connectors.composition import ConnectorConfig, ConnectorSet, build_connectors
-from forkcast.connectors.deepgram import Transcriber
-from forkcast.connectors.gateway import ConnectorError
-from forkcast.connectors.model import endpoint_from_lookup
-from forkcast.contracts import models as m
-from forkcast.memory.local import LocalFailureMemory
-from forkcast.orchestrator.store import Store
+from lastfix.connectors import review, smoke
+from lastfix.connectors.composition import ConnectorConfig, ConnectorSet, build_connectors
+from lastfix.connectors.deepgram import Transcriber
+from lastfix.connectors.gateway import ConnectorError
+from lastfix.connectors.model import endpoint_from_lookup
+from lastfix.contracts import models as m
+from lastfix.memory.local import LocalFailureMemory
+from lastfix.orchestrator.store import Store
 from test_connectors_box import FILE, FOLDER, RULES, MockBox
 from test_connectors_issues import REPO, mock_issue
 from test_connectors_pinecone import SETTINGS, MockPinecone
@@ -156,14 +156,14 @@ async def test_nothing_configured_means_nothing_offered(tmp_path: Path) -> None:
 async def test_settings_from_the_environment(tmp_path: Path) -> None:
     config = ConnectorConfig.from_env(
         {
-            "FORKCAST_GITHUB_REPO": REPO,
-            "FORKCAST_BOX_FOLDER_ID": FOLDER,
-            "FORKCAST_BOX_REQUIREMENTS_FILE_ID": FILE,
-            "FORKCAST_PINECONE_INDEX": "forkcast-failures",
-            "FORKCAST_PINECONE_INDEX_PATH": "somewhere/{index}",
-            "FORKCAST_PINECONE_DIMENSION": "512",
-            "FORKCAST_DEEPGRAM": "on",
-            "FORKCAST_CONNECTOR_STATE_DIR": str(tmp_path),
+            "LASTFIX_GITHUB_REPO": REPO,
+            "LASTFIX_BOX_FOLDER_ID": FOLDER,
+            "LASTFIX_BOX_REQUIREMENTS_FILE_ID": FILE,
+            "LASTFIX_PINECONE_INDEX": "lastfix-failures",
+            "LASTFIX_PINECONE_INDEX_PATH": "somewhere/{index}",
+            "LASTFIX_PINECONE_DIMENSION": "512",
+            "LASTFIX_DEEPGRAM": "on",
+            "LASTFIX_CONNECTOR_STATE_DIR": str(tmp_path),
         }
     )
     assert config.pinecone is not None and config.pinecone.dimension == 512
@@ -184,10 +184,10 @@ async def test_settings_from_the_environment(tmp_path: Path) -> None:
 
 
 def test_incomplete_settings(tmp_path: Path) -> None:
-    half = ConnectorConfig.from_env({"FORKCAST_PINECONE_INDEX": "x"})
+    half = ConnectorConfig.from_env({"LASTFIX_PINECONE_INDEX": "x"})
     assert half.pinecone is None and "INDEX_PATH" in half.pinecone_detail
     with pytest.raises(ValueError):
-        ConnectorConfig.from_env({"FORKCAST_MODEL_KIND": "llama"})
+        ConnectorConfig.from_env({"LASTFIX_MODEL_KIND": "llama"})
     with pytest.raises(ValueError, match="FOLDER_ID"):
         build(tmp_path, ConnectorConfig(box_requirements_file_id=FILE), None, {})
     with pytest.raises(ValueError, match="sprites mode"):
@@ -248,7 +248,7 @@ async def test_the_pinecone_check_waits_for_the_index_to_catch_up(tmp_path: Path
 
 
 async def test_the_smoke_check_does_not_invent_failures(tmp_path: Path) -> None:
-    path = tmp_path / "forkcast.db"
+    path = tmp_path / "lastfix.db"
     memory = LocalFailureMemory(store := Store(path))
     with pytest.raises(ConnectorError, match="does not invent one"):
         smoke.newest_failure(path)
@@ -265,12 +265,12 @@ def test_the_commands_explain_themselves(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     for name in ("GITHUB_REPO", "BOX_FOLDER_ID", "BOX_REQUIREMENTS_FILE_ID", "MODEL_KIND"):
-        monkeypatch.delenv(f"FORKCAST_{name}", raising=False)
-    monkeypatch.setenv("FORKCAST_SPRITE_ENV", str(tmp_path / "missing"))
+        monkeypatch.delenv(f"LASTFIX_{name}", raising=False)
+    monkeypatch.setenv("LASTFIX_SPRITE_ENV", str(tmp_path / "missing"))
     assert smoke.main(["github"]) == 1
-    assert "FORKCAST_GITHUB_REPO" in capsys.readouterr().err
+    assert "LASTFIX_GITHUB_REPO" in capsys.readouterr().err
     assert smoke.main(["pinecone", "--yes"]) == 1
-    monkeypatch.setenv("FORKCAST_GITHUB_REPO", REPO)
+    monkeypatch.setenv("LASTFIX_GITHUB_REPO", REPO)
     assert smoke.main(["github"]) == 1
     printed = capsys.readouterr()
     assert "Writes nothing" in printed.out and "inside a Fly.io Sprite" in printed.err

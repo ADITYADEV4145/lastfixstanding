@@ -11,22 +11,22 @@ from collections import Counter
 from pathlib import Path
 
 import httpx
-from forkcast.contracts.models import (
+from lastfix.contracts.models import (
     CaseResult,
     ExecutionMode,
     ExperimentSpec,
     SandboxRef,
     Verdict,
 )
-from forkcast.evaluation import LastDropEvaluator, apply_patch
-from forkcast.lifecycle import RuntimeSettings, SpritesLifecycle, sprites_evaluator
-from forkcast.lifecycle.assembly import INSTALL_VARIABLES
+from lastfix.evaluation import LastDropEvaluator, apply_patch
+from lastfix.lifecycle import RuntimeSettings, SpritesLifecycle, sprites_evaluator
+from lastfix.lifecycle.assembly import INSTALL_VARIABLES
 
 from tests.unit.test_eval_support import REFERENCE, ROOT, head, make_spec, needs_git
 from tests.unit.test_lifecycle_support import FakeSprites, LinkedUv
 
 pytestmark = needs_git
-HUB = "http://authoriser--forkcast-hub.sprite.internal"
+HUB = "http://authoriser--lastfix-hub.sprite.internal"
 
 
 def free_ports(count: int) -> list[int]:
@@ -125,6 +125,6 @@ async def both_shops(
 
 
 def builder_lock(spec: ExperimentSpec) -> str:
-    from forkcast.lifecycle import lockfile_digest
+    from lastfix.lifecycle import lockfile_digest
 
     return lockfile_digest(ROOT, spec.base_commit)

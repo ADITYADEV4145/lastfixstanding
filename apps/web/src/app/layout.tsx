@@ -7,7 +7,7 @@ import "./globals.css";
 const title = `${NAME}: run every fix before you pick one`;
 const description = `${NAME} forks one saved computer for every possible fix to a bug, has a coding agent write each one, and runs the same tests on all of them. Read a recorded run and check the evidence.`;
 // Link previews need a full address, and only the person who deploys knows it.
-const site = process.env.FORKCAST_SITE_URL;
+const site = process.env.LASTFIX_SITE_URL;
 
 export const metadata: Metadata = {
   ...(site && { metadataBase: new URL(site) }),

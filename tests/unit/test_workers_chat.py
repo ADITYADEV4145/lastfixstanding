@@ -7,7 +7,7 @@ from typing import Any
 
 import httpx
 import pytest
-from forkcast.workers.chat import (
+from lastfix.workers.chat import (
     ChatError,
     ChatModel,
     ChatOptions,
@@ -192,7 +192,7 @@ async def test_each_answer_leaves_a_receipt_and_silence_leaves_none() -> None:
         (httpx.Response(429, headers={"retry-after": "4000"}, json={}), "4000 s"),
         (httpx.Response(402, json={"error": {"message": "no credits"}}), "no credit left"),
         (httpx.Response(403, json={"error": "endpoint not allowed"}), "access configuration"),
-        (httpx.Response(404, json={}), "FORKCAST_MODEL"),
+        (httpx.Response(404, json={}), "LASTFIX_MODEL"),
         (httpx.Response(200, text="<html>"), "unknown format"),
     ],
 )

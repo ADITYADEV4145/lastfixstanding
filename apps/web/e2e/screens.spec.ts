@@ -98,7 +98,7 @@ test("the drawing can be read and opened from the keyboard", async ({ page }) =>
   await page.getByRole("button", { name: /Take the stock in one statement/ }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: /Take the stock/ })).toBeVisible();
-  await expect(page.getByText("fcx-cand-sample-1", { exact: true })).toBeVisible();
+  await expect(page.getByText("lfx-cand-sample-1", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: /^Test 8, Crash during payment/ }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Crash during payment, 2 items each" })).toBeVisible();

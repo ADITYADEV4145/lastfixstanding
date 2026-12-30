@@ -4,7 +4,7 @@
 status: DONE for local mode and rehearsals. Sprites mode is wired in the patch at the end of
         this page, which needs agent/core and agent/partners. It has not reached Fly.io.
 branch/commit: agent/compose, see `git log`
-owned files: backend/forkcast/{__main__.py,settings.py,rehearsal.py,compose/}, rehearsal/,
+owned files: backend/lastfix/{__main__.py,settings.py,rehearsal.py,compose/}, rehearsal/,
         tests/unit/test_settings*, tests/integration/test_compose*, README.md, LICENSE,
         .env.example, scripts/dev.sh, docs/RUNNING.md, this file
 interface versions: contracts 1.1.0, unchanged
@@ -18,7 +18,7 @@ next gate: G2, after the merge and with real access
 
 | File | Holds |
 | --- | --- |
-| `settings.py` | every `FORKCAST_` variable of the entry point, with checks |
+| `settings.py` | every `LASTFIX_` variable of the entry point, with checks |
 | `compose/parts.py` | the only place where modes differ and where other modules are put together |
 | `compose/serve.py` | the server and its shutdown |
 | `compose/headless.py` | `run` |
@@ -63,7 +63,7 @@ Recommended: hold-then-confirm. It took 5 min 7 s, and 1 min 42 s with one trial
 
 - **Data is kept by mode**, in `var/local`, `var/rehearsal` and `var/sprites`.
 - **A rehearsal says so in five places**: `planner_model`, every hypothesis title and rationale, adapter `fake`, the model field of the agent run, and patch origin `test_only`. Candidate ids start with `rehearsal-`, so each event does too. `is_rehearsal` checks the record, not the setting.
-- **Model spending is refused until the operator allows it.** `FORKCAST_MAX_MODEL_USD` is 0 by default. `LimitedEngine` checks it and the number of sandboxes at planning time.
+- **Model spending is refused until the operator allows it.** `LASTFIX_MAX_MODEL_USD` is 0 by default. `LimitedEngine` checks it and the number of sandboxes at planning time.
 - **`run` can only approve a saved plan.** Every plan has a new id and time, so its hash is new as well. `--approve` looks for a waiting plan with that hash and otherwise does nothing.
 - **Export needs the database**, so the server has to be stopped first.
 - **Uvicorn skips the lifespan after a second Ctrl-C.** `serve` closes the engine again itself for that reason.
@@ -79,7 +79,7 @@ Recommended: hold-then-confirm. It took 5 min 7 s, and 1 min 42 s with one trial
    ```
 
    It replaces `_sprites`, uses the factories of `lifecycle/assembly.py` in both modes, closes the shared authoriser and the API client at shutdown, and adds `tests/integration/test_compose_sprites.py`. If a factory was renamed since, only the imports of `parts.py` need a look. Remove the patch from this page afterwards.
-3. Add the variables of `ConnectorConfig.from_env` to `.env.example`. Leave out `FORKCAST_MODEL_KIND`, which follows from `FORKCAST_CODING_AGENT`, and `FORKCAST_CONNECTOR_STATE_DIR` and `FORKCAST_LOCAL_ISSUE`, which are not used here.
+3. Add the variables of `ConnectorConfig.from_env` to `.env.example`. Leave out `LASTFIX_MODEL_KIND`, which follows from `LASTFIX_CODING_AGENT`, and `LASTFIX_CONNECTOR_STATE_DIR` and `LASTFIX_LOCAL_ISSUE`, which are not used here.
 4. **The pages do not reach the hub.** `sprites_admin.py setup` copies a git bundle, and `apps/web/out` is not in git. It is 1.4 MB, so one more upload would do.
 5. After the first real run, update the box at the top of `README.md`, the connector table and the hub section of `docs/RUNNING.md`.
 6. The owner has to confirm the MIT licence and the name in it before anything is public.
@@ -94,7 +94,7 @@ Recommended: hold-then-confirm. It took 5 min 7 s, and 1 min 42 s with one trial
 
 - `/api/capabilities` is public. In sprites mode it asks `sprite-env` about each connector. `ConnectorFinder` keeps the answers for a while, so visitors cannot start a program with every request.
 - The model connector is looked up once, at start. If it is connected later, restart the server. The public page works without it.
-- The planner runs on the controller with the agent's program, so that program has to be installed on the hub too, or `FORKCAST_PLANNER=messages` used with the Claude connector.
+- The planner runs on the controller with the agent's program, so that program has to be installed on the hub too, or `LASTFIX_PLANNER=messages` used with the Claude connector.
 - `docs/STATUS.md` and `docs/DESIGN.md` were not touched. The pages say "Agents at once" and "fake" during a rehearsal.
 - Local mode with a real coding agent has never been run.
 

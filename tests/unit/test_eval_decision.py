@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import pytest
-from forkcast.contracts.models import (
+from lastfix.contracts.models import (
     CaseResult,
     DecisionOutcome,
     ExperimentSpec,
@@ -10,8 +10,8 @@ from forkcast.contracts.models import (
     PatchArtifact,
     Verdict,
 )
-from forkcast.evaluation.decision import BUILD_FAILURE
-from forkcast.evaluation.metrics import summarise_latency
+from lastfix.evaluation.decision import BUILD_FAILURE
+from lastfix.evaluation.metrics import summarise_latency
 
 from tests.unit.test_eval_support import evaluator, full_run, make_patch, make_spec
 

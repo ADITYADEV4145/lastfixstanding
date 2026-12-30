@@ -4,11 +4,11 @@ import json
 from pathlib import Path
 
 import pytest
-from forkcast.artifacts.demo import NotPublishable, read_demo_report, write_demo_report
-from forkcast.artifacts.files import ArtifactError, ArtifactFiles
-from forkcast.contracts import models as m
-from forkcast.contracts.interfaces import EngineError
-from forkcast.security.hashing import sha256_bytes
+from lastfix.artifacts.demo import NotPublishable, read_demo_report, write_demo_report
+from lastfix.artifacts.files import ArtifactError, ArtifactFiles
+from lastfix.contracts import models as m
+from lastfix.contracts.interfaces import EngineError
+from lastfix.security.hashing import sha256_bytes
 from pydantic import ValidationError
 from test_orchestrator_support import FakeAgent, Lab, writes
 

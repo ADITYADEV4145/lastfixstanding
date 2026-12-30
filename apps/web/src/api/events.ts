@@ -1,4 +1,4 @@
-import type { ForkcastEvent } from "./types";
+import type { LastFixEvent } from "./types";
 
 export interface StreamSource {
   readyState: number;
@@ -12,7 +12,7 @@ interface StreamOptions {
   url: string;
   after: number;
   open: (url: string) => StreamSource;
-  onEvents: (events: ForkcastEvent[]) => void;
+  onEvents: (events: LastFixEvent[]) => void;
   onStatus: (status: StreamStatus) => void;
   schedule?: (run: () => void, ms: number) => () => void;
 }
@@ -25,11 +25,11 @@ const timer = (run: () => void, ms: number) => {
   return () => clearTimeout(handle);
 };
 
-function parse(raw: string): ForkcastEvent | null {
+function parse(raw: string): LastFixEvent | null {
   try {
     const value: unknown = JSON.parse(raw);
     if (typeof value !== "object" || value === null || !("seq" in value)) return null;
-    return typeof value.seq === "number" ? (value as ForkcastEvent) : null;
+    return typeof value.seq === "number" ? (value as LastFixEvent) : null;
   } catch {
     return null;
   }
@@ -78,7 +78,7 @@ export function followEvents({
     current.addEventListener("open", () => {
       if (source === current) onStatus("live");
     });
-    current.addEventListener("forkcast", (message) => {
+    current.addEventListener("lastfix", (message) => {
       if (source !== current) return;
       const event = parse(message.data);
       if (!event || event.seq <= last) return;
@@ -104,7 +104,7 @@ export function followEvents({
   };
 }
 
-export function mergeEvents(known: ForkcastEvent[], incoming: ForkcastEvent[]): ForkcastEvent[] {
+export function mergeEvents(known: LastFixEvent[], incoming: LastFixEvent[]): LastFixEvent[] {
   const last = known.at(-1)?.seq ?? 0;
   if (incoming.every((e, i) => e.seq === last + i + 1)) return [...known, ...incoming];
   const bySeq = new Map(known.map((e) => [e.seq, e]));

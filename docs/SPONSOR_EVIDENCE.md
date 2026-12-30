@@ -13,7 +13,7 @@
 
 ## Receipts
 
-Copy a row only from the output of `python -m forkcast.connectors.smoke` or from the controller's database, and only when `via` is `sprites_gateway`. Leave out Box ids.
+Copy a row only from the output of `python -m lastfix.connectors.smoke` or from the controller's database, and only when `via` is `sprites_gateway`. Leave out Box ids.
 
 | Time (UTC) | Provider | Operation | HTTP status | Response SHA-256 | Evidence id | What it proves |
 | --- | --- | --- | --- | --- | --- | --- |

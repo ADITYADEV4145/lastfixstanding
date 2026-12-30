@@ -4,7 +4,7 @@ import asyncio
 from pathlib import Path
 
 import pytest
-from forkcast.compose.awake import Awake
+from lastfix.compose.awake import Awake
 
 
 def program(tmp_path: Path, body: str) -> str:

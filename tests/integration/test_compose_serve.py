@@ -18,14 +18,14 @@ from typing import Any
 
 import httpx
 import pytest
-from forkcast.compose import head_commit
-from forkcast.compose.passphrase import digest
-from forkcast.compose.public import IMPORTED
-from forkcast.contracts.models import DemoReport, ExperimentState, ExperimentView
-from forkcast.rehearsal import WRITTEN_BY, is_rehearsal
+from lastfix.compose import head_commit
+from lastfix.compose.passphrase import digest
+from lastfix.compose.public import IMPORTED
+from lastfix.contracts.models import DemoReport, ExperimentState, ExperimentView
+from lastfix.rehearsal import WRITTEN_BY, is_rehearsal
 
 PHRASE = "a phrase for the tests"
-HEADERS = {"x-forkcast-request": "1"}
+HEADERS = {"x-lastfix-request": "1"}
 
 
 @dataclass
@@ -34,17 +34,17 @@ class Place:
 
     @property
     def env(self) -> dict[str, str]:
-        kept = {k: v for k, v in os.environ.items() if not k.startswith("FORKCAST_")}
+        kept = {k: v for k, v in os.environ.items() if not k.startswith("LASTFIX_")}
         return kept | {
-            "FORKCAST_MODE": "rehearsal",
-            "FORKCAST_TRIALS": "1",
-            "FORKCAST_DATA_DIR": str(self.folder / "data"),
-            "FORKCAST_WEB_DIR": str(self.folder / "web"),
-            "FORKCAST_OWNER_PASSPHRASE_SHA256": digest(PHRASE),
+            "LASTFIX_MODE": "rehearsal",
+            "LASTFIX_TRIALS": "1",
+            "LASTFIX_DATA_DIR": str(self.folder / "data"),
+            "LASTFIX_WEB_DIR": str(self.folder / "web"),
+            "LASTFIX_OWNER_PASSPHRASE_SHA256": digest(PHRASE),
         }
 
     def argv(self, *args: str) -> list[str]:
-        return [sys.executable, "-m", "forkcast", *args]
+        return [sys.executable, "-m", "lastfix", *args]
 
     def call(self, *args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(  # noqa: S603
@@ -108,7 +108,7 @@ def ok(answer: httpx.Response) -> Any:
 def approved(client: httpx.Client) -> str:
     """Everything the owner does before a run. Returns the experiment's id."""
     ok(client.post("/api/session", json={"passphrase": PHRASE}))
-    body = {"repo_owner": "local", "repo_name": "forkcast", "allowed_revision": head_commit()}
+    body = {"repo_owner": "local", "repo_name": "lastfix", "allowed_revision": head_commit()}
     project = ok(client.post("/api/projects", json=body))["project_id"]
     issue = ok(client.post(f"/api/projects/{project}/issue-import", json={"issue_number": 1}))
     body = {"project_id": project, "goal": issue["title"], "issue_number": 1}
@@ -135,14 +135,14 @@ def follow(client: httpx.Client, experiment: str) -> list[dict[str, Any]]:
 def place(tmp_path_factory: pytest.TempPathFactory) -> Place:
     place = Place(tmp_path_factory.mktemp("rehearsal"))
     (place.folder / "web").mkdir()
-    (place.folder / "web" / "index.html").write_text("<title>Forkcast</title>")
+    (place.folder / "web" / "index.html").write_text("<title>Last Fix Standing</title>")
     return place
 
 
 @pytest.fixture(scope="module")
 def finished(place: Place) -> ExperimentView:
     with place.server() as (process, client):
-        assert "Forkcast" in client.get("/").text
+        assert "Last Fix Standing" in client.get("/").text
         assert client.get("/api/projects").status_code == 401
         experiment = approved(client)
         path = f"/api/experiments/{experiment}"
@@ -213,7 +213,7 @@ def test_the_report_is_public_only_after_an_export(place: Place, finished: Exper
 def test_replay_writes_the_patches_and_the_command(place: Place, finished: ExperimentView) -> None:
     shown = place.call("replay", finished.spec.experiment_id)
     assert shown.returncode == 0, shown.stderr
-    assert "python -m forkcast.evaluation --trials 1 --patch " in shown.stdout
+    assert "python -m lastfix.evaluation --trials 1 --patch " in shown.stdout
     folder = place.folder / "data" / "rehearsal" / "replay" / finished.spec.experiment_id
     assert len(list(folder.glob("*.patch"))) == 2
 

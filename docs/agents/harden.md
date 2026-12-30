@@ -77,30 +77,3 @@ The page build was not run here. It needs the interface's branch (C1).
 2. `DemoReport.imported: bool`, so that the page can say it at the top and the decision's own limits stay as they were recorded.
 3. `Budget` defaults of 2 sandboxes, 1 worker and 2400 seconds (L10).
 
-## If the product gets another name
-
-`uv run python scripts/rename_product.py OLD NEW --dry-run` lists the places, and without `--dry-run` it changes them. It was tested and not run here. It touches the name only where it stands alone as a word, in every tracked text file except the specification, this page, itself and its test.
-
-**Display text, changed by the script**
-
-| Where | What |
-| --- | --- |
-| `README.md`, `rehearsal/README.md`, `docs/*.md` | headings and sentences |
-| `apps/web/src/app/layout.tsx`, `components/{header,home,evidence,owner-gate,states,workspace}.tsx`, `components/stage/run-stage.tsx`, `api/client.ts` | page titles, the header and messages. Look again after the redesign |
-| `apps/web/brand/card.html` | the text of the social card |
-| `backend/forkcast/api/app.py`, `schemas/openapi.json` | title of the API |
-| `backend/forkcast/{connectors,orchestrator,lifecycle}` | messages, comments, and the author of the first commit in a sandbox |
-| `infrastructure/sprites_admin.py`, `scripts/backup.sh` | what they print |
-| tests that look for these texts | the same words |
-
-**By hand afterwards:** render `apps/web/public/social-card.png` again with `apps/web/brand/render.mjs`, rebuild the pages, the names of the repository, the folder and the post, `docs/FORKCAST_SPEC.md` if it is published, and pictures or recordings that show the old name.
-
-**Identifiers that can stay**, because nobody but the operator sees them
-
-- the package and command `forkcast`, `python -m forkcast`, classes such as `ForkcastEngine` and `ForkcastEvent`, the project name in `pyproject.toml`
-- variables that start with `FORKCAST_`
-- sandbox names `fcx-...` and `forkcast-hub`, the labels `forkcast-controller` and `forkcast-sandbox`, grants that start with `forkcast-`. Connector policies depend on the first two
-- the built-in agent's name `forkcast-loop`. It is stored and **shown on the page** beside a patch, so give it a display name there
-- the header `x-forkcast-request`, the cookie `forkcast_session`, the event name `forkcast`
-- the folders `~/.local/share/forkcast`, `~/.config/forkcast` and temporary ones that start with `forkcast-`
-- the evaluator's name `lastdrop-...` and the shop `LastDrop` do not contain the product's name

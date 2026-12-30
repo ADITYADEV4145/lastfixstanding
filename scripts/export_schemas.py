@@ -10,10 +10,10 @@ from typing import Any, cast
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
-from forkcast.api.app import create_app  # noqa: E402
-from forkcast.contracts import models as m  # noqa: E402
-from forkcast.contracts.interfaces import Engine  # noqa: E402
-from forkcast.security.auth import OwnerAuth  # noqa: E402
+from lastfix.api.app import create_app  # noqa: E402
+from lastfix.contracts import models as m  # noqa: E402
+from lastfix.contracts.interfaces import Engine  # noqa: E402
+from lastfix.security.auth import OwnerAuth  # noqa: E402
 
 EXPORTED = [
     m.Project,

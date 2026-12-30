@@ -16,8 +16,8 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from forkcast.contracts import models as m
-from forkcast.contracts.interfaces import (
+from lastfix.contracts import models as m
+from lastfix.contracts.interfaces import (
     AgentTask,
     ExecResult,
     LifecycleError,
@@ -27,13 +27,13 @@ from forkcast.contracts.interfaces import (
     PreparedTemplate,
     SandboxNotFound,
 )
-from forkcast.lifecycle.names import sandbox_name
-from forkcast.orchestrator.build import build_engine
-from forkcast.orchestrator.config import EngineConfig
-from forkcast.orchestrator.engine import EngineParts, ForkcastEngine
-from forkcast.planner.profile import TargetProfile, lastdrop_profile
-from forkcast.security.hashing import canonical_json, sha256_bytes
-from forkcast.workers.process import run_process
+from lastfix.lifecycle.names import sandbox_name
+from lastfix.orchestrator.build import build_engine
+from lastfix.orchestrator.config import EngineConfig
+from lastfix.orchestrator.engine import EngineParts, LastFixEngine
+from lastfix.planner.profile import TargetProfile, lastdrop_profile
+from lastfix.security.hashing import canonical_json, sha256_bytes
+from lastfix.workers.process import run_process
 
 APP = "demo/lastdrop/app"
 FIXTURE = "f" * 64
@@ -184,7 +184,7 @@ class FakeTemplates:
     async def prepare(self, spec: m.ExperimentSpec) -> PreparedTemplate:
         name = sandbox_name("template", spec.experiment_id)
         box = await self.lifecycle.create(
-            name=name, experiment_id=spec.experiment_id, labels=["forkcast-template"]
+            name=name, experiment_id=spec.experiment_id, labels=["lastfix-template"]
         )
         if self.errors:
             raise self.errors.pop(0)
@@ -512,7 +512,7 @@ class Lab:
         self.more = parts
         self.engine = self.build()
 
-    def build(self) -> ForkcastEngine:
+    def build(self) -> LastFixEngine:
         return build_engine(
             self.data,
             EngineParts(
@@ -528,7 +528,7 @@ class Lab:
             ),
         )
 
-    async def restart(self) -> ForkcastEngine:
+    async def restart(self) -> LastFixEngine:
         """What a new process would see after this one died without a chance to clean up."""
         for _, task in list(self.engine._runs.values()):
             task.cancel()
@@ -557,7 +557,7 @@ class Lab:
         )
 
     async def approved(self, **budget: Any) -> str:
-        from forkcast.security.hashing import spec_digest
+        from lastfix.security.hashing import spec_digest
 
         view = await self.planned(**budget)
         await self.engine.approve(view.spec.experiment_id, "owner", spec_digest(view.spec))

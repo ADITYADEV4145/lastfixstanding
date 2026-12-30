@@ -4,9 +4,9 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from forkcast.evaluation import DirectorySource, GitSource, PatchError, parse_patch, tree_digest
-from forkcast.evaluation.patches import MAX_PATCH_BYTES
-from forkcast.evaluation.tree import path_matches
+from lastfix.evaluation import DirectorySource, GitSource, PatchError, parse_patch, tree_digest
+from lastfix.evaluation.patches import MAX_PATCH_BYTES
+from lastfix.evaluation.tree import path_matches
 
 from tests.unit.test_eval_support import MAIN, REFERENCE, ROOT, evaluator, make_patch, make_spec
 
@@ -100,7 +100,7 @@ def test_malformed_and_unsafe_patches_are_refused(body: str | bytes, expected: s
         ("demo/lastdrop/tests/test_shop.py", "outside"),
         ("demo/lastdrop/pyproject.toml", "outside"),
         ("evaluation/authoriser.py", "outside"),
-        ("backend/forkcast/evaluation/invariants.py", "outside"),
+        ("backend/lastfix/evaluation/invariants.py", "outside"),
         ("demo/lastdrop/application/x.py", "outside"),
     ],
 )

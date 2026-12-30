@@ -10,13 +10,13 @@ from pathlib import Path
 
 import httpx
 import pytest
-from forkcast.api.app import create_app
-from forkcast.security.auth import OwnerAuth
+from lastfix.api.app import create_app
+from lastfix.security.auth import OwnerAuth
 
 from tests.unit.test_orchestrator_support import Lab
 
 PHRASE = "correct horse battery"
-HEADERS = {"x-forkcast-request": "1"}
+HEADERS = {"x-lastfix-request": "1"}
 PUBLIC = {
     ("get", "/health"),
     ("get", "/api/capabilities"),
@@ -75,14 +75,14 @@ async def test_capabilities_give_a_visitor_no_details(client: httpx.AsyncClient)
 
 
 async def test_a_form_on_another_site_cannot_sign_in_or_act(client: httpx.AsyncClient) -> None:
-    del client.headers["x-forkcast-request"]
+    del client.headers["x-lastfix-request"]
     assert (await sign_in(client)).status_code == 403
     assert (await client.post("/api/experiments/x/run")).status_code == 403
     assert (await client.delete("/api/session")).status_code == 403
 
 
 async def test_the_session_cookie_is_new_closed_and_ends(client: httpx.AsyncClient) -> None:
-    client.cookies.set("forkcast_session", "chosen-by-somebody-else", domain="test")
+    client.cookies.set("lastfix_session", "chosen-by-somebody-else", domain="test")
     answer = await sign_in(client)
     cookie = answer.headers["set-cookie"]
     for part in ("HttpOnly", "Secure", "SameSite=strict", "Path=/"):
@@ -90,7 +90,7 @@ async def test_the_session_cookie_is_new_closed_and_ends(client: httpx.AsyncClie
     assert "chosen-by-somebody-else" not in cookie
     token = cookie.split("=", 1)[1].split(";", 1)[0]
     client.cookies.clear()
-    kept = {"cookie": f"forkcast_session={token}"}
+    kept = {"cookie": f"lastfix_session={token}"}
     assert (await client.get("/api/projects", headers=kept)).status_code == 200
     await client.delete("/api/session", headers=kept)
     assert (await client.get("/api/projects", headers=kept)).status_code == 401
@@ -184,7 +184,7 @@ async def test_an_open_event_stream_ends_with_the_session(tmp_path: Path) -> Non
         "raw_path": path.encode(),
         "query_string": b"",
         "root_path": "",
-        "headers": [(b"cookie", f"forkcast_session={token}".encode())],
+        "headers": [(b"cookie", f"lastfix_session={token}".encode())],
         "client": ("127.0.0.1", 1),
         "server": ("test", 80),
     }

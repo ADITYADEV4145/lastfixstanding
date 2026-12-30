@@ -9,11 +9,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from forkcast.contracts import models as m
-from forkcast.contracts.interfaces import AgentTask
-from forkcast.workers.adapters import ADAPTERS, CliOptions, Invocation
-from forkcast.workers.agent import CliCodingAgent, coding_prompt
-from forkcast.workers.process import run_process
+from lastfix.contracts import models as m
+from lastfix.contracts.interfaces import AgentTask
+from lastfix.workers.adapters import ADAPTERS, CliOptions, Invocation
+from lastfix.workers.agent import CliCodingAgent, coding_prompt
+from lastfix.workers.process import run_process
 from test_orchestrator_support import APP, FakeLifecycle, FakePlanModel, Lab, plan_json
 
 CODING = Invocation(

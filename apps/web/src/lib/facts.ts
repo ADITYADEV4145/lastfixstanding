@@ -1,4 +1,4 @@
-import type { ExperimentView, ForkcastEvent } from "@/api/types";
+import type { ExperimentView, LastFixEvent } from "@/api/types";
 import { formatSeconds } from "./format";
 
 /** The saved computer was fingerprinted before and after. Null when that was not recorded. */
@@ -8,7 +8,7 @@ export function untouched(view: ExperimentView): boolean | null {
 }
 
 /** Whether fixes were written at the same time, as measured. Null when it was not. */
-export function sideBySide(view: ExperimentView, events: ForkcastEvent[]): { peak: number; words: string } | null {
+export function sideBySide(view: ExperimentView, events: LastFixEvent[]): { peak: number; words: string } | null {
   const measured =
     view.facts?.parallelism ?? events.findLast((e) => e.data?.peak_parallel_workers)?.data;
   if (typeof measured !== "object" || !measured) return null;

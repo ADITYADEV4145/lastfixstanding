@@ -1,6 +1,6 @@
 /** The same key for every press in this tab, so a second press cannot start a second run. */
 export function runKey(experimentId: string): string {
-  const slot = `forkcast-run-${experimentId}`;
+  const slot = `lastfix-run-${experimentId}`;
   try {
     const known = sessionStorage.getItem(slot);
     if (known) return known;

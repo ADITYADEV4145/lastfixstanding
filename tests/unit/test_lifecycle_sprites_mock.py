@@ -12,23 +12,23 @@ from typing import Any
 
 import httpx
 import pytest
-from forkcast.contracts.interfaces import (
+from lastfix.contracts.interfaces import (
     CapacityExceeded,
     LifecycleError,
     LifecycleProvider,
     OwnershipViolation,
     SandboxNotFound,
 )
-from forkcast.contracts.models import SandboxRef
-from forkcast.lifecycle import SpritesApi, SpritesApiConfig, SpritesLifecycle, run_policy
-from forkcast.lifecycle.errors import AccessDenied, InvalidPath, ProviderBusy, StreamInterrupted
-from forkcast.lifecycle.sprites import KEEPER
+from lastfix.contracts.models import SandboxRef
+from lastfix.lifecycle import SpritesApi, SpritesApiConfig, SpritesLifecycle, run_policy
+from lastfix.lifecycle.errors import AccessDenied, InvalidPath, ProviderBusy, StreamInterrupted
+from lastfix.lifecycle.sprites import KEEPER
 
 from tests.unit.test_lifecycle_support import FakeSprites, ndjson, refusal, running
 
 EXP = "exp_00aa"
-NAME = "fcx-tmpl-exp-00aa"
-FORK = "fcx-cand-exp-00aa-a"
+NAME = "lfx-tmpl-exp-00aa"
+FORK = "lfx-cand-exp-00aa-a"
 
 
 @pytest.fixture
@@ -52,7 +52,7 @@ async def test_create_checkpoint_and_two_forks(fake: FakeSprites) -> None:
     source = await template(life)
     assert source.name == NAME and source.sandbox_id == "sprite-1"
     body = sent(fake, "POST", "/sprites")[0]
-    assert body["labels"] == ["forkcast-sandbox", "forkcast-exp-00aa"]
+    assert body["labels"] == ["lastfix-sandbox", "lastfix-exp-00aa"]
     assert body["services"]["lastdrop"]["endpoint"] == {"port": 8000, "protocol": "http"}
 
     saved = await life.checkpoint(source, "clean")
@@ -83,7 +83,7 @@ async def test_exec_passes_an_argument_list_and_decodes_base64(fake: FakeSprites
     assert "command" not in body and body["output_encoding"] == "base64"
     big = os.urandom(900_000)
     assert (await life.exec(ref, ["cat"], stdin=big)).stdout == big
-    assert not [p for p in fake.home(ref.name).iterdir() if p.name.startswith(".forkcast-")]
+    assert not [p for p in fake.home(ref.name).iterdir() if p.name.startswith(".lastfix-")]
 
 
 async def test_a_timeout_leaves_nothing_running(fake: FakeSprites) -> None:
@@ -266,7 +266,7 @@ async def test_an_interrupted_fork_that_did_happen_is_adopted(fake: FakeSprites)
     saved = await life.checkpoint(source, "clean")
 
     def forked_then_lost(_: httpx.Request) -> httpx.Response:
-        fake.add(FORK, ["forkcast-sandbox"], fake.home(NAME))
+        fake.add(FORK, ["lastfix-sandbox"], fake.home(NAME))
         return httpx.Response(200, stream=Cut())
 
     fake.plan("POST", r".*/fork", forked_then_lost)
@@ -304,16 +304,16 @@ async def test_a_lost_command_is_killed_and_reported_as_unknown(fake: FakeSprite
     fake.plan("POST", r".*/exec", ndjson({"type": "exec_status", "status": "accepted"}))
     with pytest.raises(StreamInterrupted):
         await life.exec(ref, ["true"])
-    assert "FORKCAST_RUN=" in sent(fake, "POST", "/exec")[-1]["argv"][-1]
+    assert "LASTFIX_RUN=" in sent(fake, "POST", "/exec")[-1]["argv"][-1]
 
 
 async def test_destroy_only_touches_recorded_sprites(fake: FakeSprites) -> None:
     life = fake.lifecycle()
     ref = await template(life)
-    fake.add("forkcast-hub", ["forkcast-controller"])
+    fake.add("lastfix-hub", ["lastfix-controller"])
     fake.add("somebody-else", [])
-    fake.add(FORK, ["forkcast-sandbox"])
-    for name in ("forkcast-hub", "somebody-else", FORK):
+    fake.add(FORK, ["lastfix-sandbox"])
+    for name in ("lastfix-hub", "somebody-else", FORK):
         strange = ref.model_copy(update={"name": name, "sandbox_id": fake.sprites[name]["id"]})
         with pytest.raises(OwnershipViolation):
             await life.destroy(strange)
@@ -326,17 +326,17 @@ async def test_destroy_only_touches_recorded_sprites(fake: FakeSprites) -> None:
     fake.sprites[NAME]["id"] = ref.sandbox_id
     await life.destroy(ref)
     await life.destroy(ref)
-    assert set(fake.sprites) == {"forkcast-hub", "somebody-else", FORK}
+    assert set(fake.sprites) == {"lastfix-hub", "somebody-else", FORK}
     assert not await life.exists(ref)
 
 
 async def test_a_sandbox_never_gets_the_controllers_label(fake: FakeSprites) -> None:
     life = fake.lifecycle()
     with pytest.raises(OwnershipViolation):
-        await life.create(name="template", experiment_id=EXP, labels=["forkcast-controller"])
+        await life.create(name="template", experiment_id=EXP, labels=["lastfix-controller"])
     source = await template(life)
     saved = await life.checkpoint(source, "clean")
-    fake.sprites[NAME]["labels"].append("forkcast-controller")
+    fake.sprites[NAME]["labels"].append("lastfix-controller")
     with pytest.raises(OwnershipViolation, match="inherited"):
         await life.fork(source, saved, name="a", role="candidate", labels=[])
     assert FORK not in fake.sprites
@@ -358,7 +358,7 @@ async def test_only_a_candidate_keeps_the_way_to_its_model(fake: FakeSprites) ->
     fake.plan("POST", r".*/policy/network", refusal(403, "forbidden"))
     with pytest.raises(AccessDenied):
         await life.fork(source, saved, name="2", role="evaluation", labels=[])
-    assert "fcx-eval-exp-00aa-2" not in fake.sprites
+    assert "lfx-eval-exp-00aa-2" not in fake.sprites
 
 
 async def test_fork_labels_are_the_real_ones_unless_relabelling_is_on(fake: FakeSprites) -> None:
@@ -406,7 +406,7 @@ def test_the_token_is_neither_printed_nor_sent_in_clear() -> None:
 
 
 async def test_without_a_token_no_authorization_header_is_sent(tmp_path: Path) -> None:
-    from forkcast.lifecycle import SpritesApi
+    from lastfix.lifecycle import SpritesApi
 
     seen: list[httpx.Request] = []
 
@@ -440,12 +440,12 @@ async def test_an_answer_of_another_shape_is_a_lifecycle_error(
     async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as http:
         api = SpritesApi(config, http)
         with pytest.raises(StreamInterrupted):
-            await api.list_sprites("fcx-")
+            await api.list_sprites("lfx-")
         assert calls == (config.attempts if body is HTML else 1)
         if body is HTML:
             calls = 0
             with pytest.raises(StreamInterrupted):
-                await api.create_sprite({"name": "fcx-x"})
+                await api.create_sprite({"name": "lfx-x"})
             assert calls == 1
 
 
@@ -466,10 +466,10 @@ async def test_what_left_the_shops_environment_ends_with_it(
         "time.sleep(60)\n"
     )
     argv = ["python3", "-I", "-c", KEEPER, "run", f"{ref.workdir}/log", "", "python3", "-c", hide]
-    task = asyncio.create_task(life.exec(ref, argv, env={"FORKCAST_APP": "a" * 24}))
+    task = asyncio.create_task(life.exec(ref, argv, env={"LASTFIX_APP": "a" * 24}))
     while not seen.exists() or not seen.read_text():
         await asyncio.sleep(0.02)
     pid = int(seen.read_text())
-    assert await life.end_family(ref, f"FORKCAST_APP={'a' * 24}", "python3")
+    assert await life.end_family(ref, f"LASTFIX_APP={'a' * 24}", "python3")
     await task
     assert pid not in running("60")

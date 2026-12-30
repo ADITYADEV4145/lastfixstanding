@@ -22,8 +22,8 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from forkcast.contracts.models import ExecutionMode, ExperimentSpec, SandboxRef
-from forkcast.lifecycle import (
+from lastfix.contracts.models import ExecutionMode, ExperimentSpec, SandboxRef
+from lastfix.lifecycle import (
     RepositoryTemplateBuilder,
     SpritesApi,
     SpritesApiConfig,

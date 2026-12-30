@@ -1,4 +1,4 @@
-import type { DemoReport, ForkcastEvent } from "@/api/types";
+import type { DemoReport, LastFixEvent } from "@/api/types";
 import { headlineCase } from "./outcomes";
 
 export const chapters = {
@@ -37,7 +37,7 @@ export interface Scene {
 
 /** One recorded event, what to show while it is the latest one, and for how long. */
 export interface Frame {
-  event: ForkcastEvent;
+  event: LastFixEvent;
   scene: Scene;
   hold: number;
 }
@@ -53,9 +53,9 @@ const share = (total: number, n: number, least: number, most: number) =>
 export function framesOf(report: DemoReport): Frame[] {
   const { events, comparison } = report;
   const headline = headlineCase(comparison.cases, comparison.results);
-  const count = (test: (e: ForkcastEvent) => boolean) => events.filter(test).length;
-  const isCase = (e: ForkcastEvent) => e.type === "evaluation.case.completed";
-  const originOf = (e: ForkcastEvent) =>
+  const count = (test: (e: LastFixEvent) => boolean) => events.filter(test).length;
+  const isCase = (e: LastFixEvent) => e.type === "evaluation.case.completed";
+  const originOf = (e: LastFixEvent) =>
     text(e.data?.origin) ??
     comparison.cases.find((c) => c.case_id === e.data?.case_id)?.origin ??
     "fixed";
@@ -198,14 +198,14 @@ export function chapterTimes(frames: Frame[]): { total: number; before: number }
 }
 
 /** The clock starts when the approved work starts, not while the plan waited for a person. */
-export function startOf(events: ForkcastEvent[]): number | null {
+export function startOf(events: LastFixEvent[]): number | null {
   const first =
     events.find((e) => e.type === "experiment.state" && e.data?.state === "preparing") ??
     events.find((e) => e.type === "plan.approved");
   return first?.at ? Date.parse(first.at) : null;
 }
 
-export function secondsInto(events: ForkcastEvent[], event: ForkcastEvent): number | null {
+export function secondsInto(events: LastFixEvent[], event: LastFixEvent): number | null {
   const start = startOf(events);
   if (start === null || !event.at) return null;
   const seconds = (Date.parse(event.at) - start) / 1000;
@@ -213,7 +213,7 @@ export function secondsInto(events: ForkcastEvent[], event: ForkcastEvent): numb
 }
 
 /** From the start of the approved work to the last event, as the clock of the server saw it. */
-export function runSeconds(events: ForkcastEvent[]): number | null {
+export function runSeconds(events: LastFixEvent[]): number | null {
   const last = events.at(-1);
   return last ? secondsInto(events, last) : null;
 }

@@ -6,9 +6,9 @@ import threading
 from pathlib import Path
 
 import pytest
-from forkcast.contracts import models as m
-from forkcast.orchestrator.migrations import MIGRATIONS
-from forkcast.orchestrator.store import InvalidTransition, Store, StoreError
+from lastfix.contracts import models as m
+from lastfix.orchestrator.migrations import MIGRATIONS
+from lastfix.orchestrator.store import InvalidTransition, Store, StoreError
 from test_orchestrator_support import COMMIT, Lab
 
 S = m.ExperimentState

@@ -1,6 +1,6 @@
 # Experiment protocol
 
-How Forkcast decides whether a patch to LastDrop is any good. The code is in `backend/forkcast/evaluation/`, the trusted assets are in `evaluation/`, and the shop is in `demo/lastdrop/`.
+How Last Fix Standing decides whether a patch to LastDrop is any good. The code is in `backend/lastfix/evaluation/`, the trusted assets are in `evaluation/`, and the shop is in `demo/lastdrop/`.
 
 Everything measured on this page ran in mode `local` on December 30, 2026: a shared four-core machine, real processes, no isolation. None of it is evidence of a run on Sprites, and the fixes in the table were prepared in advance to test the evaluator. No coding agent wrote them during an experiment.
 
@@ -166,8 +166,8 @@ A full timeline is 48 trials. It took 41 to 72 seconds here with two trials side
 ## Run it again
 
 ```
-uv run python -m forkcast.evaluation --trials 3
-uv run python -m forkcast.evaluation --trials 3 --patch path/to/one.patch path/to/other.patch
+uv run python -m lastfix.evaluation --trials 3
+uv run python -m lastfix.evaluation --trials 3 --patch path/to/one.patch path/to/other.patch
 ```
 
 This needs a git checkout. It evaluates `HEAD`, takes up to three patches and prints the table and the decision.

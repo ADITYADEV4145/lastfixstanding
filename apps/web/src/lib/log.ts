@@ -1,4 +1,4 @@
-import type { ComparisonView, ExperimentView, ForkcastEvent } from "@/api/types";
+import type { ComparisonView, ExperimentView, LastFixEvent } from "@/api/types";
 import { plural } from "./format";
 import { lanesOf } from "./lanes";
 import { withNames } from "./names";
@@ -12,11 +12,11 @@ const groups: Record<string, string> = {
 };
 
 export type LogEntry =
-  | { kind: "event"; event: ForkcastEvent }
-  | { kind: "results"; name: string; events: ForkcastEvent[]; failed: number; unsure: number };
+  | { kind: "event"; event: LastFixEvent }
+  | { kind: "results"; name: string; events: LastFixEvent[]; failed: number; unsure: number };
 
 /** Results that arrived one after another become one entry. Everything else stays on its own. */
-export function foldLog(events: ForkcastEvent[]): LogEntry[] {
+export function foldLog(events: LastFixEvent[]): LogEntry[] {
   const entries: LogEntry[] = [];
   for (const event of events) {
     if (event.type !== "evaluation.case.completed") {
@@ -45,7 +45,7 @@ export const foldWords = (entry: Extract<LogEntry, { kind: "results" }>): string
 };
 
 /** An event in words. What the server wrote is kept beside it, unchanged. */
-export function eventWords(event: ForkcastEvent, view: ExperimentView, comparison: ComparisonView | null): string {
+export function eventWords(event: LastFixEvent, view: ExperimentView, comparison: ComparisonView | null): string {
   const state = String(event.data?.state ?? "");
   const lane = lanesOf(view).find((l) => l.id === event.candidate_id);
   const why = /\bis now [^:]+: (.+)$/s.exec(event.message)?.[1];

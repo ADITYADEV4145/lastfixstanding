@@ -1,6 +1,6 @@
 """Needs the controller Sprite with its connectors. See docs/CONNECTORS.md.
 
-FORKCAST_LIVE_CONNECTORS=github uv run pytest -m live tests/live/test_connectors_live.py -s
+LASTFIX_LIVE_CONNECTORS=github uv run pytest -m live tests/live/test_connectors_live.py -s
 
 Naming Box here allows one new folder with one small file. Naming Pinecone allows one stored
 vector and a few embedding tokens. Naming Deepgram allows one billed transcription.
@@ -13,12 +13,12 @@ import os
 from pathlib import Path
 
 import pytest
-from forkcast.connectors import smoke
-from forkcast.connectors.composition import ConnectorConfig, ConnectorSet
-from forkcast.contracts.models import ConnectorEvidence, ExecutionMode
+from lastfix.connectors import smoke
+from lastfix.connectors.composition import ConnectorConfig, ConnectorSet
+from lastfix.contracts.models import ConnectorEvidence, ExecutionMode
 
 pytestmark = pytest.mark.live
-ALLOWED = {p.strip() for p in os.environ.get("FORKCAST_LIVE_CONNECTORS", "").split(",")}
+ALLOWED = {p.strip() for p in os.environ.get("LASTFIX_LIVE_CONNECTORS", "").split(",")}
 
 
 class Real:
@@ -36,7 +36,7 @@ class Real:
 
 def only_if(provider: str) -> pytest.MarkDecorator:
     return pytest.mark.skipif(
-        provider not in ALLOWED, reason=f"name {provider} in FORKCAST_LIVE_CONNECTORS"
+        provider not in ALLOWED, reason=f"name {provider} in LASTFIX_LIVE_CONNECTORS"
     )
 
 
@@ -49,7 +49,7 @@ def setting(name: str) -> str:
 
 @only_if("github")
 async def test_github() -> None:
-    issue, commit = setting("FORKCAST_LIVE_ISSUE"), setting("FORKCAST_LIVE_COMMIT")
+    issue, commit = setting("LASTFIX_LIVE_ISSUE"), setting("LASTFIX_LIVE_COMMIT")
     real = Real()
     await smoke.check_github(real.parts, print, issue=int(issue), commit=commit)
     real.verify("github")
@@ -65,7 +65,7 @@ async def test_box() -> None:
 
 @only_if("pinecone")
 async def test_pinecone_finds_a_real_failure() -> None:
-    failure = smoke.newest_failure(Path(setting("FORKCAST_LIVE_DATABASE")))
+    failure = smoke.newest_failure(Path(setting("LASTFIX_LIVE_DATABASE")))
     real = Real(failure.mode)
     await smoke.check_pinecone(real.parts, print, failure=failure)
     real.verify("pinecone")
@@ -73,9 +73,9 @@ async def test_pinecone_finds_a_real_failure() -> None:
 
 @only_if("deepgram")
 async def test_deepgram() -> None:
-    clip = await asyncio.to_thread(Path(setting("FORKCAST_LIVE_CLIP")).read_bytes)
+    clip = await asyncio.to_thread(Path(setting("LASTFIX_LIVE_CLIP")).read_bytes)
     real = Real()
-    assert real.parts.transcriber is not None, "set FORKCAST_DEEPGRAM=on"
+    assert real.parts.transcriber is not None, "set LASTFIX_DEEPGRAM=on"
     print((await real.parts.transcriber.transcribe(clip)).text)
     real.verify("deepgram")
 
@@ -83,6 +83,6 @@ async def test_deepgram() -> None:
 @only_if("model")
 async def test_the_model_gateway_answers() -> None:
     real = Real()
-    assert real.config.model_kind is not None, "set FORKCAST_MODEL_KIND"
+    assert real.config.model_kind is not None, "set LASTFIX_MODEL_KIND"
     await real.parts.model.test(real.config.model_kind)
     real.verify("model")

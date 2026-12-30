@@ -19,18 +19,18 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from forkcast.contracts import models as m
-from forkcast.contracts.interfaces import AgentTask, OnLog
-from forkcast.lifecycle import (
+from lastfix.contracts import models as m
+from lastfix.contracts.interfaces import AgentTask, OnLog
+from lastfix.lifecycle import (
     LocalLifecycle,
     local_evaluator,
     local_templates,
     lockfile_digest,
 )
-from forkcast.orchestrator.build import build_engine
-from forkcast.orchestrator.engine import EngineParts, ForkcastEngine
-from forkcast.planner.profile import lastdrop_profile
-from forkcast.security.hashing import sha256_bytes, spec_digest
+from lastfix.orchestrator.build import build_engine
+from lastfix.orchestrator.engine import EngineParts, LastFixEngine
+from lastfix.planner.profile import lastdrop_profile
+from lastfix.security.hashing import sha256_bytes, spec_digest
 
 from tests.unit.test_eval_support import REFERENCE, ROOT, head, needs_git
 from tests.unit.test_orchestrator_support import FakePlanModel
@@ -93,7 +93,7 @@ class ScriptedAgent:
 
 @dataclass(frozen=True)
 class Running:
-    engine: ForkcastEngine
+    engine: LastFixEngine
     lifecycle: LocalLifecycle
     experiment_id: str
 

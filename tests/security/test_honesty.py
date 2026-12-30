@@ -3,15 +3,15 @@
 from __future__ import annotations
 
 import pytest
-from forkcast.contracts.models import DemoReport
-from forkcast.rehearsal import NOTICE, WRITTEN_BY
+from lastfix.contracts.models import DemoReport
+from lastfix.rehearsal import NOTICE, WRITTEN_BY
 
 from tests.unit.test_eval_support import ROOT
 
 TEXTS = [
     *("README.md", "rehearsal/README.md", "rehearsal/fixes.json", "docs/RUNNING.md"),
     *("docs/LIMITATIONS.md", "docs/DEMO_SCRIPT.md", "docs/EXPERIMENT_PROTOCOL.md"),
-    *(str(p.relative_to(ROOT)) for p in (ROOT / "backend" / "forkcast").rglob("*.py")),
+    *(str(p.relative_to(ROOT)) for p in (ROOT / "backend" / "lastfix").rglob("*.py")),
 ]
 
 

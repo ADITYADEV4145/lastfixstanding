@@ -14,15 +14,15 @@ from typing import Any
 
 import httpx
 import pytest
-from forkcast.compose.calibrate import calibrate, describe, project
-from forkcast.compose.live import Live, Stop
-from forkcast.compose.minds import Minds
-from forkcast.compose.probe import Rig, head_commit
-from forkcast.connectors.gateway import ConnectorFinder
-from forkcast.lifecycle import RuntimeSettings, sprites_evaluator
-from forkcast.lifecycle.assembly import INSTALL_VARIABLES
-from forkcast.settings import Settings
-from forkcast.workers.chat import RequestLog
+from lastfix.compose.calibrate import calibrate, describe, project
+from lastfix.compose.live import Live, Stop
+from lastfix.compose.minds import Minds
+from lastfix.compose.probe import Rig, head_commit
+from lastfix.connectors.gateway import ConnectorFinder
+from lastfix.lifecycle import RuntimeSettings, sprites_evaluator
+from lastfix.lifecycle.assembly import INSTALL_VARIABLES
+from lastfix.settings import Settings
+from lastfix.workers.chat import RequestLog
 
 from tests.integration.test_lastdrop_sprites_mock import HUB, ServiceNetwork, free_ports
 from tests.unit.test_eval_support import ROOT, needs_git
@@ -31,14 +31,14 @@ from tests.unit.test_workers_chat import Endpoint, openai_calls, openai_text
 
 pytestmark = needs_git
 FREE = {
-    "FORKCAST_MODE": "sprites",
-    "FORKCAST_CODING_AGENT": "forkcast-loop",
-    "FORKCAST_MODEL_KIND": "openrouter",
-    "FORKCAST_MODEL": "some/model:free",
-    "FORKCAST_FREE_MODELS": "some/model:free",
-    "FORKCAST_MODEL_METERED": "false",
-    "FORKCAST_PLANNING_USD": "0",
-    "FORKCAST_GITHUB_REPO": "acme/shop",
+    "LASTFIX_MODE": "sprites",
+    "LASTFIX_CODING_AGENT": "lastfix-loop",
+    "LASTFIX_MODEL_KIND": "openrouter",
+    "LASTFIX_MODEL": "some/model:free",
+    "LASTFIX_FREE_MODELS": "some/model:free",
+    "LASTFIX_MODEL_METERED": "false",
+    "LASTFIX_PLANNING_USD": "0",
+    "LASTFIX_GITHUB_REPO": "acme/shop",
 }
 FINDER = """#!/bin/sh
 [ -f "$0.$3" ] || exit 1
@@ -84,7 +84,7 @@ class Desk:
         self.finder.chmod(0o755)
         for name in ("github", "openrouter"):
             self.connect(name)
-        env = {**FREE, "FORKCAST_DATA_DIR": str(tmp_path / "data"), **env}
+        env = {**FREE, "LASTFIX_DATA_DIR": str(tmp_path / "data"), **env}
         settings = Settings.from_env(env)
         end = model or Endpoint(openai_calls(("ready", {"word": "yes"})))
         self.endpoint = end
@@ -144,10 +144,10 @@ async def test_without_a_yes_nothing_is_made_and_no_model_is_asked(
     ("what", "step", "fix"),
     [
         ("token", "[1/", "Make a new token"),
-        ("connector", "[2/", "set its name prefix to forkcast-hub"),
+        ("connector", "[2/", "set its name prefix to lastfix-hub"),
         ("model", "[3/", "Check the connector"),
         ("no tools", "[3/", "Check the connector"),
-        ("planning", "[3/", "Set FORKCAST_PLANNING_USD"),
+        ("planning", "[3/", "Set LASTFIX_PLANNING_USD"),
         ("capacity", "[4/", "When something"),
     ],
 )
@@ -163,7 +163,7 @@ async def test_it_stops_at_the_first_failure_with_a_fix(
     if what == "no tools":
         model = Endpoint(openai_text("yes"))
     if what == "planning":
-        more = {"FORKCAST_PLANNING_USD": ""}
+        more = {"LASTFIX_PLANNING_USD": ""}
     if what == "capacity":
         fake.plan("POST", "/sprites", refusal(402, "free_plan_limit"))
     desk = Desk(tmp_path, rig, model, **more)
@@ -183,15 +183,15 @@ async def test_a_program_in_the_candidate_needs_a_connector_closed_to_the_hub(
     desk = Desk(
         tmp_path,
         rig,
-        FORKCAST_CODING_AGENT="claude-code",
-        FORKCAST_MODEL_KIND="openrouter",
+        LASTFIX_CODING_AGENT="claude-code",
+        LASTFIX_MODEL_KIND="openrouter",
     )
     with pytest.raises(Stop) as caught:
         await desk.live.connectors()
-    assert "admits forkcast-hub" in caught.value.problem and "fcx-cand-" in caught.value.fix
-    desk = Desk(tmp_path, rig, FORKCAST_CODING_AGENT="claude-code")
+    assert "admits lastfix-hub" in caught.value.problem and "lfx-cand-" in caught.value.fix
+    desk = Desk(tmp_path, rig, LASTFIX_CODING_AGENT="claude-code")
     desk.connect("openrouter", False)
-    assert "closed to forkcast-hub, as it should be" in await desk.live.connectors()
+    assert "closed to lastfix-hub, as it should be" in await desk.live.connectors()
 
     class Planner:
         model_id: str | None = "some-model"
@@ -215,7 +215,7 @@ async def test_a_hub_that_cannot_be_reached_names_the_setting(
     fake.aliases[HUB] = f"http://127.0.0.1:{free_ports(1)[0]}"
     desk = Desk(tmp_path, rig)
     assert not await desk.live.run(yes=True)
-    host = "FORKCAST_INTERNAL_HOSTS=authoriser--forkcast-hub.sprite.internal"
+    host = "LASTFIX_INTERNAL_HOSTS=authoriser--lastfix-hub.sprite.internal"
     assert "[6/8]" in desk.text and host in desk.text
     assert fake.sprites == {}
 

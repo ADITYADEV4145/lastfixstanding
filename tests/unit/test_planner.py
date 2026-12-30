@@ -8,9 +8,9 @@ from typing import Any
 
 import httpx
 import pytest
-from forkcast.contracts import models as m
-from forkcast.planner.models import CliPlanModel, MessagesPlanModel
-from forkcast.planner.planner import (
+from lastfix.contracts import models as m
+from lastfix.planner.models import CliPlanModel, MessagesPlanModel
+from lastfix.planner.planner import (
     MAX_REPAIRS,
     HypothesisDraft,
     ModelBudgetError,
@@ -20,8 +20,8 @@ from forkcast.planner.planner import (
     PlanRejected,
     near_duplicates,
 )
-from forkcast.planner.profile import ApprovedRequirement
-from forkcast.workers.adapters import CliOptions
+from lastfix.planner.profile import ApprovedRequirement
+from lastfix.workers.adapters import CliOptions
 from test_orchestrator_support import COMMIT, IDEAS, FakeEvaluator, FakePlanModel, plan_json
 from test_orchestrator_support import profile as fake_profile
 

@@ -3,7 +3,7 @@ import type {
   CaseResult,
   ComparisonView,
   ExperimentView,
-  ForkcastEvent,
+  LastFixEvent,
   Timeline,
   Verdict,
   WorkloadCase,
@@ -41,9 +41,9 @@ const stageNames: Record<StageId, string> = {
 };
 const stageOrder = Object.keys(stageNames) as StageId[];
 
-const isResult = (e: ForkcastEvent) => e.type === "evaluation.case.completed";
+const isResult = (e: LastFixEvent) => e.type === "evaluation.case.completed";
 
-export function columnsOf(cases: WorkloadCase[], events: ForkcastEvent[]): Column[] {
+export function columnsOf(cases: WorkloadCase[], events: LastFixEvent[]): Column[] {
   const first = new Map<unknown, number>();
   for (const e of events)
     if (isResult(e) && !first.has(e.data?.case_id)) first.set(e.data?.case_id, e.seq);
@@ -142,12 +142,12 @@ export function countWords(marks: Mark[]): string {
 export function runOf(
   view: ExperimentView,
   comparison: ComparisonView | null,
-  events: ForkcastEvent[],
+  events: LastFixEvent[],
   seen: number | null = null,
 ): Run {
   const whole = seen === null;
   const shown = whole ? events : events.slice(0, seen);
-  const has = (type: ForkcastEvent["type"], id?: string) =>
+  const has = (type: LastFixEvent["type"], id?: string) =>
     shown.some((e) => e.type === type && (id === undefined || e.candidate_id === id));
   const columns = columnsOf(comparison?.cases ?? view.spec.initial_cases, events);
   const groups = stagesOf(columns);
@@ -172,7 +172,7 @@ export function runOf(
       .filter((e) => e.type === "sprite.forked" && e.candidate_id === lane.id && roles.includes(String(e.data?.role)))
       .map((e) => {
         const own = events.filter((r) => isResult(r) && r.candidate_id === lane.id);
-        const at = (r: ForkcastEvent) => indexOf.get(String(r.data?.case_id)) ?? -1;
+        const at = (r: LastFixEvent) => indexOf.get(String(r.data?.case_id)) ?? -1;
         const next = own.find((r) => r.seq > e.seq);
         const index = next ? at(next) : -1;
         // Lanes may take the tests of a group in another order, so a fork made for the group

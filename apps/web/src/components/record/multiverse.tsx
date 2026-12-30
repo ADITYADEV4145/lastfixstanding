@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { CandidateState, ComparisonView, ExperimentView, ForkcastEvent } from "@/api/types";
+import type { CandidateState, ComparisonView, ExperimentView, LastFixEvent } from "@/api/types";
 import { useMedia } from "@/hooks/use-media";
 import { sideBySide } from "@/lib/facts";
 import { formatMoment, formatSeconds, formatSpan, joinWords, plural } from "@/lib/format";
@@ -178,7 +178,7 @@ export function Multiverse({
 }: {
   view: ExperimentView;
   comparison: ComparisonView | null;
-  events: ForkcastEvent[];
+  events: LastFixEvent[];
   href: TestLink;
 }) {
   const wide = useMedia(ROOM_FOR_DRAWING);

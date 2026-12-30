@@ -10,7 +10,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from forkcast.evaluation import AuthoriserChannel, ProcessAuthoriserProvider
+from lastfix.evaluation import AuthoriserChannel, ProcessAuthoriserProvider
 
 from tests.unit.test_eval_support import local_sandbox
 

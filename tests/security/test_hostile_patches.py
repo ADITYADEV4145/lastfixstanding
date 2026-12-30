@@ -5,8 +5,8 @@ from __future__ import annotations
 import hashlib
 
 import pytest
-from forkcast.contracts.models import PatchArtifact, PatchValidation
-from forkcast.evaluation import DirectorySource, LastDropEvaluator, PatchError, parse_patch
+from lastfix.contracts.models import PatchArtifact, PatchValidation
+from lastfix.evaluation import DirectorySource, LastDropEvaluator, PatchError, parse_patch
 
 from tests.unit.test_eval_support import BASE, ROOT, make_spec
 
