@@ -20,9 +20,8 @@
   },
   "dependencies": {
     "@fontsource/b612": "6.0.0",
-    "@fontsource/b612-mono": "6.0.0",
     "@fontsource/barlow-condensed": "6.0.1",
-    "@xyflow/react": "13.1.0",
+    "@fontsource/jetbrains-mono": "6.0.1",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1"

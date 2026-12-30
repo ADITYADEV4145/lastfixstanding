@@ -1,8 +1,10 @@
 import type { ApiError } from "@/api/client";
+import { NAME } from "@/lib/brand";
+import { VerdictGlyph } from "./glyphs";
 
 export function Loading({ what }: { what: string }) {
   return (
-    <p role="status" className="py-10 text-dim">
+    <p role="status" className="later py-10 text-dim">
       <span className="working">Loading {what}…</span>
     </p>
   );
@@ -10,9 +12,10 @@ export function Loading({ what }: { what: string }) {
 
 export function Problem({ error, retry }: { error: ApiError; retry?: () => void }) {
   return (
-    <div role="alert" className="max-w-2xl border-l-4 border-fail bg-panel px-5 py-4">
-      <p className="font-bold">
-        {error.offline ? "The Forkcast server did not answer" : "That did not work"}
+    <div role="alert" className="max-w-2xl border-t border-fail pt-4">
+      <p className="flex items-center gap-2 font-bold">
+        <VerdictGlyph verdict="fail" />
+        {error.offline ? `The ${NAME} server did not answer` : "That did not work"}
       </p>
       <p className="mt-1 text-dim">
         {error.offline ? "Check your connection, or whether the server is running." : error.message}
@@ -28,7 +31,7 @@ export function Problem({ error, retry }: { error: ApiError; retry?: () => void 
 
 export function Nothing({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
-    <div className="max-w-2xl border-l-4 border-edge bg-panel px-5 py-4">
+    <div className="max-w-2xl">
       <p className="font-bold">{title}</p>
       {children && <div className="mt-1 text-dim">{children}</div>}
     </div>
@@ -46,20 +49,20 @@ export function Heading({
 }) {
   return (
     <div className="mb-4">
-      <h2 id={id} className="figure text-[1.75rem]">
+      <h2 id={id} className="figure text-head-m">
         {children}
       </h2>
-      {note && <p className="mt-2 max-w-[68ch] text-dim">{note}</p>}
+      {note && <p className="mt-1 max-w-[68ch] text-dim">{note}</p>}
     </div>
   );
 }
 
 export function Facts({ rows }: { rows: [string, React.ReactNode][] }) {
   return (
-    <dl className="grid grid-cols-1 border-b border-rule sm:grid-cols-[minmax(8rem,auto)_minmax(0,1fr)]">
+    <dl className="grid grid-cols-1 border-b border-rule sm:grid-cols-[minmax(8.5rem,fit-content(15rem))_minmax(0,1fr)]">
       {rows.map(([name, value]) => (
         <div key={name} className="contents">
-          <dt className="border-t border-rule pt-2 text-sm leading-6 text-dim sm:pr-8 sm:pb-2">{name}</dt>
+          <dt className="border-t border-rule pt-2 text-note leading-6 text-dim sm:pr-4 sm:pb-2">{name}</dt>
           <dd className="min-w-0 pb-2 sm:border-t sm:border-rule sm:pt-2">
             {value}
           </dd>
@@ -70,5 +73,5 @@ export function Facts({ rows }: { rows: [string, React.ReactNode][] }) {
 }
 
 export const Code = ({ children }: { children: React.ReactNode }) => (
-  <code className="font-mono text-[0.8125rem] break-all">{children}</code>
+  <code className="font-mono text-note [overflow-wrap:anywhere]">{children}</code>
 );

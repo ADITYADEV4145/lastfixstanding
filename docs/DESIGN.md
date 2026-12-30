@@ -26,29 +26,53 @@ Forkcast should read as a laboratory record, not a dashboard. The page has one j
 - With reduced motion, playing goes from one finished picture to the next every five seconds.
 - The recorded-run bar and the rehearsal label stay in view the whole time.
 
-## Tokens
+## The system
 
-All tokens are in `apps/web/src/app/globals.css`.
+Small on purpose. All of it is in `apps/web/src/app/globals.css`, and the defaults of Tailwind for size and colour are switched off, so a size or colour outside this list does not compile.
 
-| Use | Colour | Second cue |
+**Type.** Three sizes for text, five for headings and figures.
+
+| Token | Size | For |
+| --- | --- | --- |
+| `text-note` | 13 / 20 | captions, secondary facts, code |
+| `text-body` | 15 / 24 | everything that is read |
+| `text-lead` | 18 / 28 | the paragraph under a large heading |
+| `text-head-s` | 24 | the result of a lane, a box title |
+| `text-head-m` | 32 | page titles inside the evidence, section titles |
+| `text-head-l` | 44 | a decision, a measured figure |
+| `text-head-xl` | 68 | one moment of the replay |
+| `text-head-2xl` | 96, or 80 on a low screen | the first sentence of the site |
+
+B612 for text, Barlow Condensed for headings and measured figures, JetBrains Mono for code and identifiers, without ligatures. Round brackets come from JetBrains Mono everywhere, because the ones in B612 look square. All are bundled, since the server allows no outside host.
+
+**Space.** 4, 8, 12, 16, 24, 40, 64, 96. Inside a thing 4 to 12, between things 16 and 24, between sections 40 and 64, between the parts of the home page 96.
+
+**Colour.** One job each.
+
+| Job | Colour | Second cue |
 | --- | --- | --- |
 | Page, panel, raised | `#0f141c`, `#161d28`, `#1e2734` | |
+| Lines between things, borders of controls | `#2d3848`, `#738197` | |
 | Text, secondary text | `#ece8dd`, `#a9b3c1` | |
-| Timeline 0 (no fix) | `#93a1b5` | letter 0, solid line |
+| The saved computer and everything taken from it | `#ece8dd` | frame, thin line |
+| Timeline 0, no fix | `#93a1b5` | letter 0, solid line |
 | Timeline A | `#58a6e0` | letter A, solid line |
 | Timeline B | `#845cd4` | letter B, dashed line |
 | Timeline C | `#d077b8` | letter C, dotted line |
 | Pass | `#62c48a` | tick in a circle, word |
-| Unknown, not supported, could not run, rehearsal | `#e3b24d` | its own shape, word |
-| Fail | `#f5735f` | cross in a square, word |
+| Not known, could not run, rehearsal | `#e3b24d` | its own shape, word |
+| Fail | `#f5735f`, on `#3a1a1b` | cross in a square, word |
+| Lines added, lines removed | `#14301f`, `#38191b` | plus, minus |
 
-Red appears for failures and nothing else. A timeline keeps its letter and line on every screen. `test/contrast.test.ts` computes the contrast of each pair from the stylesheet: 4.5 for text, 3 for marks and control borders. A and C are close for people with deuteranopia, so the letter and line pattern are required, not decoration.
+`test/contrast.test.ts` computes the contrast of each pair from the stylesheet: 4.5 for text, 3 for marks and control borders. A and C are close for people with deuteranopia, so the letter and the line pattern are required, not decoration.
 
-There is a colour called `base`, so Tailwind's `text-base` sets that colour and not a size. Write the size out.
+**Lanes.** A timeline looks the same everywhere: its letter in a frame, its line, one column for each test. A pass is a quiet tick in the colour of the lane. A failure is a red block, one bar for each trial. The line of a fix stops at the test that broke it, and what ran after that is hollow and grey. `components/lines/` draws all of it: the branching view, the board of the home page, the phone version, and the strips in the list of experiments.
 
-Type: B612 for text and B612 Mono for identifiers, both drawn for cockpit displays, and Barlow Condensed for headings and measured figures. All are bundled through Fontsource because the server allows no outside host.
+**States.** A result carries its verdict glyph and no box. An error is a glyph, a sentence and a red rule above it. An empty place is plain text. The only boxed panels are the approval, because it lets money be spent, and the saved computer, because it is a box. A coloured edge means a timeline or the chosen row and nothing else.
 
-Corners are square, there are no shadows or gradients, and lines separate things before boxes do. The only boxed panels are the approval, because it lets money be spent, and the saved computer, because it is a box.
+**Motion.** Something moves only when something happened: a line grows to the test that just finished, a mark lands where its result belongs. 200 to 700 ms, no bounce, nothing that loops except the head of a line whose fork is working right now. With reduced motion everything is simply there.
+
+**Shape.** Square corners, no shadows, no gradients. Lines separate things before boxes do. Controls are 44 pixels high, links that stand alone too.
 
 ## Honesty rules in the interface
 
