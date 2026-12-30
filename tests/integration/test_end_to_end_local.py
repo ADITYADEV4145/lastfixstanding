@@ -171,6 +171,15 @@ class Finished:
     def verdicts(self, candidate: str) -> dict[str, m.Verdict]:
         return {r.case_id: r.verdict for r in self.results if r.candidate_id == candidate}
 
+    def broken(self, candidate: str, case_id: str) -> set[m.InvariantId]:
+        return {
+            i.invariant
+            for r in self.results
+            if (r.candidate_id, r.case_id) == (candidate, case_id)
+            for i in r.invariants
+            if i.verdict is m.Verdict.FAIL
+        }
+
 
 async def finish(root: Path, *patches: str) -> Finished:
     began = time.monotonic()
@@ -210,6 +219,15 @@ def done(scratch: Path) -> Finished:
     return asyncio.run(finish(scratch, DECREMENT, LOCK, LEASE))
 
 
+def test_the_baseline_shows_each_of_its_defects(done: Finished) -> None:
+    for case_id in ("flash-sale", "flash-sale-two-workers", "steady-sale"):
+        assert m.InvariantId.SALES_WITHIN_STOCK in done.broken("control", case_id)
+    for case_id in ("double-click", "retry-after-timeout"):
+        assert m.InvariantId.IDEMPOTENT_REQUESTS in done.broken("control", case_id)
+    for case_id in ("declined-then-next-buyer", "authoriser-outage"):
+        assert done.verdicts("control")[case_id] is m.Verdict.PASS
+
+
 def test_the_counterexample_beats_the_fix_that_passed_every_fixed_case(done: Finished) -> None:
     fixed = {c.case_id for c in done.view.spec.initial_cases}
     verdicts = done.verdicts(DECREMENT)
@@ -218,13 +236,7 @@ def test_the_counterexample_beats_the_fix_that_passed_every_fixed_case(done: Fin
     assert found and all(DECREMENT in f["candidate_ids"] for f in found)
     crashes = {c.case_id for c in done.view.generated_cases if c.params.restart_during_auth}
     assert {f["case_id"] for f in found if f["candidate_ids"] == [DECREMENT]} <= crashes
-    broken = {
-        i.invariant
-        for r in done.results
-        if r.candidate_id == DECREMENT and r.case_id in crashes
-        for i in r.invariants
-        if i.verdict is m.Verdict.FAIL
-    }
+    broken = set().union(*(done.broken(DECREMENT, case_id) for case_id in crashes))
     assert broken == {m.InvariantId.STOCK_RECONCILES}
     assert done.view.decision and done.view.decision.counterexample_found
 
@@ -332,6 +344,7 @@ async def test_no_winner_when_every_fix_is_wrong(scratch: Path) -> None:
     assert decision.outcome is m.DecisionOutcome.NO_WINNER
     assert decision.recommended_candidate is None and decision.recommended_patch_id is None
     assert not any(r.origin is m.CaseOrigin.HELDOUT for r in result.results)
+    assert result.broken(VOID, "double-click") == {m.InvariantId.CHARGES_MATCH_ORDERS}
     assert left_on_disk(result.root) == [] and processes_under(result.root) == []
     print(f"\ntwo wrong candidates, {len(result.results)} trials in {result.seconds:.0f} s")
 

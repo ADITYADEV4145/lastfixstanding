@@ -112,28 +112,11 @@ async def test_the_baseline_oversells_twenty_times_out_of_twenty(checkout: Check
     assert {r.orders_committed for r in results} == {20}
 
 
-async def test_the_other_baseline_defects(checkout: Checkout) -> None:
-    cases = [c for c in evaluator().initial_cases() if not c.case_id.startswith("flash-sale")]
-    results = {r.case_id: r for r in await run(checkout(), cases, make_spec(trials=1))}
-    assert InvariantId.SALES_WITHIN_STOCK in broken(results["steady-sale"])
-    for case_id in ("double-click", "retry-after-timeout"):
-        assert InvariantId.IDEMPOTENT_REQUESTS in broken(results[case_id])
-    for case_id in ("declined-then-next-buyer", "authoriser-outage"):
-        assert results[case_id].verdict is Verdict.PASS
-
-
 async def test_one_transaction_around_everything_is_correct_too(checkout: Checkout) -> None:
     """The other fixes are judged in full in test_end_to_end_local.py."""
     cases = pick("flash-sale-two-workers", "double-click", "heldout-crash-with-spare-stock")
     results = await run(checkout("one", "single-transaction"), cases, make_spec(trials=1))
     assert [r.verdict for r in results] == [Verdict.PASS] * 3
-
-
-async def test_voiding_a_shared_charge_is_noticed(checkout: Checkout) -> None:
-    results = await run(
-        checkout("void", "void-on-conflict"), pick("double-click"), make_spec(trials=1)
-    )
-    assert broken(results[0]) == {InvariantId.CHARGES_MATCH_ORDERS}
 
 
 async def test_repeated_runs_start_from_the_same_state(checkout: Checkout) -> None:

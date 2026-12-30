@@ -145,21 +145,6 @@ async def prepared_on_the_mock(
     return builder, fork
 
 
-async def test_mocked_sprites_template_closes_the_network_before_the_checkpoint(
-    tmp_path: Path, repo: Path
-) -> None:
-    fake = FakeSprites(tmp_path / "fake")
-    fake.root.mkdir()
-    commit = make_repo(repo)
-    _, fork = await prepared_on_the_mock(fake, repo, commit)
-    calls = [(m, p.rsplit("/", 1)[-1], b) for m, p, b in fake.requests]
-    saved = [p for _, p, _ in calls].index("checkpoint")
-    policies = [b["rules"] for _, p, b in calls[:saved] if p == "network"]
-    assert policies[0][0] == {"include": "package-registries"}
-    assert policies[-1] == [{"domain": "*", "action": "deny"}]
-    assert fork.role == "evaluation"
-
-
 class ToLoopback(httpx.AsyncHTTPTransport):
     """Stands in for Fly.io's service addresses."""
 
@@ -174,12 +159,21 @@ class ToLoopback(httpx.AsyncHTTPTransport):
         return await super().handle_async_request(request)
 
 
-async def test_mocked_sprites_runtime_starts_crashes_and_reads_state(
+def closed_before_the_checkpoint(fake: FakeSprites) -> bool:
+    paths = [p.rsplit("/", 1)[-1] for _, p, _ in fake.requests]
+    before = fake.requests[: paths.index("checkpoint")]
+    opened, closed = [b["rules"] for _, p, b in before if p.endswith("/network")]
+    deny_all = [{"domain": "*", "action": "deny"}]
+    return opened[0] == {"include": "package-registries"} and closed == deny_all
+
+
+async def test_mocked_sprites_build_a_closed_template_and_run_the_application(
     tmp_path: Path, repo: Path, unused_tcp_port: int
 ) -> None:
     fake = FakeSprites(tmp_path / "fake")
     fake.root.mkdir()
     builder, fork = await prepared_on_the_mock(fake, repo, make_repo(repo))
+    assert closed_before_the_checkpoint(fake)
     life = builder._lifecycle
     asked: list[str] = []
 

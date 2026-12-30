@@ -45,8 +45,8 @@ FAKE = m.ExecutionMode.FAKE
 
 def tree_of(folder: Path) -> str:
     digest = hashlib.sha256()
-    for path in sorted(folder.rglob("*")):
-        if path.is_file() and ".git" not in path.relative_to(folder).parts:
+    for path in sorted((folder / "demo").rglob("*")):
+        if path.is_file():
             digest.update(f"{path.relative_to(folder)}\0".encode() + path.read_bytes())
     return digest.hexdigest()
 
@@ -193,7 +193,7 @@ class FakeTemplates:
         (root / APP / "main.py").write_text(BASELINE)
         (root / APP / "authoriser_client.py").write_text("AUTHORISER = True\n")
         for args in (
-            ["init", "-q"],
+            ["init", "-q", "--template="],
             ["add", "-A"],
             ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base"],
         ):
