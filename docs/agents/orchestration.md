@@ -86,7 +86,7 @@ It needed `install_env` with this machine's certificate settings for the templat
 
 - No command in the adapter table has met a real provider. Expect one round of adjustment, mostly around authentication.
 - Fly.io's exec limit is 10 minutes and `per_worker_seconds` allows 15. Keep the budget at 600 or less on Sprites.
-- Three trials of every case took too long to try here. One trial for two candidates takes about 90 s on this machine, so three trials should fit in the default 15 minutes, but measure it on Sprites before recording.
+- Only one trial for each case was run in that check, never three. One trial for two candidates takes about 90 s on this machine, so three trials should fit in the default 15 minutes, but measure it on Sprites before recording.
 - The near-duplicate check compares words, not mechanisms.
 - Planning calls a model before approval. It is an owner action with its own budget check, but it is not covered by the plan's approval.
 
