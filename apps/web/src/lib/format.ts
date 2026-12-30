@@ -1,0 +1,70 @@
+export const NOT_MEASURED = "not measured";
+
+const day = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+const clock = new Intl.DateTimeFormat("en-GB", {
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "UTC",
+});
+const clockSeconds = new Intl.DateTimeFormat("en-GB", {
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  timeZone: "UTC",
+});
+
+const date = (value: string | null | undefined) => {
+  const parsed = value ? new Date(value) : null;
+  return parsed && !Number.isNaN(parsed.getTime()) ? parsed : null;
+};
+
+export function formatMoment(value: string | null | undefined): string {
+  const at = date(value);
+  return at ? `${day.format(at)}, ${clock.format(at)} UTC` : "time not recorded";
+}
+
+export function formatClock(value: string | null | undefined): string {
+  const at = date(value);
+  return at ? clockSeconds.format(at) : "--:--:--";
+}
+
+export function formatSpan(from?: string | null, to?: string | null): string {
+  const start = date(from);
+  const end = date(to);
+  return start && end ? formatSeconds((end.getTime() - start.getTime()) / 1000) : NOT_MEASURED;
+}
+
+export function formatSeconds(seconds: number): string {
+  if (seconds < 1) return `${Math.round(seconds * 1000)} ms`;
+  if (seconds < 60) return `${seconds < 10 ? seconds.toFixed(1) : Math.round(seconds)} s`;
+  const whole = Math.round(seconds);
+  const rest = whole % 60;
+  return rest ? `${Math.floor(whole / 60)} min ${rest} s` : `${whole / 60} min`;
+}
+
+export function formatNumber(value: number | null | undefined, unit = ""): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return NOT_MEASURED;
+  const digits = Number.isInteger(value) || Math.abs(value) >= 100 ? 0 : 1;
+  const text = value.toLocaleString("en-US", { maximumFractionDigits: digits });
+  return unit ? `${text} ${unit}` : text;
+}
+
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+export const shortHash = (hash: string, length = 10) => hash.slice(0, length);
+
+export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+export function joinWords(items: string[]): string {
+  if (items.length < 2) return items.join("");
+  return `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+}
