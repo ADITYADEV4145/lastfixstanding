@@ -21,7 +21,7 @@ interface versions: contracts 1.1.0, evaluator lastdrop-1.1.0+a56efe12f9fa, both
 | One till | 35 | there are two processes, 25 of 30 times |
 | Pay, then refund the losers | 24 | a request is repeated, all 36 times |
 
-- With two processes the lock often fails in one or two trials of three. The page says so. Few buyers and copies make the outcome a matter of timing.
+- With two processes the lock depends on which process gets a request. In 12 combinations it failed in only one or two trials of three, and the page says so. "Break the lock" is recorded as 0 of 3. Measured again ten times, it broke every time, in 25 of 30 trials. The other five cells of the test gave the same figures five times in a row.
 - Surviving is about the seven rules, not about selling well. With five buyers, two items each and a double click, "Take stock, then pay" sells two or four of its five items, because copies of a request hold stock while others are told that it is sold out. No rule forbids that.
 
 ## Commands
@@ -32,6 +32,8 @@ uv run python -m lastfix.grid measure --machine "4 shared cores, Linux"
 ```
 
 `measure` writes each trial to `var/grid.jsonl` and goes on from there after a stop. Remove that file to start over. It exports the shop from the commit that was current when it started.
+
+A replay returns 0 when a fix broke or survived as recorded, and says so when single trials differ.
 
 ## When it has to be measured again
 

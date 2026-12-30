@@ -277,6 +277,7 @@ function Evidence({ grid, fix, trials, workload }: { grid: Grid; fix: GridFix; t
         <Command>{replayCommand(workload.case_id, fix.fix_id)}</Command>
         <p className="mt-1 text-note text-dim">
           In a checkout of the repository. It takes a few seconds and compares the result with this one.
+          A single trial can end differently where a collision depends on timing, as with the lock.
         </p>
       </div>
       {fix.patch ? (

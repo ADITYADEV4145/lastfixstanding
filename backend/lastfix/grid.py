@@ -367,6 +367,13 @@ def _figures(trial: Trial) -> str:
     )
 
 
+def _fate(verdicts: Sequence[Verdict]) -> str:
+    """The word on the page. One failed trial breaks a fix, and surviving takes all of them."""
+    if Verdict.FAIL in verdicts:
+        return "broke"
+    return "survived" if set(verdicts) == {Verdict.PASS} else "could not be measured"
+
+
 async def replay(case_id: str, fix_id: str) -> int:
     grid = load()
     case = next((c for c in grid.cases if c.case_id == case_id), None)
@@ -390,9 +397,14 @@ async def replay(case_id: str, fix_id: str) -> int:
         print(f"\ntrial {new.trial}, seed {new.seed}")
         print(f"  now       {new.verdict.value}: {_figures(new)}")
         print(f"  recorded  {old.verdict.value}: {_figures(old)}")
-    same = [t.verdict for t in recorded] == [r.verdict for r in results]
-    print("\nThe verdicts are the same." if same else "\nThe verdicts differ.")
-    return 0 if same else 1
+    was, now = _fate([t.verdict for t in recorded]), _fate([r.verdict for r in results])
+    if was != now:
+        print(f"\nThe result differs: it {was} then and {now} now.")
+        return 1
+    print(f"\nThe result is the same: it {now}.")
+    if [t.verdict for t in recorded] != [r.verdict for r in results]:
+        print("Single trials came out differently, because this collision depends on timing.")
+    return 0
 
 
 def main() -> int:

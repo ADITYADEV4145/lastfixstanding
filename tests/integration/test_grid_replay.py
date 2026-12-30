@@ -14,11 +14,10 @@ pytestmark = needs_git
 
 GRID = load()
 
-# Each kind of failure once, and the fix that is left. All of them end the same way every time.
+# One of each kind, and the fix that is left. These end the same way in every trial.
 SAMPLE = [
     ("15-buyers-one-each", CONTROL),
     ("15-buyers-one-each-crash", "take-then-pay"),
-    ("15-buyers-one-each-two-processes", "one-till"),
     ("15-buyers-one-each-sent-twice", "pay-then-refund"),
     ("15-buyers-one-each-sent-twice-crash-two-processes", "hold-then-confirm"),
     ("5-buyers-two-each-sent-again", "hold-then-confirm"),
@@ -46,6 +45,24 @@ def test_the_command_on_the_page_gives_the_recorded_result(case_id: str, fix_id:
             in line
         )
     assert "has changed since" not in done.stdout
+
+
+def test_the_lock_breaks_again_with_two_processes() -> None:
+    """Which process gets a request is up to the system, so a single trial can go well.
+
+    Measured again ten times, 25 of 30 trials failed and none of the ten runs passed in full.
+    """
+    case_id, fix_id = "15-buyers-one-each-two-processes", "one-till"
+    done = subprocess.run(  # noqa: S603
+        [sys.executable, "-m", "lastfix.grid", "replay", case_id, fix_id],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "it broke" in done.stdout
+    assert "2 orders, -1 left, 2 charged" in done.stdout
 
 
 def test_the_command_refuses_a_case_that_is_not_in_the_file() -> None:
