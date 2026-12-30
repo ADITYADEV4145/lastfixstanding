@@ -87,7 +87,7 @@ Patch size then decides, if it differs. If it does not, the result is a tie. The
 
 The baseline's speed counts only when the baseline passes every case. Then a candidate has to beat it by the noise floor and without any overlap. A baseline that oversells is no speed target.
 
-Times move with the machine. The unchanged baseline had a p95 between 166 and 436 ms in different runs on this shared machine. The leased reservation came out at 210, 247 and 354 ms in three runs of the same patch. A small lead means little, and an overlap of trials means nothing.
+Times move with the machine. The unchanged baseline had a p95 between 166 and 436 ms in different runs on this shared machine. The leased reservation came out at 210, 247 and 354 ms in three runs of the same patch. A small lead means little, and overlapping trials decide nothing.
 
 ## Patches
 
