@@ -9,6 +9,8 @@ export interface Player {
   index: number | null;
   playing: boolean;
   ended: boolean;
+  /** The visitor asked for less motion. */
+  still: boolean;
   play: () => void;
   pause: () => void;
   step: (by: 1 | -1) => void;
@@ -68,6 +70,7 @@ export function useReplay(frames: Frame[]): Player {
     index,
     playing: playing && index !== null && index < last,
     ended: index !== null && index >= last,
+    still,
     play,
     pause: () => setPlaying(false),
     step,

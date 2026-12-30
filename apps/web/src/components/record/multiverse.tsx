@@ -1,399 +1,283 @@
 "use client";
 
-import {
-  Background,
-  BaseEdge,
-  Controls,
-  type Edge,
-  type EdgeProps,
-  getBezierPath,
-  Handle,
-  type Node,
-  type NodeProps,
-  Position,
-  ReactFlow,
-  type ReactFlowInstance,
-} from "@xyflow/react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { ComparisonView, ExperimentView } from "@/api/types";
+import { useMemo, useState } from "react";
+import type { CandidateState, ComparisonView, ExperimentView, ForkcastEvent } from "@/api/types";
 import { useMedia } from "@/hooks/use-media";
-import { formatMoment, formatSeconds, formatSpan, joinWords, plainText, plural, shortName } from "@/lib/format";
-import {
-  buildGraph,
-  type Graph,
-  type GraphEdge,
-  type GraphNode,
-  isWorking,
-  NODE_HEIGHT,
-  NODE_WIDTH,
-  underPath,
-} from "@/lib/graph";
-import { modeWords } from "@/lib/words";
-import { LaneTag, toneColor, toneDash, VerdictGlyph } from "../glyphs";
+import { sideBySide } from "@/lib/facts";
+import { formatMoment, formatSeconds, formatSpan, joinWords, plural } from "@/lib/format";
+import { type Column, type LaneRun, runOf, tallyOf } from "@/lib/run";
+import { caseName, modeWords, timelineStateWords } from "@/lib/words";
+import { LaneTag, VerdictGlyph } from "../glyphs";
+import { ROOM_FOR_DRAWING } from "../lines/board";
+import { Legend } from "../lines/legend";
+import type { TestLink } from "../lines/parts";
+import { Upright } from "../lines/upright";
+import { Wide } from "../lines/wide";
 import { Code, Facts, Nothing } from "../states";
-import { tally } from "./case-matrix";
 
-type FlowNode = Node<{ item: GraphNode }, "stage">;
-type FlowEdge = Edge<{ item: GraphEdge }, "link">;
-
-const Measured = () => (
-  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" className="shrink-0">
-    <path d="M1 4.5h12v5H1zM4 4.5v2.5m3-2.5v3.5m3-3.5v2.5" fill="none" stroke="var(--color-base)" strokeWidth="1.5" />
-  </svg>
-);
-
-export function StateMark({ node }: { node: GraphNode }) {
-  if (node.state === "qualified") return <VerdictGlyph verdict="pass" size={14} />;
-  if (node.state === "rejected") return <VerdictGlyph verdict="fail" size={14} />;
-  if (node.state === "measured") return <Measured />;
-  if (node.state === "error") return <VerdictGlyph verdict="infra_error" size={14} />;
-  const color = node.lane ? toneColor[node.lane.tone] : "var(--color-base)";
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 14 14"
-      aria-hidden="true"
-      className={`shrink-0 ${isWorking(node.state) ? "working" : ""}`}
-    >
-      <circle
-        cx="7"
-        cy="7"
-        r="5"
-        fill={isWorking(node.state) || node.kind === "saved" ? color : "none"}
-        stroke={color}
-        strokeWidth="2"
-      />
-    </svg>
-  );
+interface Node {
+  id: string;
+  title: string;
+  note: string;
+  state: string;
+  verdict: "pass" | "fail" | "infra_error" | null;
+  lane: LaneRun | null;
 }
 
-export function StageBody({ node, selected }: { node: GraphNode; selected: boolean }) {
-  return (
-    <div
-      className={`flex flex-col justify-between border bg-panel px-3 py-2 text-left ${
-        selected ? "border-paper" : "border-rule"
-      }`}
-      style={{
-        width: NODE_WIDTH,
-        height: NODE_HEIGHT,
-        borderLeft: `4px ${node.lane?.tone === "violet" ? "dashed" : node.lane?.tone === "rose" ? "dotted" : "solid"} ${
-          node.lane ? toneColor[node.lane.tone] : "var(--color-edge)"
-        }`,
-      }}
-    >
-      <div className="flex items-center gap-2">
-        {node.lane && <LaneTag tag={node.lane.tag} tone={node.lane.tone} small />}
-        <span className="line-clamp-2 text-sm leading-tight font-bold">{node.title}</span>
-      </div>
-      <span className="truncate font-mono text-xs text-dim">{shortName(node.subtitle)}</span>
-      <span className="flex items-center gap-2 text-xs">
-        <StateMark node={node} />
-        <span className="truncate">{node.status}</span>
-      </span>
-    </div>
-  );
+/** The fork where a patch is tested is not a proposal, so it passes or fails and is never "rejected". */
+function stateWords(state: CandidateState | null | undefined, testing: boolean): string {
+  if (testing && state === "qualified") return "Passed every test";
+  if (testing && state === "rejected") return "Failed a test";
+  return state ? timelineStateWords[state] : "Not reported";
+}
+const verdictOf = (state: CandidateState | null | undefined): Node["verdict"] =>
+  state === "qualified" ? "pass" : state === "rejected" ? "fail" : state === "error" ? "infra_error" : null;
+
+function nodesOf(view: ExperimentView, lanes: LaneRun[]): Node[] {
+  const words = modeWords[view.spec.mode];
+  const checkpoint = view.checkpoint?.checkpoint_id ?? view.spec.checkpoint_id;
+  return [
+    {
+      id: "saved",
+      title: `The ${words.saved}`,
+      note: checkpoint ?? "",
+      state: checkpoint ? "Saved" : "Not saved yet",
+      verdict: null,
+      lane: null,
+    },
+    ...lanes.flatMap((lane): Node[] => {
+      const { worker, evaluations, id, title } = lane.lane;
+      const control = id === "control";
+      const tester = control ? worker : evaluations.at(-1);
+      const list: Node[] = [];
+      if (lane.written || (worker && !control))
+        list.push({
+          id: `write:${id}`,
+          title,
+          note: lane.written ?? "",
+          state: stateWords(worker?.state, false),
+          verdict: verdictOf(worker?.state),
+          lane,
+        });
+      if (lane.forks.length > 0 || control)
+        list.push({
+          id: `test:${id}`,
+          title: control ? title : `Clean ${lane.forks.length === 1 ? words.one : words.many} for the patch`,
+          note: joinWords(lane.forks.map((f) => f.name)),
+          state: stateWords(tester?.state, true),
+          verdict: control && tester?.state !== "error" ? null : verdictOf(tester?.state),
+          lane,
+        });
+      return list;
+    }),
+  ];
 }
 
-function Stage({ data, selected }: NodeProps<FlowNode>) {
-  return (
-    <>
-      <Handle type="target" position={Position.Left} isConnectable={false} />
-      <StageBody node={data.item} selected={selected} />
-      <Handle type="source" position={Position.Right} isConnectable={false} />
-    </>
-  );
-}
-
-function Link(props: EdgeProps<FlowEdge>) {
-  const { sourceX, sourceY, targetX, targetY, data } = props;
-  const item = data?.item;
-  const [bezier] = getBezierPath(props);
-  const path =
-    item && item.under !== null
-      ? underPath(sourceX, sourceY, targetX, targetY, item.under)
-      : bezier;
-  const patch = item?.kind === "patch";
-  return (
-    <BaseEdge
-      path={path}
-      className={item?.active ? "working" : ""}
-      style={{
-        stroke: patch ? "var(--color-paper)" : toneColor[item?.tone ?? "base"],
-        strokeWidth: patch ? 1.5 : 2.5,
-        strokeDasharray: patch ? "1 5" : toneDash[item?.tone ?? "base"],
-        strokeLinecap: patch ? "round" : "butt",
-      }}
-    />
-  );
-}
-
-const fit = { padding: { x: "28px", y: "24px" }, maxZoom: 1.1 } as const;
-const nodeTypes = { stage: Stage };
-const edgeTypes = { link: Link };
-
-export function toFlow(graph: Graph, selected: string) {
-  const nodes: FlowNode[] = graph.nodes.map((item) => ({
-    id: item.id,
-    type: "stage",
-    position: { x: item.x, y: item.y },
-    width: NODE_WIDTH,
-    height: NODE_HEIGHT,
-    handles: [
-      { type: "target", position: Position.Left, x: 0, y: NODE_HEIGHT / 2, width: 1, height: 1 },
-      {
-        type: "source",
-        position: Position.Right,
-        x: NODE_WIDTH,
-        y: NODE_HEIGHT / 2,
-        width: 1,
-        height: 1,
-      },
-    ],
-    data: { item },
-    selected: item.id === selected,
-    ariaLabel: `${item.lane ? `Timeline ${item.lane.tag}. ` : ""}${item.title}. ${item.subtitle}. ${item.status}.`,
-  }));
-  const edges: FlowEdge[] = graph.edges.map((item) => ({
-    id: item.id,
-    type: "link",
-    source: item.source,
-    target: item.target,
-    data: { item },
-    focusable: false,
-  }));
-  return { nodes, edges };
-}
-
-function Inspector({
+function Details({
   node,
-  graph,
   view,
-  comparison,
+  columns,
 }: {
-  node: GraphNode;
-  graph: Graph;
+  node: Node;
   view: ExperimentView;
-  comparison: ComparisonView | null;
+  columns: Column[];
 }) {
-  const { timeline, lane } = node;
+  const { lane } = node;
+  const testing = node.id.startsWith("test:") || lane?.lane.id === "control";
+  const words = modeWords[view.spec.mode];
   const rows: [string, React.ReactNode][] = [];
-  if (node.kind === "issue") {
-    const { issue } = view.spec;
-    if (issue) {
-      rows.push(["Repository", <Code key="r">{`${issue.repo_owner}/${issue.repo_name}`}</Code>]);
-      rows.push([
-        "Read through",
-        issue.source === "sprites_connector"
-          ? "The Sprites GitHub connector"
-          : "A local file, not GitHub",
-      ]);
-    }
-    rows.push(["Commit", <Code key="c">{view.spec.base_commit}</Code>]);
-  } else if (node.kind === "saved") {
-    rows.push(
-      ["Checkpoint", graph.checkpoint ? <Code key="k">{graph.checkpoint}</Code> : "Not saved yet"],
-      [
-        "Sandbox",
-        graph.savedSandbox ? <Code key="s">{graph.savedSandbox}</Code> : "Name not reported",
-      ],
+  const ids: [string, React.ReactNode][] = [];
+  let about: string;
+  let error: string | null | undefined = null;
+  if (!lane) {
+    about = "The shop, its packages and its data, saved once. Every timeline is a fork of this and none of them can change it.";
+    rows.push(["Where", words.place], ["Saved", view.checkpoint ? formatMoment(view.checkpoint.created_at) : "Time not recorded"]);
+    ids.push(
+      ["Checkpoint", <Code key="k">{view.checkpoint?.checkpoint_id ?? view.spec.checkpoint_id ?? "Not saved yet"}</Code>],
+      ["Name", <Code key="s">{view.template?.name ?? view.checkpoint?.source_sandbox ?? "Not reported"}</Code>],
       ["Commit", <Code key="c">{view.spec.base_commit}</Code>],
       ["Starting data", <Code key="f">{view.spec.fixture_digest}</Code>],
-      ["Where", modeWords[view.spec.mode].place],
     );
-  } else if (timeline && lane) {
-    const run = (view.agent_runs ?? []).find((r) => r.agent_run_id === timeline.agent_run_id);
-    const tested = tally(
-      (comparison?.results ?? []).filter((r) => r.timeline_id === timeline.timeline_id),
-    );
-    rows.push(
-      ["State", node.status],
-      ["Sandbox", timeline.sandbox_name ? <Code key="s">{timeline.sandbox_name}</Code> : "None yet"],
-      ["Sandbox ID", timeline.sandbox_id ? <Code key="i">{timeline.sandbox_id}</Code> : "None yet"],
-      ["Forked from", timeline.checkpoint_id ? <Code key="k">{timeline.checkpoint_id}</Code> : "Not recorded"],
-      ["Timeline ID", <Code key="t">{timeline.timeline_id}</Code>],
-      ["Started", timeline.started_at ? formatMoment(timeline.started_at) : "Not started"],
-      ["Took", timeline.ended_at ? formatSpan(timeline.started_at, timeline.ended_at) : "Not finished"],
-      ["Where", modeWords[timeline.mode].place],
-    );
-    if (run)
+  } else {
+    const { worker, evaluations, patch, hypothesis, id } = lane.lane;
+    const timeline = testing ? (id === "control" ? worker : evaluations.at(-1)) : worker;
+    const run = (view.agent_runs ?? []).find((r) => r.agent_run_id === timeline?.agent_run_id);
+    error = timeline?.error;
+    about = !testing
+      ? (hypothesis?.approach ?? "")
+      : id === "control"
+        ? "A fresh fork of the checkpoint, tested as it is, to measure the bug itself."
+        : view.spec.mode === "sprites"
+          ? "A fresh fork of the checkpoint with only the patch applied. Whatever wrote the patch never had access to it."
+          : "A fresh fork of the checkpoint with only the patch applied, and nothing else from the fork it was written in.";
+    rows.push(["State", node.state], ["Where", words.place]);
+    if (timeline?.started_at) rows.push(["Started", formatMoment(timeline.started_at)]);
+    if (timeline?.ended_at) rows.push(["Until the decision", formatSpan(timeline.started_at, timeline.ended_at)]);
+    if (run && !testing)
       rows.push([
         "Coding agent",
-        `${run.adapter}${run.model ? `, ${run.model}` : ", model not reported"}, ${formatSeconds(run.duration_seconds)}${run.timed_out ? ", ran out of time" : ""}`,
+        run.adapter === "fake"
+          ? "None, a prepared patch was applied"
+          : `${run.adapter}, ${run.model ?? "model not reported"}, ${formatSeconds(run.duration_seconds)}${run.timed_out ? ", ran out of time" : ""}`,
       ]);
-    if (lane.patch && node.kind === "worker")
-      rows.push([
-        "Patch",
-        `${lane.patch.lines_added} added, ${lane.patch.lines_removed} removed in ${joinWords(lane.patch.changed_paths)}`,
-      ]);
-    if (tested.ran) rows.push(["Trials", `${tested.passed} of ${plural(tested.ran, "trial")} passed`]);
-    if (run?.notes) rows.push(["Agent's note", <span key="n" className="whitespace-pre-wrap">{run.notes}</span>]);
+    if (patch && !testing)
+      rows.push(["Patch", `${patch.lines_added} added, ${patch.lines_removed} removed in ${joinWords(patch.changed_paths)}`]);
+    if (testing) {
+      const { ran, passed } = tallyOf(lane.marks);
+      if (ran) rows.push(["Tests", `${passed} of ${ran} passed`]);
+      if (lane.stop) {
+        const column = columns[lane.stop.index];
+        rows.push(["Stopped at", column ? `Test ${column.number}, ${caseName(column.workload)}` : "Not known"]);
+      }
+    }
+    if (run?.notes && !testing) rows.push(["Note", <span key="n" className="whitespace-pre-wrap">{run.notes}</span>]);
+    const forks = testing ? lane.forks.map((f) => f.name) : lane.written ? [lane.written] : [];
+    ids.push(
+      [forks.length > 1 ? "Forks, in order" : "Fork", forks.length ? <span key="s" className="block space-y-1">{forks.map((f) => <span key={f} className="block"><Code>{f}</Code></span>)}</span> : "None yet"],
+      ["Last sandbox ID", timeline?.sandbox_id ? <Code key="i">{timeline.sandbox_id}</Code> : "None yet"],
+      ["Forked from", timeline?.checkpoint_id ? <Code key="k">{timeline.checkpoint_id}</Code> : "Not recorded"],
+      ["Timeline ID", <Code key="t">{timeline?.timeline_id ?? "Not reported"}</Code>],
+    );
   }
   return (
     <div>
-      <h3 className="flex items-center gap-3 text-lg leading-snug font-bold">
-        {lane && <LaneTag tag={lane.tag} tone={lane.tone} />}
-        {node.title}
+      <h3 className="flex items-center gap-3 text-lead font-bold">
+        {lane && <LaneTag tag={lane.lane.tag} tone={lane.lane.tone} />}
+        {lane && testing && lane.lane.id !== "control" ? `${node.title}: ${lane.lane.title}` : node.title}
       </h3>
-      {timeline?.error && (
-        <p className="mt-3 border-l-4 border-hold bg-panel px-4 py-2">{timeline.error}</p>
+      <p className="mt-2 max-w-[68ch] text-dim">{about}</p>
+      {error && (
+        <p className="mt-3 flex max-w-[80ch] items-start gap-2">
+          <span className="mt-1">
+            <VerdictGlyph verdict={node.verdict === "fail" ? "fail" : "infra_error"} />
+          </span>
+          <span className="min-w-0 [overflow-wrap:anywhere]">{error}</span>
+        </p>
       )}
-      <p className="mt-2 mb-4 max-w-[68ch] text-dim">
-        {node.kind === "issue" && plainText(view.spec.issue?.body || view.spec.goal)}
-        {node.kind === "saved" &&
-          "The shop, its packages and its data, saved once. Every timeline is a fork of this and none of them can change it."}
-        {node.kind === "worker" &&
-          (lane?.hypothesis?.approach ?? "The shop with no change, to measure the bug itself.")}
-        {node.kind === "evaluation" &&
-          (lane?.id === "control"
-            ? "A fresh fork of the checkpoint, tested as it is."
-            : "A fresh fork of the checkpoint with only the patch applied. Whatever wrote the patch never had access to it.")}
-      </p>
-      <Facts rows={rows} />
+      <div className="mt-4 grid grid-cols-1 items-start gap-x-14 gap-y-6 lg:grid-cols-2">
+        <Facts rows={rows} />
+        <section aria-label="Identifiers">
+          <Facts rows={ids} />
+        </section>
+      </div>
     </div>
   );
 }
+
+const Dot = ({ active }: { active: boolean }) => (
+  <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" className={`shrink-0 ${active ? "working" : ""}`}>
+    <circle cx="8" cy="8" r="5" fill={active ? "var(--color-paper)" : "none"} stroke="var(--color-edge)" strokeWidth="1.5" />
+  </svg>
+);
 
 export function Multiverse({
   view,
   comparison,
+  events,
+  href,
 }: {
   view: ExperimentView;
   comparison: ComparisonView | null;
+  events: ForkcastEvent[];
+  href: TestLink;
 }) {
-  const wide = useMedia("(min-width: 64rem)");
-  const [asked, setAsked] = useState<"map" | "list" | null>(null);
-  const [selected, setSelected] = useState("saved");
-  const [canvas, setCanvas] = useState<ReactFlowInstance<FlowNode, FlowEdge> | null>(null);
-  const graph = useMemo(() => buildGraph(view), [view]);
-  const flow = useMemo(() => toFlow(graph, selected), [graph, selected]);
-  const layout = wide ? (asked ?? "map") : "list";
-  const node =
-    graph.nodes.find((n) => n.id === selected) ??
-    (layout === "map" ? graph.nodes.find((n) => n.kind === "saved") : undefined);
-  const inspector = node && (
-    <Inspector node={node} graph={graph} view={view} comparison={comparison} />
-  );
-  const count = graph.nodes.length;
-  const frame = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    // Forks keep arriving while an experiment runs, so the view has to make room for them. The
-    // layout is known here, which spares waiting for the new boxes to be measured.
-    const box = frame.current?.getBoundingClientRect();
-    if (!canvas || !box) return;
-    const width = Math.max(...graph.nodes.map((n) => n.x)) + NODE_WIDTH;
-    const zoom = Math.min(1.1, (box.width - 56) / width, (box.height - 48) / graph.height);
-    void canvas.setViewport({
-      x: (box.width - width * zoom) / 2,
-      y: (box.height - graph.height * zoom) / 2,
-      zoom,
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- a change of state must not undo a zoom
-  }, [canvas, count, graph.height, layout]);
+  const wide = useMedia(ROOM_FOR_DRAWING);
+  const [layout, setLayout] = useState<"map" | "list">("map");
+  const [chosen, setChosen] = useState("");
+  const run = useMemo(() => runOf(view, comparison, events), [view, comparison, events]);
+  const nodes = nodesOf(view, run.lanes);
+  const node = nodes.find((n) => n.id === chosen || (chosen === "write:control" && n.id === "test:control"));
   const words = modeWords[view.spec.mode];
-  const forks = graph.nodes.filter((n) => n.timeline).length;
-
+  const forks = run.lanes.reduce((n, l) => n + l.forks.length + (l.written ? 1 : 0), 0);
+  const together = sideBySide(view, events);
+  const picking = { chosen, onPick: (id: string) => setChosen(id === chosen ? "" : id) };
   return (
     <section aria-labelledby="multiverse">
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
+      <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 id="multiverse" className="figure text-[1.75rem]">
-            {forks === 0
-              ? `One ${words.saved}, not forked yet`
-              : `One ${words.saved}, ${plural(forks, "fork")}`}
+          <h2 id="multiverse" className="figure text-head-m">
+            {forks === 0 ? `One ${words.saved}, not forked yet` : `One ${words.saved}, ${plural(forks, "fork")}`}
           </h2>
-          <p className="mt-2 max-w-[68ch] text-dim">
-            A fix is never tested in the fork it was written in. Only its patch, the dotted line,
-            goes on to a clean fork of the same checkpoint.
+          <p className="mt-1 max-w-[76ch] text-dim">
+            A fix is never tested in the fork it was written in. Only its patch goes on, to a clean
+            fork of the same checkpoint.
+            {together && view.spec.hypotheses.length > 1 && ` The fixes were written ${together.peak > 1 ? "side by side, " : ""}${together.words}.`}
           </p>
         </div>
-        {wide && (
-          <div role="group" aria-label="Layout" className="flex">
-            {(["map", "list"] as const).map((name) => (
-              <button
-                key={name}
-                type="button"
-                aria-pressed={layout === name}
-                onClick={() => setAsked(name)}
-                className="button not-first:border-l-0 aria-pressed:bg-paper aria-pressed:font-bold aria-pressed:text-ink"
-              >
-                {name === "map" ? "Map" : "List"}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-      {forks === 0 && (
-        <div className="mb-6">
-          <Nothing title="No forks yet">
-            <p>Each fork appears here when the server reports that it exists.</p>
-          </Nothing>
-        </div>
-      )}
-      {layout === "map" ? (
-        <div className="space-y-8">
-          <div
-            ref={frame}
-            className="border border-rule"
-            style={{ height: Math.min(1040, Math.max(340, graph.height * 1.1 + 70)) }}
-          >
-            <ReactFlow
-              nodes={flow.nodes}
-              edges={flow.edges}
-              nodeTypes={nodeTypes}
-              edgeTypes={edgeTypes}
-              onNodesChange={(changes) => {
-                for (const change of changes)
-                  if (change.type === "select" && change.selected) setSelected(change.id);
-              }}
-              onNodeClick={(_, clicked) => setSelected(clicked.id)}
-              onInit={setCanvas}
-              fitViewOptions={fit}
-              minZoom={0.4}
-              maxZoom={1.6}
-              nodesDraggable={false}
-              nodesConnectable={false}
-              deleteKeyCode={null}
-              preventScrolling={false}
-              zoomOnScroll={false}
-              className="dark"
+        <div role="group" aria-label="Layout" className="flex">
+          {(["map", "list"] as const).map((name) => (
+            <button
+              key={name}
+              type="button"
+              aria-pressed={layout === name}
+              onClick={() => setLayout(name)}
+              className="button not-first:border-l-0 aria-pressed:bg-paper aria-pressed:font-bold aria-pressed:text-ink"
             >
-              <Background gap={24} color="var(--color-rule)" />
-              <Controls showInteractive={false} />
-            </ReactFlow>
-          </div>
-          <div aria-live="polite">{inspector}</div>
+              {name === "map" ? "Map" : "List"}
+            </button>
+          ))}
         </div>
-      ) : (
+      </div>
+      {!run.saved && forks === 0 && (
+        <Nothing title="Nothing has been saved or forked yet">
+          <p>Each fork is drawn here when the server reports that it exists.</p>
+        </Nothing>
+      )}
+      {layout === "map" && (run.saved || forks > 0) && (
+        <>
+          {wide ? (
+            <Wide run={run} view={view} href={href} picking={picking} />
+          ) : (
+            <Upright run={run} view={view} href={href} picking={picking} />
+          )}
+          <div className="mt-6 space-y-2">
+            <Legend run={run} />
+            <p className="text-note text-dim">
+              {wide ? "Left to right" : "Top to bottom"} is the order of the work, not a time scale. Choose a
+              fork for its details, or a test to see what happened in it.
+            </p>
+          </div>
+          <div aria-live="polite">
+            {node && (
+              <div className="mt-8 border-t border-edge pt-6">
+                <Details node={node} view={view} columns={run.columns} />
+              </div>
+            )}
+          </div>
+        </>
+      )}
+      {layout === "list" && (
         <ol className="border-b border-rule">
-          {graph.nodes.map((item) => {
-            const open = item.id === node?.id;
+          {nodes.map((item) => {
+            const open = item.id === chosen;
+            const inner = item.lane && item.id.startsWith("test:") && item.lane.lane.id !== "control";
             return (
-              <li
-                key={item.id}
-                className={`border-t border-rule ${
-                  item.kind === "evaluation" ? "ml-10" : item.kind === "worker" ? "ml-5" : ""
-                }`}
-              >
+              <li key={item.id} className={`border-t border-rule ${inner ? "ml-10" : ""}`}>
                 <button
                   type="button"
                   aria-expanded={open}
-                  onClick={() => setSelected(open ? "" : item.id)}
-                  className={`flex min-h-14 w-full items-center gap-3 px-2 py-2 text-left ${open ? "bg-raise" : "hover:bg-panel"}`}
+                  onClick={() => picking.onPick(item.id)}
+                  className={`flex min-h-14 w-full items-center gap-3 py-2 text-left ${open ? "bg-raise" : "hover:bg-panel"}`}
                 >
-                  {item.lane && <LaneTag tag={item.lane.tag} tone={item.lane.tone} small />}
+                  {item.lane && <LaneTag tag={item.lane.lane.tag} tone={item.lane.lane.tone} size="sm" />}
                   <span className="min-w-0 flex-1">
-                    <span className="block leading-snug font-bold">{item.title}</span>
-                    <span className="block font-mono text-xs break-all text-dim">
-                      {item.subtitle}
-                    </span>
+                    <span className="block leading-5 font-bold">{item.title}</span>
+                    <span className="block font-mono text-note break-words text-dim">{item.note}</span>
                   </span>
-                  <span className="flex max-w-[40%] items-center gap-2 text-sm">
-                    <StateMark node={item} />
-                    {item.status}
+                  <span className="flex max-w-[40%] items-center gap-2 text-note">
+                    {item.verdict ? (
+                      <VerdictGlyph verdict={item.verdict} />
+                    ) : (
+                      <Dot active={["Forking", "Writing the fix", "Being tested"].includes(item.state)} />
+                    )}
+                    {item.state}
                   </span>
                 </button>
-                {open && <div className="px-2 pt-3 pb-6">{inspector}</div>}
+                {open && (
+                  <div className="pt-4 pb-6">
+                    <Details node={item} view={view} columns={run.columns} />
+                  </div>
+                )}
               </li>
             );
           })}

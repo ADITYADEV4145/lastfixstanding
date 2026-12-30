@@ -1,13 +1,13 @@
 import type { CaseResult, DemoReport, PatchText, WorkloadCase } from "@/api/types";
-import { type Progress, stagesOf } from "@/lib/board";
 import { explain, headlineOf } from "@/lib/decision";
 import { type DiffFile, parseDiff } from "@/lib/diff";
-import { joinWords, plainText, shortHash } from "@/lib/format";
+import { joinWords, MINUS, opening, plainText, shortHash } from "@/lib/format";
 import { type Lane, lanesOf } from "@/lib/lanes";
 import { figureOf, ledgerOf } from "@/lib/outcomes";
 import { isRehearsal } from "@/lib/provenance";
 import type { Scene } from "@/lib/replay";
-import { brokenWords, caseName, describeScenario, modeWords } from "@/lib/words";
+import { type Run, worstOf } from "@/lib/run";
+import { brokenWords, caseName, describeScenario, modeWords, scenarioFacts } from "@/lib/words";
 import { LaneTag, VerdictGlyph } from "../glyphs";
 import { Shelf, shelfWidth } from "../shelf";
 import { Code } from "../states";
@@ -20,16 +20,28 @@ const fixes = (lanes: Lane[]) =>
 function Said({ title, children }: { title: React.ReactNode; children?: React.ReactNode }) {
   return (
     <div>
-      <p className="figure text-[2.25rem] text-balance sm:text-[3.25rem] lg:text-[4.25rem] lg:leading-[0.98]">
+      <p className="figure text-head-m text-balance sm:text-head-l lg:text-head-xl low:text-head-l">
         {title}
       </p>
       {children && (
-        <div className="mt-3 max-w-[48ch] space-y-2 text-dim lg:mt-5 lg:text-lg lg:leading-relaxed">
+        <div className="mt-2 max-w-[50ch] space-y-2 text-dim lg:mt-4 lg:text-lead low:mt-2 low:text-body">
           {children}
         </div>
       )}
     </div>
   );
+}
+
+/** How many lines to show so that the last one closes a statement and nothing stays open. */
+function restingPlace(lines: DiffFile["hunks"][number]["lines"], most: number): number {
+  if (lines.length <= most) return lines.length;
+  let open = 0;
+  let best = 0;
+  for (const [i, { kind, text }] of lines.slice(0, most).entries()) {
+    if (kind !== "remove") open += (text.match(/[([{]/g) ?? []).length - (text.match(/[)\]}]/g) ?? []).length;
+    if (open === 0 && text.trim() && !/[:,(\\]$/.test(text.trimEnd())) best = i + 1;
+  }
+  return best > most / 2 ? best : most;
 }
 
 /** The part of a patch that says most about it: a hunk that replaces old lines with new ones. */
@@ -46,7 +58,7 @@ export function excerptOf(files: DiffFile[], most = 13) {
   const { lines } = best.hunk;
   const from = Math.max(0, lines.findIndex((l) => l.kind === "add" || l.kind === "remove") - 1);
   const start = lines[from]?.text.trim() ? from : from + 1;
-  const part = lines.slice(start, start + most);
+  const part = lines.slice(start, start + restingPlace(lines.slice(start), most));
   const margin = Math.min(...part.filter((l) => l.text.trim()).map((l) => l.text.search(/\S/)));
   return { path: best.file.path, lines: part.map((l) => ({ ...l, text: l.text.slice(margin) })) };
 }
@@ -56,22 +68,34 @@ export function Excerpt({ text, most }: { text: string; most?: number }) {
   if (!part) return null;
   return (
     <figure className="min-w-0">
-      <figcaption className="mb-2 text-sm text-dim">
+      <figcaption className="mb-2 text-note text-dim">
         <Code>{part.path}</Code>
       </figcaption>
-      <pre className="overflow-hidden font-mono text-[0.75rem] leading-[1.6] sm:text-[0.8125rem]">
+      <pre className="overflow-hidden font-mono text-note max-lg:in-data-scene:max-h-60 low:in-data-scene:max-h-[12.5rem]">
         {part.lines.map((line, i) => (
           <span
             key={i}
-            className={`block overflow-hidden px-2 text-ellipsis whitespace-pre ${
-              line.kind === "add" ? "bg-[#14301f]" : line.kind === "remove" ? "bg-[#38191b]" : "text-dim"
+            className={`block pr-2 pl-[calc(2ch+0.5rem)] -indent-[2ch] break-words whitespace-pre-wrap ${
+              line.kind === "add" ? "bg-added" : line.kind === "remove" ? "bg-removed" : "text-dim"
             }`}
           >
-            {line.kind === "add" ? "+" : line.kind === "remove" ? "-" : " "} {line.text || " "}
+            {line.kind === "add" ? "+" : line.kind === "remove" ? MINUS : " "} {hang(line.text)}
           </span>
         ))}
       </pre>
     </figure>
+  );
+}
+
+/** Keeps the indentation of a line when it wraps. */
+function hang(text: string) {
+  const deep = text.search(/\S/);
+  return deep <= 0 ? (
+    text || " "
+  ) : (
+    <span className="inline-block w-full indent-0 align-top" style={{ paddingLeft: `${deep}ch` }}>
+      {text.trimStart()}
+    </span>
   );
 }
 
@@ -84,7 +108,7 @@ function Figures({
 }: {
   lanes: Lane[];
   workload: WorkloadCase;
-  /** Results that have arrived at this moment, out of every result there will be. */
+  /** Results that have arrived at this moment, and every result there will be, for one shared scale. */
   results: CaseResult[];
   every: CaseResult[];
   trial: number;
@@ -104,7 +128,7 @@ function Figures({
     }),
   );
   return (
-    <ul className={lanes.length > 3 ? "space-y-1.5" : "space-y-3 lg:space-y-5"}>
+    <ul className={lanes.length > 3 ? "space-y-1" : "space-y-2 lg:space-y-4 low:space-y-1"}>
       {lanes.map((lane) => {
         const result = pick(lane);
         const figure = result ? figureOf(result, workload) : null;
@@ -114,10 +138,10 @@ function Figures({
           <li
             key={lane.id}
             className={`grid min-h-12 grid-cols-[2rem_minmax(0,1fr)_8.75rem] items-center gap-x-3 lg:grid-cols-[2rem_minmax(0,1fr)_18.5rem] lg:gap-x-5 ${
-              lanes.length > 3 ? "lg:min-h-16" : "lg:min-h-20"
+              lanes.length > 3 ? "lg:min-h-[3.75rem] low:min-h-12" : "lg:min-h-20 low:min-h-14"
             }`}
           >
-            <LaneTag tag={lane.tag} tone={lane.tone} />
+            <LaneTag tag={lane.tag} tone={lane.tone} size="lg" />
             {known ? (
               <>
                 <Shelf
@@ -132,8 +156,8 @@ function Figures({
                 <p
                   className={`settle figure text-right whitespace-nowrap ${
                     figure?.bad
-                      ? "text-[2.25rem] text-fail lg:text-[4.25rem]"
-                      : "text-[1.75rem] lg:text-[2.5rem]"
+                      ? "text-head-m text-fail lg:text-head-xl low:text-head-l"
+                      : "text-head-s lg:text-head-l low:text-head-m"
                   }`}
                   style={{ "--at": 700 } as React.CSSProperties}
                 >
@@ -141,7 +165,7 @@ function Figures({
                 </p>
               </>
             ) : (
-              <p className="text-sm text-dim">{result ? "Not measured" : "Waiting"}</p>
+              <p className="text-note text-dim">{result ? "Not measured" : "Waiting"}</p>
             )}
           </li>
         );
@@ -165,21 +189,21 @@ function TestList({
   return (
     <ul className="border-b border-rule">
       {cases.slice(0, 5).map((c) => (
-        <li key={c.case_id} className="flex min-h-14 items-center gap-4 border-t border-rule py-2">
+        <li key={c.case_id} className="flex min-h-12 items-center gap-3 border-t border-rule py-1.5 lg:gap-4 low:min-h-9 low:py-1">
           <div className="min-w-0 flex-1">
-            <p className="leading-snug font-bold lg:text-lg">{caseName(c)}</p>
-            {note && <p className="line-clamp-1 text-sm text-dim">{note(c)}</p>}
+            <p className="leading-5 font-bold">{caseName(c)}</p>
+            {note && <p className="hidden text-note text-dim lg:block low:hidden">{note(c)}</p>}
           </div>
           {lanes.map((lane) => {
             const mine = results.filter((r) => r.case_id === c.case_id && r.candidate_id === lane.id);
-            const bad = mine.find((r) => r.verdict !== "pass");
+            const worst = worstOf(mine.map((r) => r.verdict));
             return (
-              <span key={lane.id} className="flex w-14 items-center gap-1.5">
-                {mine.length > 0 && (
+              <span key={lane.id} className="flex w-12 items-center gap-1.5 lg:w-14">
+                {worst && (
                   <>
-                    <LaneTag tag={lane.tag} tone={lane.tone} small />
+                    <LaneTag tag={lane.tag} tone={lane.tone} size="sm" />
                     <span className="settle">
-                      <VerdictGlyph verdict={bad?.verdict ?? "pass"} size={18} />
+                      <VerdictGlyph verdict={worst} size={18} />
                     </span>
                   </>
                 )}
@@ -196,7 +220,7 @@ const Rows = ({ rows }: { rows: [string, React.ReactNode][] }) => (
   <dl className="border-b border-rule">
     {rows.map(([name, value]) => (
       <div key={name} className="grid grid-cols-[8rem_minmax(0,1fr)] gap-4 border-t border-rule py-2.5">
-        <dt className="text-sm leading-6 text-dim">{name}</dt>
+        <dt className="text-note leading-6 text-dim">{name}</dt>
         <dd className="min-w-0">{value}</dd>
       </div>
     ))}
@@ -207,10 +231,10 @@ const Rows = ({ rows }: { rows: [string, React.ReactNode][] }) => (
 export function sceneOf(
   report: DemoReport,
   scene: Scene,
-  progress: Progress,
+  run: Run,
 ): { said: React.ReactNode; shown: React.ReactNode } {
   const { experiment: view, comparison } = report;
-  const { results } = progress;
+  const { results } = run;
   const lanes = lanesOf(view);
   const proposals = lanes.slice(1);
   const words = modeWords[view.spec.mode];
@@ -240,12 +264,12 @@ export function sceneOf(
           </Said>
         ),
         shown: (
-          <blockquote className="border-l-4 border-paper pl-6">
-            <p className="figure text-[2rem] sm:text-[2.5rem]">{issue?.title ?? view.spec.goal}</p>
-            {issue?.body && <p className="mt-4 line-clamp-5 max-w-[60ch] text-lg">{plainText(issue.body)}</p>}
+          <blockquote>
+            <p className="figure text-head-m lg:text-head-l">{issue?.title ?? view.spec.goal}</p>
+            {issue?.body && <p className="mt-3 max-w-[60ch] lg:text-lead">{opening(plainText(issue.body), 240)}</p>}
             {issue && (
-              <p className="mt-4 text-sm text-dim">
-                Issue {issue.number}, {issue.repo_owner}/{issue.repo_name}
+              <p className="mt-4 text-note text-dim">
+                From issue {issue.number} in {issue.repo_owner}/{issue.repo_name}
               </p>
             )}
           </blockquote>
@@ -264,13 +288,11 @@ export function sceneOf(
         shown: (
           <ul className="border-b border-rule">
             {proposals.map((l) => (
-              <li key={l.id} className="flex gap-4 border-t border-rule py-3 lg:py-3.5">
+              <li key={l.id} className="flex gap-4 border-t border-rule py-3 low:py-2">
                 <LaneTag tag={l.tag} tone={l.tone} />
                 <div className="min-w-0">
-                  <p className="text-lg font-bold">{l.title}</p>
-                  <p className={`mt-1 text-dim ${proposals.length > 2 ? "line-clamp-2" : "line-clamp-3"}`}>
-                    {l.hypothesis?.approach}
-                  </p>
+                  <p className="text-lead font-bold low:text-body">{l.title}</p>
+                  <p className="text-note text-dim lg:text-body low:text-note">{opening(l.hypothesis?.approach ?? "", 110)}</p>
                 </div>
               </li>
             ))}
@@ -288,8 +310,8 @@ export function sceneOf(
           </Said>
         ),
         shown: (
-          <div className="border-2 border-paper p-6">
-            <p className="figure mb-4 text-[2rem]">One {words.saved}</p>
+          <div className="border-2 border-paper p-4 lg:p-6 low:p-4">
+            <p className="figure mb-3 text-head-m">One {words.saved}</p>
             <Rows
               rows={[
                 ["Checkpoint", <Code key="c">{view.checkpoint?.checkpoint_id ?? view.spec.checkpoint_id ?? "Not recorded"}</Code>],
@@ -314,15 +336,15 @@ export function sceneOf(
         shown: (
           <ul className="border-b border-rule">
             {proposals.map((l) => (
-              <li key={l.id} className="flex items-center gap-4 border-t border-rule py-3 lg:py-3.5">
+              <li key={l.id} className="flex items-center gap-4 border-t border-rule py-3 low:py-2">
                 <LaneTag tag={l.tag} tone={l.tone} />
                 <span className="min-w-0">
-                  {progress.forked(l.id) ? (
+                  {run.lanes.find((x) => x.lane.id === l.id)?.written ? (
                     <>
-                      <span className="block font-mono leading-snug break-all lg:text-xl">
+                      <span className="block font-mono break-all lg:text-lead">
                         {l.worker?.sandbox_name ?? "Name not recorded"}
                       </span>
-                      <span className="text-sm text-dim">
+                      <span className="text-note text-dim">
                         forked from{" "}
                         <Code>{l.worker?.checkpoint_id ?? "an unknown checkpoint"}</Code>
                       </span>
@@ -342,19 +364,21 @@ export function sceneOf(
           <Said title={rehearsal ? "Here a coding agent would write each fix." : "A coding agent writes each fix."}>
             <p>
               {rehearsal
-                ? "This is a rehearsal, so the patches were written by hand beforehand. In a real run an agent works in each fork and never sees the evaluator or its tests."
-                : "It sees the bug and the code. It never sees the evaluator or its tests."}
+                ? "This is a rehearsal, so the fixes were prepared in advance. In a real run an agent works in each fork."
+                : view.spec.mode === "sprites"
+                  ? "It sees the bug and the code. It never sees the evaluator or its tests."
+                  : "It sees the bug and the code. The evaluator is a separate program, but local copies are not isolated from each other."}
             </p>
           </Said>
         ),
         shown: (
           <ul className="border-b border-rule">
             {proposals.map((l) => (
-              <li key={l.id} className="flex gap-4 border-t border-rule py-3 lg:py-3.5">
+              <li key={l.id} className="flex gap-4 border-t border-rule py-3 low:py-2">
                 <LaneTag tag={l.tag} tone={l.tone} />
                 <div className="min-w-0">
-                  <p className="text-lg font-bold">{l.title}</p>
-                  <p className="mt-1 line-clamp-2 text-dim">{l.hypothesis?.differs_by}</p>
+                  <p className="text-lead font-bold low:text-body">{l.title}</p>
+                  <p className="text-note text-dim lg:text-body low:text-note">{opening(l.hypothesis?.differs_by ?? "", 110)}</p>
                 </div>
               </li>
             ))}
@@ -383,26 +407,26 @@ export function sceneOf(
       return {
         said: (
           <Said title="The same tests hit every fork.">
-            {workload && <p className="line-clamp-4">{describeScenario(workload.params)}</p>}
-            <p className="hidden sm:block">The evaluator reads the database itself. It does not trust what the shop says.</p>
+            {workload && <p>{describeScenario(workload.params)}</p>}
+            <p className="hidden sm:block">The evaluator reads the database itself.</p>
           </Said>
         ),
         shown: workload ? (
           <div>
-            <p className="mb-3 font-bold lg:mb-5 lg:text-lg">{workload.title}</p>
+            <p className="mb-3 text-note text-dim lg:text-body low:mb-1">{scenarioFacts(workload.params)}</p>
             <Figures lanes={lanes} workload={workload} results={results} every={comparison.results} trial={scene.trial ?? 1} />
           </div>
         ) : null,
       };
     case "search": {
       const clean = proposals.filter((l) => cleanAfter(l.id, planned));
-      const searched = stagesOf(comparison).find((s) => s.id === "search")?.cases ?? [];
+      const searched = run.columns.filter((c) => c.stage === "search").map((c) => c.workload);
       return {
         said: (
-          <Said title={clean.length ? `${fixes(clean)} passed every planned test.` : "Now for tests nobody planned."}>
+          <Said title={clean.length ? `${fixes(clean)} passed every planned test.` : "Now for tests that were not in the plan."}>
             <p>
-              {clean.length ? "So now the evaluator looks for a way to break them. " : ""}
-              It picks combinations the plan left out and runs them on every fork.
+              {clean.length ? "Then come" : "These are"} scenarios the plan left out, chosen from what was tested so
+              far. The search never looks at the patches.
             </p>
           </Said>
         ),
@@ -414,7 +438,7 @@ export function sceneOf(
             note={(c) =>
               c.origin === "memory"
                 ? "Taken from an earlier failure"
-                : `${c.params.buyers} buyers, ${c.params.initial_stock} in stock`
+                : scenarioFacts(c.params)
             }
           />
         ),
@@ -422,7 +446,11 @@ export function sceneOf(
     }
     case "broke": {
       const result = comparison.results.find(
-        (r) => r.candidate_id === scene.candidateId && r.case_id === scene.caseId && r.verdict === "fail",
+        (r) =>
+          r.candidate_id === scene.candidateId &&
+          r.case_id === scene.caseId &&
+          r.verdict === "fail" &&
+          (scene.trial === undefined || r.trial === scene.trial),
       );
       const ledger = result ? ledgerOf(result, workload) : null;
       const broken = result?.invariants.find((i) => i.verdict === "fail");
@@ -433,7 +461,7 @@ export function sceneOf(
             title={
               workload?.params.restart_during_auth
                 ? "Then the shop crashed in the middle of a payment."
-                : `Then: ${workload ? caseName(workload).toLowerCase() : "a test nobody planned"}.`
+                : `Then: ${workload ? caseName(workload).toLowerCase() : "a test that was not in the plan"}.`
             }
           >
             <p className="text-paper">
@@ -449,11 +477,13 @@ export function sceneOf(
         shown:
           workload && result ? (
             <div>
-              <p className="mb-3 font-bold lg:mb-5 lg:text-lg">{caseName(workload)}</p>
+              <p className="mb-3 text-note text-dim lg:text-body low:mb-1">
+                {caseName(workload)}. {scenarioFacts(workload.params)}
+              </p>
               <Figures
                 lanes={[...(lane ? [lane] : []), ...others]}
                 workload={workload}
-                results={comparison.results}
+                results={results}
                 every={comparison.results}
                 trial={result.trial}
               />
@@ -470,7 +500,9 @@ export function sceneOf(
         said: (
           <Said title="Last, the tests that were written before any fix.">
             <p>
-              They stayed sealed until now.
+              {view.spec.mode === "sprites"
+                ? "No agent ever saw them."
+                : "The approved plan holds their fingerprint, so they are the same tests as then."}
               {taking.length > 0 && ` ${fixes(taking)} ${taking.length === 1 ? "is" : "are"} still in.`}
             </p>
           </Said>
@@ -478,7 +510,7 @@ export function sceneOf(
         shown: (
           <div>
             <TestList cases={held} lanes={taking} results={results} />
-            <p className="mt-3 text-sm text-dim">
+            <p className="mt-2 text-note text-dim low:hidden">
               Fingerprint in the approved plan <Code>{shortHash(view.spec.heldout_suite_digest, 16)}</Code>
             </p>
           </div>
@@ -493,13 +525,13 @@ export function sceneOf(
         said: (
           <Said title={headline?.title ?? "No decision was recorded"}>
             <p>{explain(view, comparison)}</p>
-            <p>Nothing was merged. The patch is there to review.</p>
+            <p className="hidden lg:block low:hidden">Nothing was merged. The patch is there to review.</p>
           </Said>
         ),
         shown: text ? (
           <Excerpt text={text.text} most={12} />
         ) : (
-          <ul className="space-y-3 text-lg">
+          <ul className="space-y-3 text-lead">
             {proposals.map((l) => (
               <li key={l.id} className="flex items-center gap-3">
                 <LaneTag tag={l.tag} tone={l.tone} />

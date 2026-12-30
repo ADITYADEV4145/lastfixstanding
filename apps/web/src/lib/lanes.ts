@@ -1,7 +1,7 @@
 import type { ExperimentView, Hypothesis, PatchArtifact, Timeline } from "@/api/types";
 import { titleOfFix, writerOf } from "./provenance";
 
-export type LaneTone = "base" | "blue" | "violet" | "rose";
+export type LaneTone = "slate" | "blue" | "violet" | "rose";
 
 export interface Lane {
   id: string;
@@ -32,7 +32,7 @@ export function lanesOf(view: ExperimentView): Lane[] {
     evaluations: timelines.filter((t) => t.candidate_id === id && t.role === "evaluation"),
   });
   return [
-    build("control", "0", "base", null),
+    build("control", "0", "slate", null),
     ...view.spec.hypotheses.map((h, i) =>
       build(h.candidate_id, String.fromCharCode(65 + i), tones[i % tones.length] ?? "blue", h),
     ),
