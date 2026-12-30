@@ -7,8 +7,10 @@ from pathlib import Path
 
 from ..contracts.interfaces import ExecResult, LifecycleError, LifecycleProvider
 from ..contracts.models import SandboxRef
-from ..security.redact import redact
 from ..workers.process import run_process
+from .config import EngineConfig
+from .sandboxes import with_retries
+from .store import brief
 
 _SAFE = (
     "-c",
@@ -43,6 +45,7 @@ _BYPRODUCTS = (
     "**/*.db-journal",
 )
 _INDEX = ".git/forkcast-index"
+GIT_TIMEOUT_S = 60
 
 
 class PatchProblem(Exception):
@@ -66,9 +69,9 @@ class PatchFacts:
 class SandboxGit:
     """Git inside a sandbox, always started by the controller and always as an argument list."""
 
-    def __init__(self, lifecycle: LifecycleProvider, timeout_s: float = 60) -> None:
+    def __init__(self, lifecycle: LifecycleProvider, config: EngineConfig) -> None:
         self._lifecycle = lifecycle
-        self._timeout_s = timeout_s
+        self._config = config
 
     async def _git(
         self,
@@ -78,19 +81,24 @@ class SandboxGit:
         stdin: bytes | None = None,
         index: str | None = None,
         max_output_bytes: int = 1_000_000,
+        repeatable: bool = True,
     ) -> ExecResult:
         env = dict(_ENV)
         if index:
             env["GIT_INDEX_FILE"] = f"{ref.workdir.rstrip('/')}/{index}"
-        done = await self._lifecycle.exec(
-            ref,
-            ["git", *_SAFE, *args],
-            cwd=ref.workdir,
-            env=env,
-            stdin=stdin,
-            timeout_s=self._timeout_s,
-            max_output_bytes=max_output_bytes,
-        )
+
+        async def attempt() -> ExecResult:
+            return await self._lifecycle.exec(
+                ref,
+                ["git", *_SAFE, *args],
+                cwd=ref.workdir,
+                env=env,
+                stdin=stdin,
+                timeout_s=GIT_TIMEOUT_S,
+                max_output_bytes=max_output_bytes,
+            )
+
+        done = await (with_retries(attempt, self._config) if repeatable else attempt())
         if done.timed_out:
             raise LifecycleError(f"git {args[0]} did not finish in time")
         return done
@@ -148,7 +156,9 @@ class SandboxGit:
         before = await self._git(ref, ("diff-index", "--quiet", "HEAD", "--"))
         if before.exit_code != 0:
             raise LifecycleError("the fork is not clean")
-        done = await self._git(ref, ("apply", "--index", "--whitespace=nowarn", "-"), stdin=body)
+        done = await self._git(
+            ref, ("apply", "--index", "--whitespace=nowarn", "-"), stdin=body, repeatable=False
+        )
         if done.exit_code != 0:
             raise PatchProblem(f"the patch does not apply to a clean copy: {_detail(done)}")
         return await self._text(ref, "write-tree")
@@ -182,5 +192,5 @@ async def describe(body: bytes) -> PatchFacts:
 
 
 def _detail(done: ExecResult) -> str:
-    text = redact(done.stderr.decode("utf-8", "replace").strip(), 300)
+    text = brief(done.stderr.decode("utf-8", "replace").strip(), 300)
     return text or f"exit code {done.exit_code}"

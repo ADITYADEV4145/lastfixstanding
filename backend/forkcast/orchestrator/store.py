@@ -71,10 +71,15 @@ class SandboxRow:
     note: str | None
 
 
+def brief(text: str, limit: int) -> str:
+    """Redacted and cut at the end. `redact` alone keeps the end, which suits logs."""
+    return redact(text, len(text) + 1)[:limit]
+
+
 def scrub(value: Any) -> Any:
     """Redact every string in event data, however deeply it is nested."""
     if isinstance(value, str):
-        return redact(value, 4_000)
+        return brief(value, 4_000)
     if isinstance(value, dict):
         return {str(k): scrub(v) for k, v in value.items()}
     if isinstance(value, list | tuple | set | frozenset):
@@ -119,7 +124,7 @@ class Tx:
             type=type_,
             timeline_id=timeline_id,
             candidate_id=candidate_id,
-            message=redact(message, 2_000),
+            message=brief(message, 2_000),
             data=scrub(data or {}),
             mode=mode,
         )
@@ -175,7 +180,7 @@ class Tx:
         current, _ = self._state(experiment_id)
         if to not in EXPERIMENT_TRANSITIONS[current]:
             raise InvalidTransition(f"{current.value} cannot become {to.value}")
-        clean = redact(error, 2_000) if error else None
+        clean = brief(error, 2_000) if error else None
         self._db.execute(
             "UPDATE experiments SET state = ?, error = COALESCE(?, error) WHERE experiment_id = ?",
             (to.value, clean, experiment_id),
@@ -183,7 +188,12 @@ class Tx:
         payload = {"from": current.value, "to": to.value, **(data or {})}
         if clean:
             payload["error"] = clean
-        self.event(experiment_id, EventType.EXPERIMENT_STATE, message, data=payload)
+        self.event(
+            experiment_id,
+            EventType.EXPERIMENT_STATE,
+            message or f"The experiment is now {to.value.replace('_', ' ')}",
+            data=payload,
+        )
 
     def set_checkpoint(self, experiment_id: str, checkpoint_id: str) -> None:
         self._db.execute(
@@ -251,7 +261,7 @@ class Tx:
             if not CANDIDATE_TRANSITIONS[to]:
                 fields.setdefault("ended_at", utcnow())
         if fields.get("error"):
-            fields["error"] = redact(str(fields["error"]), 2_000)
+            fields["error"] = brief(str(fields["error"]), 2_000)
         timeline = Timeline.model_validate({**timeline.model_dump(), **fields})
         self._db.execute(
             "UPDATE timelines SET state = ?, body = ? WHERE timeline_id = ?",
@@ -276,7 +286,7 @@ class Tx:
         self.event(
             timeline.experiment_id,
             EventType.TIMELINE_STATE,
-            message,
+            message or f"{timeline.candidate_id} is now {timeline.state.value.replace('_', ' ')}",
             data=data,
             timeline_id=timeline.timeline_id,
             candidate_id=timeline.candidate_id,
@@ -348,7 +358,7 @@ class Tx:
     def end_sandbox(self, name: str, state: SandboxState, note: str | None = None) -> None:
         self._db.execute(
             "UPDATE sandboxes SET state = ?, note = COALESCE(?, note), ended_at = ? WHERE name = ?",
-            (state, redact(note, 500) if note else None, utcnow().isoformat(), name),
+            (state, brief(note, 500) if note else None, utcnow().isoformat(), name),
         )
 
     def set_fact(self, experiment_id: str, name: str, value: Any) -> None:

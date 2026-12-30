@@ -51,7 +51,7 @@ from .evidence import keep, keep_evidence
 from .patches import PatchProblem, SandboxGit, describe
 from .sandboxes import Janitor, with_retries
 from .slots import NoCapacity, OverlapMeter, SlotPool
-from .store import Store, Tx
+from .store import Store, Tx, brief
 
 log = logging.getLogger("forkcast.orchestrator")
 StopReason = Literal["cancel", "shutdown", "wall_clock"]
@@ -82,6 +82,7 @@ class _Candidate:
     patch: PatchArtifact | None = None
     body: bytes = b""
     tree: str = ""
+    evaluated_digest: str = ""
     infrastructure: str | None = None
 
 
@@ -109,9 +110,14 @@ class _Subject:
         )
 
 
+def _measured(result: CaseResult) -> bool:
+    """False when the application never ran, so there was no source to hash."""
+    return result.verdict is not Verdict.INFRA_ERROR
+
+
 def _reason(exc: BaseException) -> str:
     if isinstance(exc, LifecycleError | PatchProblem | NoCapacity | Inconclusive):
-        return redact(str(exc) or type(exc).__name__, 500)
+        return brief(str(exc) or type(exc).__name__, 1_000)
     return f"internal error ({type(exc).__name__})"
 
 
@@ -129,7 +135,7 @@ class ExperimentRun:
         self._spec = spec
         self.experiment_id = spec.experiment_id
         self._janitor = Janitor(parts.store, parts.lifecycle, parts.config)
-        self._git = SandboxGit(parts.lifecycle)
+        self._git = SandboxGit(parts.lifecycle, parts.config)
         self.slots = SlotPool(spec.budget.max_live_sandboxes)
         self.overlap = OverlapMeter()
         self._workers = asyncio.Semaphore(spec.budget.max_concurrent_workers)
@@ -253,7 +259,7 @@ class ExperimentRun:
             raise LifecycleError("the template's fixture is not the approved one")
         if await self._template_digest(template) != template.source_tree_sha256:
             raise LifecycleError("the template does not match its recorded digest")
-        self._base = await with_retries(lambda: self._git.head(template.sandbox), config)
+        self._base = await self._git.head(template.sandbox)
         self._template = template
         self._spec = self._spec.model_copy(
             update={"checkpoint_id": template.checkpoint.checkpoint_id}
@@ -652,7 +658,9 @@ class ExperimentRun:
         tree = await self._git.apply(ref, candidate.body, self._base)
         if tree != candidate.tree:
             raise PatchProblem("the patch did not reproduce the tree it was taken from")
-        digest = await self._p.templates.tree_digest(ref)
+        digest = candidate.evaluated_digest = await with_retries(
+            lambda: self._p.templates.tree_digest(ref), self._p.config
+        )
         with self._store.tx() as tx:
             key = f"evaluated_tree:{candidate.hypothesis.candidate_id}"
             tx.set_fact(self.experiment_id, key, {"git_tree": tree, "tree_sha256": digest})
@@ -702,11 +710,14 @@ class ExperimentRun:
     def _check_result(
         self, subject: _Subject, result: CaseResult, known: dict[str, CaseOrigin]
     ) -> None:
-        expected_tree = None
+        # Both digests were taken by the controller side: one by the evaluator from the validated
+        # patch, one by the template builder in the fork. They need not use the same format.
+        trees: set[str | None] = set()
         if subject.candidate and subject.candidate.patch and subject.candidate.patch.validation:
-            expected_tree = subject.candidate.patch.validation.applied_tree_sha256
-        elif subject.results:
-            expected_tree = subject.results[0].source_tree_sha256
+            validated = subject.candidate.patch.validation.applied_tree_sha256
+            trees = {validated, subject.candidate.evaluated_digest} if validated else set()
+        else:
+            trees = {r.source_tree_sha256 for r in subject.results if _measured(r)}
         wrong = [
             name
             for name, ok in (
@@ -717,7 +728,10 @@ class ExperimentRun:
                 ("mode", result.mode is self._spec.mode),
                 ("fixture", result.fixture_digest == self._spec.fixture_digest),
                 ("evaluator version", result.evaluator_version == self._spec.evaluator_version),
-                ("source tree", expected_tree in (None, result.source_tree_sha256)),
+                (
+                    "source tree",
+                    not trees or not _measured(result) or result.source_tree_sha256 in trees,
+                ),
             )
             if not ok
         ]
@@ -880,7 +894,8 @@ class ExperimentRun:
                     to, error = CandidateState.QUALIFIED, None
                 else:
                     reasons = summary.rejection_reasons if summary else []
-                    to = CandidateState.REJECTED
+                    broken = summary and summary.gate_verdict is Verdict.INFRA_ERROR
+                    to = CandidateState.ERROR if broken else CandidateState.REJECTED
                     error = subject.refused or "; ".join(reasons) or "it did not qualify"
                 for timeline_id in timelines:
                     tx.update_timeline(timeline_id, to=to, error=error)

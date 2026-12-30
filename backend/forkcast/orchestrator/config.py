@@ -15,6 +15,6 @@ class EngineConfig:
     wall_clock_cap_s: float | None = None
     worker_cap_s: float | None = None
     max_active_experiments: int = 1
-    max_counterexamples: int = 4
+    max_counterexamples: int = 5
     max_patch_bytes: int = 1_000_000
     parallel_evaluation: bool | None = None

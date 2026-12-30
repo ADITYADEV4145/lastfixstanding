@@ -6,9 +6,8 @@ from collections.abc import Awaitable, Callable
 
 from ..contracts.interfaces import LifecycleError, LifecycleProvider, SandboxNotFound
 from ..contracts.models import EventType, SandboxRef
-from ..security.redact import redact
 from .config import EngineConfig
-from .store import SandboxRow, Store, StoreError
+from .store import SandboxRow, Store, StoreError, brief
 
 log = logging.getLogger("forkcast.orchestrator")
 
@@ -63,7 +62,7 @@ class Janitor:
                 await self._remove(ref)
         except Exception as exc:
             detail = str(exc) or type(exc).__name__
-            log.warning("sandbox %s could not be removed: %s", name, redact(detail, 200))
+            log.warning("sandbox %s could not be removed: %s", name, brief(detail, 200))
             with self._store.tx() as tx:
                 tx.end_sandbox(name, "orphaned", detail)
             return False
@@ -86,7 +85,7 @@ class Janitor:
                 lambda: self._lifecycle.list_owned(experiment_id), self._config
             )
         except Exception as exc:
-            return redact(str(exc) or type(exc).__name__, 200)
+            return brief(str(exc) or type(exc).__name__, 200)
         known = {row.name: row for row in self._store.sandboxes(experiment_id)}
         for ref in owned:
             row = known.get(ref.name)

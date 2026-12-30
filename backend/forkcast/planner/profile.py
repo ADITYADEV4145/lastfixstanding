@@ -64,7 +64,7 @@ def lastdrop_profile(
     fixture_digest: str,
     lockfile_digest: str,
     fixture_id: str = "lastdrop-v1",
-    test_command: tuple[str, ...] = ("python", "-m", "pytest", "-q"),
+    test_command: tuple[str, ...] = (".venv/bin/python", "-m", "pytest", "-q"),
     trials: int = 3,
 ) -> TargetProfile:
     return TargetProfile(

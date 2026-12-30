@@ -65,7 +65,7 @@ class CliCodingAgent:
         options: CliOptions | None = None,
         *,
         app_dir: str = "demo/lastdrop",
-        test_command: Sequence[str] = ("python", "-m", "pytest", "-q"),
+        test_command: Sequence[str] = (".venv/bin/python", "-m", "pytest", "-q"),
     ) -> None:
         self.adapter: str = adapter
         self._name = adapter

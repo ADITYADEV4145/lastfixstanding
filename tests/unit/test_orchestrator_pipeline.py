@@ -338,10 +338,10 @@ async def test_proposals_cannot_pose_as_planned_cases(tmp_path: Path) -> None:
 async def test_proposals_are_capped_and_never_replace_a_case(tmp_path: Path) -> None:
     lab = Lab(tmp_path)
     lab.evaluator.proposals = [
-        case(name, m.CaseOrigin.GENERATED) for name in ("flash-sale", *"abcdefg")
+        case(name, m.CaseOrigin.GENERATED) for name in ("flash-sale", *"abcdefgh")
     ]
     view = await lab.finished()
-    assert [c.case_id for c in view.generated_cases] == list("abcd")
+    assert [c.case_id for c in view.generated_cases] == list("abcde")
 
 
 async def test_wall_clock_limit(tmp_path: Path) -> None:
@@ -512,3 +512,69 @@ async def test_broken_memory_does_not_stop_an_experiment(tmp_path: Path) -> None
     assert view.state is S.COMPLETED
     facts = lab.engine.store.facts(view.spec.experiment_id)
     assert facts["failures_remembered"] == {"saved": 0, "found": 4}
+
+
+async def test_an_unmeasured_candidate_is_an_error_not_an_application_failure(
+    tmp_path: Path,
+) -> None:
+    lab = Lab(tmp_path, agent=FakeAgent(writes("# unreachable\n"), writes("# mutex\n")))
+    honest = lab.evaluator.summarise
+
+    def rule(source: str, _: m.WorkloadCase) -> m.Verdict:
+        return m.Verdict.INFRA_ERROR if "unreachable" in source else m.Verdict.FAIL
+
+    def summarise(*args: Any) -> m.CandidateSummary:
+        summary = honest(*args)
+        if summary.cases_other:
+            summary.gate_verdict = m.Verdict.INFRA_ERROR
+        return summary
+
+    lab.evaluator.rule = rule
+    lab.evaluator.summarise = summarise  # type: ignore[method-assign]
+    view = await lab.finished()
+    assert states(view)["evaluation", "conditional-stock-update"] == "error"
+    assert states(view)["evaluation", "in-process-mutex"] == "rejected"
+    results = lab.engine.store.results(view.spec.experiment_id)
+    assert "infra_error" in {r.verdict.value for r in results}
+
+
+async def test_results_from_another_source_tree_are_refused(tmp_path: Path) -> None:
+    lab = Lab(tmp_path)
+    honest = lab.evaluator.validate_patch
+
+    def validate(*args: Any) -> m.PatchValidation:
+        return honest(*args).model_copy(update={"applied_tree_sha256": "1" * 64})
+
+    lab.evaluator.validate_patch = validate  # type: ignore[method-assign]
+    assert (await lab.finished()).state is S.COMPLETED, "the fork's own digest also counts"
+
+    other = Lab(tmp_path / "b")
+    other.evaluator.validate_patch = validate  # type: ignore[method-assign]
+
+    async def swap(candidate: str, _: m.WorkloadCase) -> None:
+        other.evaluator.fields = {} if candidate == "control" else {"source_tree_sha256": "2" * 64}
+
+    other.evaluator.hook = swap
+    view = await other.finished()
+    assert view.state is S.INCONCLUSIVE
+    errors = {t.error for t in view.timelines if t.role == "evaluation"}
+    assert errors == {"a result has the wrong source tree"}
+
+
+async def test_long_errors_keep_their_beginning(tmp_path: Path) -> None:
+    lab = Lab(tmp_path)
+    lab.templates.errors = [LifecycleError("the build failed because " + "x" * 5_000)]
+    view = await lab.finished()
+    assert (view.error or "").startswith("the build failed because")
+
+
+async def test_a_dropped_connection_does_not_lose_a_finished_patch(tmp_path: Path) -> None:
+    lab = Lab(tmp_path)
+
+    async def then_flaky(root: Path) -> None:
+        (root / APP / "main.py").write_text("# atomic\n")
+        lab.lifecycle.errors["exec"] = [TransientLifecycleError("dropped")]
+
+    lab.agent.behaviours = (then_flaky, writes("# mutex\n"))
+    view = await lab.finished(max_concurrent_workers=1)
+    assert view.decision and view.decision.recommended_candidate == "conditional-stock-update"
