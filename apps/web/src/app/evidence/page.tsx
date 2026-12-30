@@ -12,7 +12,7 @@ export default function Page() {
   return (
     <Suspense
       fallback={
-        <div className="mx-auto max-w-[84rem] px-4 py-10 sm:px-8">
+        <div className="page py-10">
           <Loading what="the recorded run" />
         </div>
       }

@@ -73,41 +73,45 @@ export function framesOf(report: DemoReport): Frame[] {
   const show = (next: Scene) => {
     scene = scene.id === next.id ? scene : next;
   };
+  const broke = (candidateId: string, caseId?: string, trial?: number) => {
+    shown.add(`broke-${candidateId}`);
+    show({ id: `broke-${candidateId}`, chapter: "search", kind: "broke", candidateId, caseId, trial });
+  };
 
   for (const event of events) {
     const candidate = event.candidate_id ?? undefined;
     let hold = 0;
     switch (event.type) {
       case "experiment.created":
-        hold = 4200;
+        hold = 2800;
         break;
       case "plan.ready":
         show({ id: "plan", chapter: "plan", kind: "plan" });
-        hold = 4000;
+        hold = 3600;
         break;
       case "plan.approved":
         show({ id: "plan", chapter: "plan", kind: "plan" });
-        hold = 1600;
+        hold = 1000;
         break;
       case "template.ready":
         show({ id: "saved", chapter: "saved", kind: "saved" });
-        hold = 900;
+        hold = 600;
         break;
       case "checkpoint.created":
         show({ id: "saved", chapter: "saved", kind: "saved" });
-        hold = 3400;
+        hold = 2600;
         break;
       case "sprite.forked":
         // With few computers allowed at once, later fixes are forked after earlier ones are written.
         if (event.data?.role === "candidate") {
           if (!shown.has("writing")) show({ id: "forks", chapter: "forks", kind: "forks" });
-          hold = shown.has("forks") ? 900 : 1800;
+          hold = shown.has("forks") ? 500 : 1600;
           shown.add("forks");
         }
         break;
       case "worker.started":
         if (!shown.has("writing")) show({ id: "writing", chapter: "patches", kind: "writing" });
-        hold = shown.has("writing") ? 500 : 2600;
+        hold = shown.has("writing") ? 300 : 2200;
         shown.add("writing");
         break;
       case "worker.log":
@@ -116,7 +120,9 @@ export function framesOf(report: DemoReport): Frame[] {
       case "patch.ready":
       case "patch.rejected":
         show({ id: `patch-${candidate}`, chapter: "patches", kind: "patch", candidateId: candidate });
-        hold = 4600;
+        // The first one shows what a patch is. The others only have to be seen.
+        hold = shown.has("patch") ? 2400 : 3200;
+        shown.add("patch");
         break;
       case "evaluation.case.completed": {
         const origin = originOf(event);
@@ -136,12 +142,17 @@ export function framesOf(report: DemoReport): Frame[] {
           hold = shown.has("heldout") ? quick.heldout : 2200;
           shown.add("heldout");
         } else {
-          show({ id: "search", chapter: "search", kind: "search" });
           hold = quick.search;
+          const fresh = candidate && candidate !== "control" && !failed.has(candidate);
+          // The first result that breaks a clean fix is the moment. What arrives later fills the board.
+          if (fresh && event.data?.verdict === "fail") {
+            broke(candidate, text(event.data.case_id), Number(event.data.trial) || 1);
+            hold = 4600;
+          } else if (scene.kind !== "broke") show({ id: "search", chapter: "search", kind: "search" });
         }
-        if (candidate && candidate !== "control" && event.data?.verdict === "fail" && !failed.has(candidate)) {
+        if (candidate && candidate !== "control" && event.data?.verdict !== "pass") {
+          if (!failed.has(candidate)) hold = Math.max(hold, 1000);
           failed.add(candidate);
-          hold = Math.max(hold, 1000);
         }
         break;
       }
@@ -154,16 +165,10 @@ export function framesOf(report: DemoReport): Frame[] {
         const named = Array.isArray(event.data?.candidate_ids) ? event.data.candidate_ids : [];
         const broken = [candidate, ...named].map(text).filter((x) => x !== undefined);
         const next = broken.find((id) => !shown.has(`broke-${id}`));
-        if (!next) break;
-        for (const id of broken) shown.add(`broke-${id}`);
-        show({
-          id: `broke-${next}`,
-          chapter: "search",
-          kind: "broke",
-          candidateId: next,
-          caseId: text(event.data?.case_id),
-        });
-        hold = 7000;
+        if (next) {
+          broke(next, text(event.data?.case_id));
+          hold = 4600;
+        } else if (scene.kind === "broke") hold = quick.search;
         break;
       }
       case "decision.ready":
@@ -179,6 +184,17 @@ export function framesOf(report: DemoReport): Frame[] {
 /** The last frame of each scene, where everything the scene has to show is there. */
 export function stopsOf(frames: Frame[]): number[] {
   return frames.flatMap((f, i) => (frames[i + 1]?.scene.id === f.scene.id ? [] : [i]));
+}
+
+/** For each frame, how long its chapter lasts and how much of it has passed when the frame begins. */
+export function chapterTimes(frames: Frame[]): { total: number; before: number }[] {
+  const totals = new Map<Chapter, number>();
+  const before = frames.map(({ scene, hold }) => {
+    const sofar = totals.get(scene.chapter) ?? 0;
+    totals.set(scene.chapter, sofar + hold);
+    return sofar;
+  });
+  return frames.map(({ scene }, i) => ({ total: totals.get(scene.chapter) ?? 0, before: before[i] ?? 0 }));
 }
 
 /** The clock starts when the approved work starts, not while the plan waited for a person. */

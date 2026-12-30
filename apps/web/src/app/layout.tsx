@@ -1,21 +1,21 @@
 import type { Metadata, Viewport } from "next";
 import { SampleBanner } from "#transport";
 import { Header } from "@/components/header";
+import { NAME, TAGLINE } from "@/lib/brand";
 import "./globals.css";
 
-const title = "Forkcast: run every fix before you pick one";
-const description =
-  "Forkcast forks one saved computer for every possible fix to a bug, has a coding agent write each one, and runs the same tests on all of them. Read a recorded run and check the evidence.";
+const title = `${NAME}: run every fix before you pick one`;
+const description = `${NAME} forks one saved computer for every possible fix to a bug, has a coding agent write each one, and runs the same tests on all of them. Read a recorded run and check the evidence.`;
 // Link previews need a full address, and only the person who deploys knows it.
 const site = process.env.FORKCAST_SITE_URL;
 
 export const metadata: Metadata = {
   ...(site && { metadataBase: new URL(site) }),
-  title: { default: title, template: "%s | Forkcast" },
+  title: { default: title, template: `%s | ${NAME}` },
   description,
   openGraph: {
     type: "website",
-    siteName: "Forkcast",
+    siteName: NAME,
     title,
     description,
     ...(site && {
@@ -24,7 +24,7 @@ export const metadata: Metadata = {
           url: "/social-card.png",
           width: 1200,
           height: 630,
-          alt: "Don\u2019t predict the future. Run it. One saved box with three branches, two of them stopped.",
+          alt: `${TAGLINE} One saved box with three branches, two of them stopped.`,
         },
       ],
     }),

@@ -239,6 +239,12 @@ interface Plan {
   limit?: Record<string, number>;
   secondary?: Objective["secondary"];
   error?: string;
+  /** Fixes whose patch was turned down, and why. */
+  refused?: Record<string, string>;
+  /** Fixes whose fork stopped before there was a patch, and what the server said. */
+  lost?: Record<string, string>;
+  /** Fixes were written one after the other. */
+  serial?: boolean;
 }
 
 export interface Sample {
@@ -261,6 +267,7 @@ function runAll(plan: Plan, id: string, ids: string[]): CaseResult[] {
       for (let trial = 1; trial <= 3; trial += 1)
         for (const candidate of ids) {
           if (list.indexOf(c) >= (plan.limit?.[candidate] ?? list.length)) continue;
+          if (plan.refused?.[candidate] || plan.lost?.[candidate]) continue;
           if (phase[0] === "heldout" && candidate !== "control" && failed.has(candidate)) continue;
           results.push(runCase(id, candidate, plan.behaviours[candidate] ?? "correct", c, trial, second));
           second += 1.2;
@@ -395,6 +402,8 @@ function assemble(plan: Plan): Sample {
     const forced = plan.states?.[candidate];
     if (forced) return forced;
     if (candidate === "control") return "measured";
+    if (plan.refused?.[candidate]) return "rejected";
+    if (plan.lost?.[candidate]) return "error";
     const mine = results.filter((r) => r.candidate_id === candidate);
     if (mine.some((r) => r.verdict === "infra_error")) return "error";
     return mine.some((r) => r.verdict === "fail") ? "rejected" : "qualified";
@@ -426,9 +435,12 @@ function assemble(plan: Plan): Sample {
   if (started)
     ids.forEach((candidate, i) => {
       const state = stateOf(candidate);
-      const wrote = candidate !== "control" && !["queued", "provisioning", "implementing", "cancelled"].includes(state);
+      const wrote = candidate !== "control" && !plan.lost?.[candidate] && !["queued", "provisioning", "implementing", "cancelled"].includes(state);
       if (wrote) {
-        patches.push(patchOf(id, candidate));
+        const patch = patchOf(id, candidate);
+        const reason = plan.refused?.[candidate];
+        if (reason) patch.validation = { accepted: false, reasons: [reason], applied_tree_sha256: null };
+        patches.push(patch);
         runs.push({
           agent_run_id: `run_sample_${candidate}`,
           experiment_id: id,
@@ -450,7 +462,7 @@ function assemble(plan: Plan): Sample {
           patch_id: wrote ? `pat_sample_${candidate}` : null,
           agent_run_id: wrote ? `run_sample_${candidate}` : null,
           ...(candidate === "control" && mine && { started_at: at(266), ended_at: finished ? at(410) : null }),
-          error: broken && candidate === "control" ? "The shop did not start." : null,
+          error: broken && candidate === "control" ? "The shop did not start." : (plan.lost?.[candidate] ?? null),
         }),
       );
       if (mine && candidate !== "control")
@@ -633,7 +645,7 @@ function assemble(plan: Plan): Sample {
           ]
         : [],
       facts: started
-        ? { template_git_head: commit, template_tree_before: tree, peak_live_sandboxes: 3, parallelism: { peak_parallel_workers: 2, overlap_seconds: 88.2 }, ...(decision && { template_tree_after: tree }) }
+        ? { template_git_head: commit, template_tree_before: tree, peak_live_sandboxes: 3, parallelism: plan.serial ? { peak_parallel_workers: 1, overlap_seconds: 0 } : { peak_parallel_workers: 2, overlap_seconds: 88.2 }, ...(decision && { template_tree_after: tree }) }
         : {},
       last_event_seq: events.length,
       error: plan.error ?? null,
@@ -684,8 +696,15 @@ function eventsOf(plan: Plan, id: string, parts: Parts): ForkcastEvent[] {
       ...more,
     });
   const move = (second: number, state: ExperimentState, previous: ExperimentState, data = {}) =>
-    emit(second, "experiment.state", `The experiment is ${state}`, { data: { state, previous, ...data } });
-  const fork = (second: number, t: Timeline) =>
+    emit(second, "experiment.state", `The experiment is now ${state.replaceAll("_", " ")}`, { data: { state, previous, ...data } });
+  const become = (second: number, t: Timeline, state: CandidateState) =>
+    emit(second, "timeline.state", `${t.candidate_id} is now ${state.replaceAll("_", " ")}`, {
+      timeline_id: t.timeline_id,
+      candidate_id: t.candidate_id,
+      data: { state },
+    });
+  const fork = (second: number, t: Timeline) => {
+    become(second - 0.2, t, "provisioning");
     emit(second, "sprite.forked", `Forked ${t.sandbox_name}`, {
       timeline_id: t.timeline_id,
       candidate_id: t.candidate_id,
@@ -697,6 +716,8 @@ function eventsOf(plan: Plan, id: string, parts: Parts): ForkcastEvent[] {
         role: t.role,
       },
     });
+    become(second + 0.1, t, t.role === "candidate" ? "implementing" : "verifying");
+  };
   const { timelines, patches, runs, results, list, decision, found, receipts } = parts;
 
   emit(0, "experiment.created", "Experiment created");
@@ -719,6 +740,7 @@ function eventsOf(plan: Plan, id: string, parts: Parts): ForkcastEvent[] {
   move(110, "checkpointed", "preparing");
   move(111, "running", "checkpointed");
   const workers = timelines.filter((t) => t.role === "candidate");
+  for (const t of timelines.filter((x) => x.role !== "evaluation")) become(111, t, "queued");
   const begin = (t: Timeline, second: number) =>
     emit(second, "worker.started", `fake is working on ${plan.hypotheses.find((h) => h.candidate_id === t.candidate_id)?.title}`, {
       timeline_id: t.timeline_id,
@@ -729,12 +751,18 @@ function eventsOf(plan: Plan, id: string, parts: Parts): ForkcastEvent[] {
   const first = workers.slice(0, 2);
   first.forEach((t, i) => fork(112 + i, t));
   for (const t of first) begin(t, 116);
+  // Every test fork is new, so each gets the next number, and a timeline keeps the name of its last.
+  let made = 0;
   patches.forEach((p, i) => {
-    if (i === 2 && waits) {
+    if (i === Math.min(2, patches.length - 1) && waits) {
       fork(212, waits);
       begin(waits, 213);
     }
-    emit(116 + (runs[i]?.duration_seconds ?? 60), "patch.ready", "The patch was accepted for evaluation", {
+    const ready = 116 + (runs[i]?.duration_seconds ?? 60);
+    const reasons = p.validation?.reasons ?? [];
+    const writer = workers.find((t) => t.candidate_id === p.candidate_id);
+    if (writer && reasons.length === 0) become(ready, writer, "patch_ready");
+    emit(ready, reasons.length ? "patch.rejected" : "patch.ready", reasons.length ? "The patch was refused" : "The patch was accepted for evaluation", {
       candidate_id: p.candidate_id,
       timeline_id: `tl_sample_${p.candidate_id}`,
       data: {
@@ -743,10 +771,18 @@ function eventsOf(plan: Plan, id: string, parts: Parts): ForkcastEvent[] {
         changed_paths: p.changed_paths,
         lines_added: p.lines_added,
         lines_removed: p.lines_removed,
-        reasons: [],
+        reasons,
       },
     });
   });
+  for (const t of workers) {
+    const why = plan.lost?.[t.candidate_id ?? ""];
+    if (why) emit(150, "timeline.state", `${t.candidate_id} is now error: ${why}`, {
+      timeline_id: t.timeline_id,
+      candidate_id: t.candidate_id,
+      data: { state: "error", previous: "implementing" },
+    });
+  }
   if (results.length)
     move(264, "evaluating", "running");
   const testers = timelines.filter((t) => t.role !== "candidate");
@@ -762,7 +798,11 @@ function eventsOf(plan: Plan, id: string, parts: Parts): ForkcastEvent[] {
           data: { case_id: c.case_id, origin: c.origin, rationale: c.rationale },
         });
     }
-    for (const t of testers.filter((x) => mine.some((r) => r.timeline_id === x.timeline_id))) fork(start - 0.5, t);
+    for (const t of testers.filter((x) => mine.some((r) => r.timeline_id === x.timeline_id))) {
+      if (t.role === "control") t.sandbox_name = `fcx-ctrl-sample-${phases.indexOf(phase) + 1}`;
+      else t.sandbox_name = `fcx-eval-sample-${(made += 1)}`;
+      fork(start - 0.5, t);
+    }
     for (const r of mine)
       emit((Date.parse(r.started_at) - START) / 1000 + 0.6, "evaluation.case.completed", `${r.candidate_id}: ${r.case_id} ${r.verdict}`, {
         candidate_id: r.candidate_id,
@@ -784,6 +824,7 @@ function eventsOf(plan: Plan, id: string, parts: Parts): ForkcastEvent[] {
   }
   if (decision) {
     move(414, "deciding", "evaluating");
+    for (const t of timelines) become(415, t, t.state ?? "queued");
     for (const s of decision.candidates)
       emit(416, s.qualified ? "candidate.qualified" : "candidate.rejected", s.qualified ? "Every required check passed" : (s.rejection_reasons?.[0] ?? ""), {
         candidate_id: s.candidate_id,
@@ -828,6 +869,37 @@ export const samples = {
       recommended_patch_id: "pat_sample_leased-reservation",
       explanation:
         "The baseline fails 10 cases. 1 of 3 candidates passed every case. leased-reservation is the only one left to recommend. The generated case probe-d0e92d3f broke atomic-decrement after every fixed case passed.",
+    },
+  }),
+  single: assemble({
+    slug: "single",
+    state: "completed",
+    serial: true,
+    hypotheses: [lease],
+    behaviours: { control: "race", "leased-reservation": "correct" },
+    outcome: {
+      outcome: "recommended",
+      recommended_candidate: "leased-reservation",
+      recommended_patch_id: "pat_sample_leased-reservation",
+      explanation: "The baseline fails 10 cases. 1 of 1 candidates passed every case. leased-reservation is the only one left to recommend.",
+    },
+  }),
+  mixed: assemble({
+    slug: "mixed",
+    state: "completed",
+    hypotheses: [
+      { ...atomic, title: "Take the stock in one conditional statement and give it back when the payment is refused" },
+      { ...lock, title: "Serve one buyer at a time behind a lock that every process of the shop shares" },
+      lease,
+    ],
+    behaviours: { control: "race", "leased-reservation": "correct" },
+    refused: { "atomic-decrement": "It changed app/authoriser_client.py, which no fix may touch." },
+    lost: { "process-lock": "The fork stopped answering while the fix was being written." },
+    outcome: {
+      outcome: "recommended",
+      recommended_candidate: "leased-reservation",
+      recommended_patch_id: "pat_sample_leased-reservation",
+      explanation: "The baseline fails 10 cases. 1 of 3 candidates passed every case. leased-reservation is the only one left to recommend.",
     },
   }),
   "no-winner": assemble({
@@ -917,5 +989,6 @@ export const toDemo = (sample: Sample): DemoReport => ({
     candidate_id: p.candidate_id,
     sha256: p.sha256,
     text: texts[p.candidate_id] ?? "",
+    redacted: false,
   })),
 });

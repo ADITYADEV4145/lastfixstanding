@@ -45,6 +45,9 @@ const shapes: Record<Verdict, React.ReactNode> = {
   ),
 };
 
+/** The bare shape, 16 units wide, for use inside another drawing. */
+export const VerdictShape = ({ verdict }: { verdict: Verdict }) => <>{shapes[verdict]}</>;
+
 export function VerdictGlyph({ verdict, size = 16 }: { verdict: Verdict; size?: number }) {
   return (
     <svg
@@ -69,26 +72,26 @@ export function VerdictLabel({ verdict }: { verdict: Verdict }) {
 }
 
 export const toneColor: Record<LaneTone, string> = {
-  base: "var(--color-base)",
+  slate: "var(--color-slate)",
   blue: "var(--color-blue)",
   violet: "var(--color-violet)",
   rose: "var(--color-rose)",
 };
 
 export const toneDash: Record<LaneTone, string | undefined> = {
-  base: undefined,
+  slate: undefined,
   blue: undefined,
-  violet: "9 4",
-  rose: "2 4",
+  violet: "8 3",
+  rose: "3 3",
 };
 
+const tagSizes = { xs: "size-5 text-note", sm: "size-6 text-body", md: "size-7 text-lead", lg: "size-8 text-lead" };
+
 /** Each timeline keeps its letter everywhere, so the colour never has to carry the identity. */
-export function LaneTag({ tag, tone, small }: { tag: string; tone: LaneTone; small?: boolean }) {
+export function LaneTag({ tag, tone, size = "md" }: { tag: string; tone: LaneTone; size?: keyof typeof tagSizes }) {
   return (
     <span
-      className={`figure inline-flex shrink-0 items-center justify-center rounded-sm border-2 ${
-        small ? "size-6 text-sm" : "size-8 text-lg"
-      }`}
+      className={`figure inline-flex shrink-0 items-center justify-center rounded-sm border-2 bg-ink leading-none text-paper ${tagSizes[size]}`}
       style={{ borderColor: toneColor[tone] }}
     >
       {tag}
@@ -97,13 +100,13 @@ export function LaneTag({ tag, tone, small }: { tag: string; tone: LaneTone; sma
 }
 
 /** One saved box, two branches: one carries on, one stops. */
-export function Mark({ size = 30 }: { size?: number }) {
+export function Mark({ size = 32 }: { size?: number }) {
   return (
     <svg viewBox="0 0 32 32" width={size} height={size} aria-hidden="true" fill="none">
-      <path d="M7 16C15 16 11 7 19 7h13" stroke="var(--color-paper)" strokeWidth="4" />
-      <path d="M7 16c8 0 4 9 12 9" stroke="var(--color-paper)" strokeWidth="4" />
-      <path d="M19 20.5h9v9h-9z" fill="var(--color-fail)" />
-      <path d="M2 11h10v10H2z" fill="var(--color-paper)" />
+      <path d="M8 16C16 16 11 6 19 6h13" stroke="var(--color-paper)" strokeWidth="4" />
+      <path d="M8 16c8 0 3 8 12 8" stroke="var(--color-paper)" strokeWidth="4" />
+      <path d="M20 20h8v8h-8z" fill="var(--color-fail)" />
+      <path d="M2 12h10v8H2z" fill="var(--color-paper)" />
     </svg>
   );
 }

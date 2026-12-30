@@ -2,8 +2,8 @@
 
 import { api } from "@/api/client";
 import { useLoad } from "@/hooks/use-load";
-import { experimentStateWords } from "@/lib/words";
-import { Record, titleOf } from "./record/record";
+import { NAME } from "@/lib/brand";
+import { Record, RecordTitle } from "./record/record";
 import { RunBar } from "./run-bar";
 import { Code, Loading, Nothing, Problem } from "./states";
 
@@ -11,8 +11,8 @@ export function Evidence() {
   const { data, error, reload } = useLoad("demo", api.demo);
   if (!data)
     return (
-      <div className="mx-auto max-w-[84rem] px-4 py-10 sm:px-8">
-        <h1 className="figure mb-6 text-[2.5rem]">Evidence</h1>
+      <div className="page py-10">
+        <h1 className="figure mb-6 text-head-l">Evidence</h1>
         {!error && <Loading what="the recorded run" />}
         {error?.status === 404 && (
           <Nothing title="No run has been published yet">
@@ -25,11 +25,8 @@ export function Evidence() {
   return (
     <>
       <RunBar view={data.experiment} recordedAt={data.recorded_at} />
-      <div className="mx-auto max-w-[84rem] px-4 pt-8 pb-20 sm:px-8">
-        <p className="text-sm text-dim">{experimentStateWords[data.experiment.state]}</p>
-        <h1 className="figure mt-1 mb-6 max-w-[24ch] text-[clamp(2rem,5vw,3rem)] sm:max-w-none">
-          {titleOf(data.experiment)}
-        </h1>
+      <div className="page pt-6 pb-20">
+        <RecordTitle view={data.experiment} />
         <Record
           base="/evidence"
           view={data.experiment}
@@ -38,8 +35,8 @@ export function Evidence() {
           patchTexts={data.patch_texts ?? []}
           owner={false}
         />
-        <p className="mt-14 border-t border-rule pt-4 text-sm text-dim">
-          Forkcast source commit <Code>{data.source_commit}</Code>. Experiment{" "}
+        <p className="mt-16 border-t border-rule pt-4 text-note text-dim">
+          {NAME} source commit <Code>{data.source_commit}</Code>. Experiment{" "}
           <Code>{data.experiment.spec.experiment_id}</Code>.
         </p>
       </div>

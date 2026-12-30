@@ -5,14 +5,14 @@ import { api, artifactPath } from "@/api/client";
 import type { ArtifactRef, PatchArtifact, PatchText } from "@/api/types";
 import { useLoad } from "@/hooks/use-load";
 import { type DiffFile, parseDiff } from "@/lib/diff";
-import { formatBytes, plural } from "@/lib/format";
+import { formatBytes, MINUS, plural } from "@/lib/format";
 import type { Lane } from "@/lib/lanes";
 import { LaneTag, VerdictGlyph } from "../glyphs";
 import { Code, Loading, Nothing, Problem } from "../states";
 
 const looks = {
-  add: { row: "bg-[#14301f]", sign: "+", word: "added" },
-  remove: { row: "bg-[#38191b]", sign: "-", word: "removed" },
+  add: { row: "bg-added", sign: "+", word: "added" },
+  remove: { row: "bg-removed", sign: MINUS, word: "removed" },
   context: { row: "", sign: " ", word: "" },
   note: { row: "text-dim", sign: "\\", word: "" },
 };
@@ -24,7 +24,7 @@ export function Diff({ files }: { files: DiffFile[] }) {
         <section key={file.path} aria-label={file.path} className="min-w-0 border border-rule">
           <h3 className="flex flex-wrap items-baseline justify-between gap-x-4 bg-panel px-3 py-2">
             <Code>{file.path}</Code>
-            <span className="text-sm text-dim">
+            <span className="text-note text-dim">
               {file.added} added, {file.removed} removed
             </span>
           </h3>
@@ -34,7 +34,7 @@ export function Diff({ files }: { files: DiffFile[] }) {
             aria-label={`Changes in ${file.path}`}
             className="overflow-x-auto"
           >
-            <table className="min-w-full border-collapse font-mono text-[0.8125rem] leading-[1.55]">
+            <table className="min-w-full border-collapse font-mono text-note ">
               {file.hunks.map((hunk, h) => (
                 <tbody key={h}>
                   <tr>
@@ -78,7 +78,7 @@ function PatchBody({ text }: { text: string }) {
       tabIndex={0}
       role="region"
       aria-label="Patch text"
-      className="overflow-x-auto border border-rule p-3 font-mono text-[0.8125rem]"
+      className="overflow-x-auto border border-rule p-3 font-mono text-note"
     >
       {text}
     </pre>
@@ -134,7 +134,7 @@ export function PatchViewer({
               onClick={() => setWanted(l.id)}
               className="button text-left aria-pressed:border-paper aria-pressed:bg-raise"
             >
-              <LaneTag tag={l.tag} tone={l.tone} small />
+              <LaneTag tag={l.tag} tone={l.tone} size="sm" />
               {l.title}
             </button>
           ))}
@@ -146,12 +146,12 @@ export function PatchViewer({
         </Nothing>
       ) : (
         <div className="space-y-4">
-          <div className="text-sm">
+          <div>
             <p>
               {lane.author}. {lane.patch.lines_added} added, {lane.patch.lines_removed} removed in{" "}
               {plural(lane.patch.changed_paths.length, "file")}, {formatBytes(lane.patch.size_bytes)}.
             </p>
-            <p className="mt-1 text-dim">
+            <p className="text-note text-dim">
               SHA-256 <Code>{lane.patch.sha256}</Code>
             </p>
             {lane.patch.validation && (

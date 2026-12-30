@@ -6,12 +6,14 @@ import { type FormEvent, useState } from "react";
 import { api, type ApiError, toApiError } from "@/api/client";
 import type { Budget, Capabilities, ExperimentView, IssueRef, Project } from "@/api/types";
 import { useLoad } from "@/hooks/use-load";
+import { NAME } from "@/lib/brand";
 import { headlineOf } from "@/lib/decision";
 import { formatMoment, plainText } from "@/lib/format";
 import { isRehearsal } from "@/lib/provenance";
 import { recordHref } from "@/lib/tabs";
-import { capabilityWords, connectionWords, experimentStateWords, modeWords } from "@/lib/words";
+import { capabilityWords, connectionWords, experimentStateWords, isTerminal } from "@/lib/words";
 import { VerdictGlyph } from "./glyphs";
+import { SketchOf } from "./lines/sketch";
 import { titleOf } from "./record/record";
 import { Heading, Loading, Nothing, Problem } from "./states";
 
@@ -41,12 +43,12 @@ function Connections({ capabilities }: { capabilities: Capabilities }) {
             <span className="mt-1">
               <VerdictGlyph verdict={connectionGlyph[item.state]} />
             </span>
-            <div className="min-w-0 text-sm">
+            <div className="min-w-0">
               <p>
                 <strong>{capabilityWords[item.name].name}</strong>, {connectionWords[item.state].toLowerCase()}
               </p>
-              <p className="text-dim">{capabilityWords[item.name].purpose}</p>
-              {item.detail && <p className="text-dim">{item.detail}</p>}
+              <p className="text-note text-dim">{capabilityWords[item.name].purpose}</p>
+              {item.detail && <p className="text-note text-dim">{item.detail}</p>}
             </div>
           </li>
         ))}
@@ -55,43 +57,68 @@ function Connections({ capabilities }: { capabilities: Capabilities }) {
   );
 }
 
+const signs = { pass: "pass", hold: "unknown", fail: "fail", none: null } as const;
+const SHOWN = 8;
+
 function ExperimentList({ experiments }: { experiments: ExperimentView[] }) {
+  const [all, setAll] = useState(false);
   if (experiments.length === 0)
     return (
       <Nothing title="No experiments yet">
-        <p>Describe a bug below and Forkcast will write a plan for you to approve.</p>
+        <p>Describe a bug below and {NAME} will write a plan for you to approve.</p>
       </Nothing>
     );
   const newest = [...experiments].sort((a, b) =>
     (b.spec.created_at ?? "").localeCompare(a.spec.created_at ?? ""),
   );
   return (
-    <ul className="border-b border-rule">
-      {newest.map((view) => {
-        const id = view.spec.experiment_id ?? "";
-        const headline = view.decision ? headlineOf(view) : null;
-        return (
-          <li key={id} className="border-t border-rule">
-            <Link href={recordHref("/experiment", { id })} className="block px-2 py-3 hover:bg-panel">
-              <span className="block leading-snug font-bold">{titleOf(view)}</span>
-              <span className="block">
-                {headline?.title ?? experimentStateWords[view.state]}
-              </span>
-              <span className="block text-sm text-dim">
-                {formatMoment(view.spec.created_at)}. {modeWords[view.spec.mode].place}
-              </span>
-              {isRehearsal(view) && (
-                <span className="mt-1.5 inline-block bg-hold px-2 text-sm font-bold text-ink">
-                  Rehearsal, patches written by hand
+    <>
+      <ul className="border-b border-rule">
+        {newest.slice(0, all ? undefined : SHOWN).map((view) => {
+          const id = view.spec.experiment_id ?? "";
+          const headline = headlineOf(view);
+          const sign = headline && signs[headline.tone];
+          return (
+            <li key={id} className="border-t border-rule">
+              <Link
+                href={recordHref("/experiment", { id })}
+                className="-mx-3 grid grid-cols-1 items-center gap-x-6 gap-y-2 px-3 py-3 hover:bg-panel md:min-h-16 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_11rem]"
+              >
+                <span className="grid grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-3 leading-5 font-bold">
+                  <span className="mt-0.5">
+                    {sign ? <VerdictGlyph verdict={sign} /> : <Waiting live={!isTerminal(view.state)} />}
+                  </span>
+                  {headline?.title ?? experimentStateWords[view.state]}
                 </span>
-              )}
-            </Link>
-          </li>
-        );
-      })}
-    </ul>
+                <span className="block pl-7 text-note text-dim md:pl-0">
+                  <span className="block">{titleOf(view)}</span>
+                  <span className="block">
+                    {formatMoment(view.spec.created_at)}
+                    {isRehearsal(view) && <span className="text-hold">, rehearsal</span>}
+                  </span>
+                </span>
+                <span className="block pl-7 md:pl-0">
+                  <SketchOf view={view} />
+                </span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+      {newest.length > SHOWN && !all && (
+        <button type="button" className="link link-alone" onClick={() => setAll(true)}>
+          Show all {newest.length}
+        </button>
+      )}
+    </>
   );
 }
+
+const Waiting = ({ live }: { live: boolean }) => (
+  <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" className="block">
+    <circle cx="8" cy="8" r="5.5" fill={live ? "var(--color-paper)" : "none"} stroke="var(--color-edge)" strokeWidth="1.5" />
+  </svg>
+);
 
 function Labelled({
   label,
@@ -105,7 +132,7 @@ function Labelled({
   return (
     <label className="block min-w-0">
       <span className="block font-bold">{label}</span>
-      {hint && <span className="block text-sm text-dim">{hint}</span>}
+      {hint && <span className="block text-note text-dim">{hint}</span>}
       <span className="mt-1.5 block">{children}</span>
     </label>
   );
@@ -149,7 +176,7 @@ function AddProject({ onAdded }: { onAdded: (project: Project) => void }) {
       <Labelled label="Commit" hint="The full 40 characters. Every fork starts from this commit.">
         <input
           {...field("allowed_revision")}
-          className="field font-mono text-sm"
+          className="field font-mono text-note"
           pattern="[0-9a-f]{40}"
           title="40 characters, 0 to 9 and a to f"
         />
@@ -208,7 +235,6 @@ function NewExperiment({ projects, onProject }: { projects: Project[]; onProject
     try {
       const found = await api.importIssue(projectId, Number(number));
       setIssue(found);
-      if (!goal) setGoal(found.title);
     } catch (e) {
       setIssue(null);
       setError(toApiError(e));
@@ -242,7 +268,7 @@ function NewExperiment({ projects, onProject }: { projects: Project[]; onProject
         <p className="text-dim">
           {project
             ? "Add another repository."
-            : "First, say which repository the bug is in. In this version Forkcast can test the LastDrop shop and nothing else."}
+            : "First, say which repository the bug is in. In this version only the LastDrop shop can be tested."}
         </p>
         <AddProject
           onAdded={(added) => {
@@ -278,7 +304,7 @@ function NewExperiment({ projects, onProject }: { projects: Project[]; onProject
             ))}
           </select>
         </Labelled>
-        <button type="button" className="link min-h-11 text-sm" onClick={() => setAdding(true)}>
+        <button type="button" className="link min-h-11 text-note" onClick={() => setAdding(true)}>
           Add another project
         </button>
       </div>
@@ -307,12 +333,12 @@ function NewExperiment({ projects, onProject }: { projects: Project[]; onProject
         </button>
       </div>
       {issue && (
-        <blockquote role="status" className="border-l-4 border-edge pl-4">
+        <blockquote role="status" className="pl-6">
           <p className="font-bold">{issue.title}</p>
           {issue.body && (
             <p className="mt-1 max-h-48 overflow-y-auto whitespace-pre-wrap text-dim">{plainText(issue.body)}</p>
           )}
-          <p className="mt-2 text-sm text-dim">
+          <p className="mt-2 text-note text-dim">
             Issue {issue.number},{" "}
             {issue.source === "sprites_connector"
               ? "read through the Sprites GitHub connector"
@@ -328,6 +354,7 @@ function NewExperiment({ projects, onProject }: { projects: Project[]; onProject
           required
           minLength={8}
           maxLength={4000}
+          placeholder="The last item is sold once, however many people click."
           value={goal}
           onChange={(e) => setGoal(e.target.value)}
         />
@@ -358,7 +385,7 @@ function NewExperiment({ projects, onProject }: { projects: Project[]; onProject
         <button type="submit" className="button button-main" disabled={busy !== null}>
           {busy === "plan" ? "Writing the plan…" : "Write a plan"}
         </button>
-        <p className="mt-2 text-sm text-dim">
+        <p className="mt-2 text-note text-dim">
           Nothing runs until you have read the plan and approved it.
         </p>
       </div>
@@ -373,17 +400,22 @@ export function Workspace() {
   const [known, setKnown] = useState<Project[]>([]);
   if (projects.data && projects.data !== known) setKnown(projects.data);
   return (
-    <div className="grid grid-cols-1 gap-x-14 gap-y-14 lg:grid-cols-[minmax(0,1fr)_21rem]">
-      <div className="min-w-0 space-y-14">
+    <div className="grid grid-cols-1 gap-x-14 gap-y-16 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="min-w-0 space-y-16">
         <section aria-labelledby="experiments">
-          <h1 id="experiments" className="figure mb-5 text-[2.5rem]">
-            Experiments
-          </h1>
+          <div className="mb-5 flex items-center justify-between gap-4">
+            <h1 id="experiments" className="figure text-head-l">
+              Experiments
+            </h1>
+            <a href="#new" className="button whitespace-nowrap">
+              Start with a bug
+            </a>
+          </div>
           {experiments.loading && <Loading what="experiments" />}
           {experiments.error && <Problem error={experiments.error} retry={experiments.reload} />}
           {experiments.data && <ExperimentList experiments={experiments.data} />}
         </section>
-        <section aria-labelledby="new" className="max-w-2xl">
+        <section aria-labelledby="new" className="max-w-2xl scroll-mt-16">
           <Heading id="new">Start with a bug</Heading>
           {projects.loading && known.length === 0 && <Loading what="projects" />}
           {projects.error && <Problem error={projects.error} retry={projects.reload} />}
@@ -392,7 +424,7 @@ export function Workspace() {
           )}
         </section>
       </div>
-      <div>
+      <div className="lg:pt-2">
         {capabilities.loading && <Loading what="connections" />}
         {capabilities.error && <Problem error={capabilities.error} retry={capabilities.reload} />}
         {capabilities.data && <Connections capabilities={capabilities.data} />}

@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { REHEARSAL, REHEARSAL_SHORT } from "../src/lib/provenance.ts";
 
 const base = "http://127.0.0.1:8771";
 const scene = (page: Page) => page.locator("[data-scene]");
@@ -28,25 +29,29 @@ for (const [name, width, height, sample, expected] of [
     }
     await press(page, "Play the run");
     await press(page, "Pause");
+    const tops = new Set<number>();
     const kinds: (string | null)[] = [];
     for (;;) {
       kinds.push(await scene(page).getAttribute("data-scene"));
       await page.waitForTimeout(900);
       await page.screenshot({ path: `e2e/shots/replay-${sample}-${kinds.length}-${kinds.at(-1)}-${name}.png` });
       const box = await scene(page).boundingBox();
-      expect(box?.height, String(kinds.at(-1))).toBeLessThanOrEqual(name === "desktop" ? 345 : 565);
+      expect(box?.height, String(kinds.at(-1))).toBeLessThanOrEqual(name === "desktop" ? 312 : 496);
+      const controls = await page.getByRole("group", { name: "Replay" }).boundingBox();
+      tops.add(Math.round((controls?.y ?? 0) - (box?.y ?? 0)));
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
         ),
       ).toBeLessThanOrEqual(0);
-      await expect(page.getByText("Rehearsal: these patches were written by hand")).toBeInViewport();
+      await expect(page.getByText(name === "desktop" ? REHEARSAL : REHEARSAL_SHORT, { exact: true })).toBeInViewport();
       const { violations } = await new AxeBuilder({ page }).analyze();
       expect(violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
       if (await page.getByRole("button", { name: "Step", exact: true }).isDisabled()) break;
       await press(page, "Step");
     }
     expect(kinds).toEqual(expected);
+    expect(tops.size, "the controls never move").toBe(1);
     await press(page, "Close");
     await expect(page.getByRole("heading", { name: /The shop had 1 item/ })).toBeVisible();
   });
@@ -63,7 +68,7 @@ test("it plays by itself to the end in about a minute, and the clock shows the t
   await expect(scene(page)).toHaveAttribute("data-scene", "broke", { timeout: 70_000 });
   await expect(page.getByText("Lost 4 of 5").first()).toBeVisible();
   await expect(scene(page)).toHaveAttribute("data-scene", "decision", { timeout: 30_000 });
-  await expect(page.getByText("5:55 into the run")).toBeVisible({ timeout: 5_000 });
+  await expect(page.getByText("5:55 into the run").first()).toBeVisible({ timeout: 5_000 });
   const seconds = (Date.now() - started) / 1000;
   expect(seconds).toBeGreaterThan(40);
   expect(seconds).toBeLessThan(90);

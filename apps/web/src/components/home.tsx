@@ -4,12 +4,13 @@ import Link from "next/link";
 import { api } from "@/api/client";
 import type { DemoReport, WorkloadCase } from "@/api/types";
 import { useLoad } from "@/hooks/use-load";
-import { formatMoment, plural, shortHash } from "@/lib/format";
+import { formatMoment, lowerFirst, plural, shortHash } from "@/lib/format";
 import { type Lane, lanesOf } from "@/lib/lanes";
 import { brokenBy, headlineCase } from "@/lib/outcomes";
 import { isRehearsal, writerOf } from "@/lib/provenance";
 import { recordHref } from "@/lib/tabs";
-import { caseName, describeScenario, modeWords } from "@/lib/words";
+import { NAME, TAGLINE } from "@/lib/brand";
+import { caseName, describeScenario, modeWords, scenarioFacts, spell } from "@/lib/words";
 import { DecisionBlock } from "./record/comparison";
 import { LaneResult } from "./record/lane-result";
 import { SpeedChart } from "./record/speed-chart";
@@ -48,7 +49,6 @@ function Lanes({
 }
 
 const replayOf = (caseId: string) => recordHref("/evidence", { tab: "replay", case: caseId });
-const wide = "mx-auto max-w-[84rem] px-4 sm:px-8";
 
 function WhoDidWhat({ report }: { report: DemoReport }) {
   const { experiment: view } = report;
@@ -73,17 +73,19 @@ function WhoDidWhat({ report }: { report: DemoReport }) {
             : "read from a local file, not from GitHub."}
         </>
       ) : (
-        "The owner, by hand."
+        "The owner, in the form."
       ),
     ],
     [
       "Wrote the fixes",
       isRehearsal(view) ? (
-        <>By hand, for this rehearsal. No coding agent took part.</>
+        <>They were prepared in advance for this rehearsal. No coding agent took part in the run.</>
       ) : (
         <>
-          {[...writers].join(" and ") || "Nobody yet"}, each fix in its own {mode.one}. The agents
-          never had the evaluator or its tests.
+          {[...writers].join(" and ") || "Nobody yet"}, each fix in its own {mode.one}.{" "}
+          {spec.mode === "sprites"
+            ? "The agents never had the evaluator or its tests."
+            : "The evaluator is a separate program, but local copies are not isolated from each other."}
         </>
       ),
     ],
@@ -115,8 +117,8 @@ function WhoDidWhat({ report }: { report: DemoReport }) {
     ],
   ];
   return (
-    <section aria-labelledby="who" className={wide}>
-      <h2 id="who" className="figure text-[2.5rem]">
+    <section aria-labelledby="who" className="page">
+      <h2 id="who" className="figure text-head-l">
         Who did what
       </h2>
       <dl className="mt-6 border-b border-rule">
@@ -125,13 +127,13 @@ function WhoDidWhat({ report }: { report: DemoReport }) {
             key={name}
             className="grid grid-cols-1 gap-x-10 gap-y-1 border-t border-rule py-4 md:grid-cols-[15rem_minmax(0,1fr)]"
           >
-            <dt className="figure text-2xl">{name}</dt>
+            <dt className="figure text-head-s">{name}</dt>
             <dd className="max-w-[72ch]">{value}</dd>
           </div>
         ))}
       </dl>
-      <p className="mt-4 text-sm">
-        <Link href="/evidence?tab=log" className="link">
+      <p className="mt-2">
+        <Link href="/evidence?tab=log" className="link link-alone">
           Read the log and the receipts
         </Link>
       </p>
@@ -153,43 +155,47 @@ export function Story({ report }: { report: DemoReport }) {
     <div className="space-y-24 pb-24">
       <RunStage report={report} />
       {workload && start ? (
-        <section aria-labelledby="one-case" className={wide}>
-          <h2 id="one-case" className="figure text-[2.5rem]">
+        <section aria-labelledby="one-case" className="page">
+          <h2 id="one-case" className="figure text-head-l">
             {workload.params.buyers === 1
               ? "One buyer"
               : `The same ${workload.params.buyers} buyers`}{" "}
-            in {["", "one", "two", "three", "four"][lanes.length] ?? lanes.length} shops
+            in {spell(lanes.length)} shops
           </h2>
-          <p className="mt-2 max-w-[72ch] text-dim">{describeScenario(workload.params)}</p>
+          <p className="mt-3 max-w-[72ch]">{describeScenario(workload.params)}</p>
+          <p className="mt-1 text-note text-dim">{scenarioFacts(workload.params)}</p>
           <div className="mt-6">
             <Lanes report={report} lanes={lanes} workload={workload} trial={start.trial} />
           </div>
-          <p className="mt-4 text-sm text-dim">
-            One of {plural(comparison.cases.length, "test")}, trial {start.trial} of{" "}
-            {view.spec.trials ?? 3}.{" "}
-            <Link className="link text-paper" href={replayOf(workload.case_id)}>
+          <p className="mt-2 flex flex-wrap items-center gap-x-4 text-dim">
+            <span>
+              One of {plural(comparison.cases.length, "test")}, trial {start.trial} of{" "}
+              {view.spec.trials ?? 3}.
+            </span>
+            <Link className="link link-alone text-paper" href={replayOf(workload.case_id)}>
               See the others
             </Link>
           </p>
         </section>
       ) : (
-        <div className={wide}>
+        <div className="page">
           <Nothing title="This run holds no test results">
             <p>The rest of its record is still open to read.</p>
           </Nothing>
         </div>
       )}
       {broke && broken && (
-        <section aria-labelledby="broke" className={wide}>
-          <h2 id="broke" className="figure text-[2.5rem]">
+        <section aria-labelledby="broke" className="page">
+          <h2 id="broke" className="figure text-head-l">
             {broke.workload.params.restart_during_auth
               ? `Fix ${broken.tag} passed all ${planned} planned tests. Then the shop crashed.`
-              : `Fix ${broken.tag} passed all ${planned} planned tests. Then came one nobody planned.`}
+              : `Fix ${broken.tag} passed all ${planned} planned tests. Then came one that was not in the plan.`}
           </h2>
-          <p className="mt-2 max-w-[72ch] text-dim">
-            The evaluator went looking for a test that breaks it.{" "}
-            {describeScenario(broke.workload.params)}
+          <p className="mt-3 max-w-[72ch]">
+            After the planned tests come scenarios the plan left out, chosen from what was tested so
+            far. In this one, {lowerFirst(describeScenario(broke.workload.params))}
           </p>
+          <p className="mt-1 text-note text-dim">{scenarioFacts(broke.workload.params)}</p>
           <div className="mt-6">
             <Lanes
               report={report}
@@ -198,17 +204,17 @@ export function Story({ report }: { report: DemoReport }) {
               trial={broke.trial}
             />
           </div>
-          <p className="mt-4 text-sm">
-            <Link className="link" href={replayOf(broke.workload.case_id)}>
+          <p className="mt-2">
+            <Link className="link link-alone" href={replayOf(broke.workload.case_id)}>
               See every check for &ldquo;{caseName(broke.workload)}&rdquo;
             </Link>
           </p>
         </section>
       )}
-      <div className={`${wide} grid grid-cols-1 items-start gap-x-14 gap-y-12 lg:grid-cols-2`}>
+      <div className={`page grid grid-cols-1 items-start gap-x-14 gap-y-12 lg:grid-cols-2`}>
         <div>
           <DecisionBlock view={view} comparison={comparison} />
-          <p className="mt-7 flex flex-wrap gap-3">
+          <p className="mt-6 flex flex-wrap gap-3">
             <Link href="/evidence?tab=comparison" className="button">
               Compare the fixes
             </Link>
@@ -220,10 +226,10 @@ export function Story({ report }: { report: DemoReport }) {
         {patch && winner ? (
           <div className="min-w-0">
             <Excerpt text={patch.text} most={20} />
-            <p className="mt-3 text-sm text-dim">
+            <p className="mt-2 text-dim">
               {winner.author}. {winner.patch?.lines_added} lines added,{" "}
               {winner.patch?.lines_removed} removed.{" "}
-              <Link href="/evidence?tab=comparison#patches" className="link text-paper">
+              <Link href="/evidence?tab=comparison#patches" className="link link-alone text-paper">
                 Read the whole patch
               </Link>
             </p>
@@ -239,13 +245,10 @@ export function Story({ report }: { report: DemoReport }) {
 
 function Welcome() {
   return (
-    <div className={`${wide} pt-12 pb-10 lg:pt-16`}>
-      <h1 className="figure text-[clamp(2.75rem,8vw,6rem)] leading-[0.95]">
-        <span className="block lg:inline">Don&rsquo;t predict the future.</span>{" "}
-        <span className="block lg:inline">Run it.</span>
-      </h1>
-      <p className="mt-6 max-w-[60ch] text-lg leading-relaxed">
-        Forkcast takes one bug, forks one saved computer for every possible fix, and has a coding
+    <div className="page pt-10 pb-10 lg:pt-16">
+      <h1 className="hero figure">{TAGLINE}</h1>
+      <p className="mt-6 max-w-[60ch] text-lead">
+        {NAME} takes one bug, forks one saved computer for every possible fix, and has a coding
         agent write each fix in its own fork. Then a separate evaluator runs the same tests on all
         of them.
       </p>
@@ -262,11 +265,16 @@ export function Home() {
         <Story report={data} />
       </>
     );
+  if (loading)
+    return (
+      <div className="page min-h-screen">
+        <Loading what="the recorded run" />
+      </div>
+    );
   return (
     <>
       <Welcome />
-      <div className={`${wide} pb-20`}>
-        {loading && <Loading what="the recorded run" />}
+      <div className="page pb-20">
         {error?.status === 404 && (
           <Nothing title="No run has been published yet">
             <p>

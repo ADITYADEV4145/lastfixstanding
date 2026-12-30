@@ -28,6 +28,12 @@ export function formatMoment(value: string | null | undefined): string {
   return at ? `${day.format(at)}, ${clock.format(at)} UTC` : "time not recorded";
 }
 
+/** Hours and minutes, for a moment on the same day. */
+export function formatTime(value: string | null | undefined): string {
+  const at = date(value);
+  return at ? `${clock.format(at)} UTC` : "";
+}
+
 export function formatClock(value: string | null | undefined): string {
   const at = date(value);
   return at ? clockSeconds.format(at) : "--:--:--";
@@ -77,10 +83,35 @@ export function joinWords(items: string[]): string {
 
 export const sentence = (text: string) => (text ? `${text[0]?.toUpperCase()}${text.slice(1)}` : text);
 
+export const timesEach = (n: number) => `${n === 1 ? "once" : n === 2 ? "twice" : `${n} times`} each`;
+
+export const lowerFirst = (text: string) => (text ? `${text[0]?.toLowerCase()}${text.slice(1)}` : text);
+
 /** Issues are written in Markdown. This drops the marks and keeps every word. */
 export const plainText = (markdown: string) =>
-  markdown.replace(/\*\*(.+?)\*\*/g, "$1").replace(/^#{1,6}\s+/gm, "");
+  markdown
+    .replace(/\*\*(.+?)\*\*/g, "$1")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/`([^`\n]+)`/g, "$1")
+    .replace(/^[-*] /gm, "\u2022 ");
+
+/** Whole sentences from the start of a text, as many as fit. Never a cut one, unless it is the first. */
+export function opening(text: string, most: number): string {
+  const flat = (text.split(/\n\s*\n/)[0] ?? "").replace(/\s+/g, " ").trim();
+  if (flat.length <= most) return flat;
+  const ends = [...flat.matchAll(/[.!?](?=\s)/g)].map((m) => m.index + 1);
+  const end = ends.findLast((e) => e <= most) ?? ends[0] ?? flat.length;
+  return flat.slice(0, end);
+}
 
 /** Names of forks differ at the end, so a long one loses its middle. */
 export const shortName = (name: string, most = 26) =>
-  name.length <= most ? name : `${name.slice(0, 12)}\u2026${name.slice(12 + 1 - most)}`;
+  name.length <= most ? name : `${name.slice(0, most > 20 ? 12 : 10)}\u2026${name.slice((most > 20 ? 12 : 10) + 1 - most)}`;
+
+/** The evaluator writes "-19" with a hyphen and "1 orders". The facts stay as they are. */
+export const tidy = (text: string) =>
+  text
+    .replace(/(^|[\s(])-(?=\d)/g, `$1${MINUS}`)
+    .replace(/(?<![\d.,\u2212])1 ((?:confirmed |live )?)(order|charge)s\b/g, "1 $1$2");
+
+export const MINUS = "\u2212";

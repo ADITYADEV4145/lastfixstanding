@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { FailureMatch, FailureRecord } from "@/api/types";
-import { formatMoment } from "@/lib/format";
+import { formatMoment, tidy } from "@/lib/format";
 import { describeScenario, invariantWords, modeWords } from "@/lib/words";
 import { VerdictGlyph } from "./glyphs";
 import { Code } from "./states";
@@ -11,25 +11,25 @@ type Found = Omit<FailureMatch, "record">;
 
 function Failure({ record, found }: { record: FailureRecord; found?: Found }) {
   return (
-    <li className="border-t border-rule py-5">
-      <p className="max-w-[68ch] text-lg leading-snug font-bold">{record.description}</p>
-      <p className="mt-1.5 max-w-[68ch]">
+    <li className="border-t border-rule py-4">
+      <p className="max-w-[68ch] font-bold">{record.description}</p>
+      <p className="mt-1 max-w-[68ch]">
         Broke the rule &ldquo;{invariantWords[record.invariant].toLowerCase()}&rdquo;. Observed:{" "}
-        {record.observed}.
+        {tidy(record.observed)}.
       </p>
-      <p className="mt-1.5 max-w-[68ch] text-dim">{describeScenario(record.scenario)}</p>
+      <p className="mt-1 max-w-[68ch] text-dim">{describeScenario(record.scenario)}</p>
       {found && (
-        <p className="mt-2 max-w-[68ch] text-sm">
+        <p className="mt-2 max-w-[68ch] text-note">
           <strong>Why it matched.</strong> {found.reason}{" "}
           <span className="text-dim">
-            ({found.match_type === "semantic" ? "Similar meaning" : "Same structure"}, score{" "}
-            {found.score.toFixed(2)})
+            {found.match_type === "semantic" ? "Similar meaning" : "Same structure"}, score{" "}
+            {found.score.toFixed(2)}.
           </span>
         </p>
       )}
-      <p className="mt-2 flex items-start gap-2 text-sm text-dim">
+      <p className="mt-2 flex items-start gap-2 text-note text-dim">
         <span className="mt-1">
-          <VerdictGlyph verdict={record.verified ? "pass" : "unknown"} size={13} />
+          <VerdictGlyph verdict={record.verified ? "pass" : "unknown"} size={12} />
         </span>
         <span className="min-w-0">
           {record.verified ? "Confirmed by the evaluator" : "Not confirmed"},{" "}

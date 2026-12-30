@@ -7,7 +7,7 @@ import type {
   MetricValue,
   Objective,
 } from "@/api/types";
-import { joinWords } from "./format";
+import { joinWords, timesEach } from "./format";
 import { lanesOf } from "./lanes";
 import { failuresOf, withNames } from "./names";
 import { metricWords } from "./words";
@@ -32,7 +32,7 @@ export function explain(view: ExperimentView, comparison: ComparisonView | null)
   if (decision.outcome === "recommended")
     for (const { tag } of passed)
       lines.push(
-        `Fix ${tag} passed all ${comparison.cases.length} tests, ${view.spec.trials ?? 3} times each.`,
+        `Fix ${tag} passed all ${comparison.cases.length} tests, ${timesEach(view.spec.trials ?? 3)}.`,
       );
   if (decision.outcome === "tie")
     lines.push(
@@ -109,7 +109,10 @@ export function metricsInOrder(objective: Objective, summaries: CandidateSummary
   return [...seen];
 }
 
-export function describeObjective(objective: Objective): string {
+export function describeObjective(objective: Objective, trials = 3): string {
+  const timed = objective.metric !== "patch_lines";
+  if (timed && trials < 3)
+    return `Each test ran ${trials === 1 ? "once" : "twice"}. That is too few to say which fix is faster, so speed does not count here.`;
   const goal = objective.direction === "minimize" ? "lowest" : "highest";
   const second = (objective.secondary ?? []).map((m) => metricWords[m].toLowerCase());
   const even = second.length

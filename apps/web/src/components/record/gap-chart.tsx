@@ -23,7 +23,7 @@ export function GapChart({
     <figure>
       <figcaption className="mb-3">
         <span className="font-bold">{metricWords[objective.metric]}</span>
-        <span className="block text-sm text-dim">
+        <span className="block text-note text-dim">
           {objective.unit}, {objective.direction === "minimize" ? "lower" : "higher"} is better.
           {scale.even &&
             ` The shaded band is the ${objective.noise_floor_pct}% that counts as even with the best qualified fix.`}
@@ -37,7 +37,7 @@ export function GapChart({
           const text = formatNumber(value, objective.unit);
           return (
             <div key={summary.candidate_id} className="contents">
-              {lane ? <LaneTag tag={lane.tag} tone={lane.tone} small /> : <span />}
+              {lane ? <LaneTag tag={lane.tag} tone={lane.tone} size="sm" /> : <span />}
               <div
                 className="group relative h-11 border-l border-edge"
                 title={`${lane?.title ?? summary.candidate_id}: ${text}, ${plural(metric?.samples ?? 0, "sample")}`}
@@ -67,23 +67,21 @@ export function GapChart({
                   </>
                 )}
               </div>
-              <span className="text-right text-sm tabular-nums">
+              <span className="text-right text-note tabular-nums">
                 {text}
                 {!summary.qualified && value !== null && (
-                  <span className="block text-xs text-dim">not eligible</span>
+                  <span className="block text-note text-dim">out</span>
                 )}
               </span>
             </div>
           );
         })}
         <span />
-        <div aria-hidden="true" className="relative mt-1 h-5 text-xs text-dim tabular-nums">
+        <div aria-hidden="true" className="relative mt-1 h-5 text-note text-dim tabular-nums">
           {scale.ticks.map((tick, i) => (
             <span
               key={tick}
-              className={`absolute ${
-                i === 0 ? "" : i === scale.ticks.length - 1 ? "-translate-x-full" : "-translate-x-1/2"
-              }`}
+              className={`absolute ${i === 0 ? "" : "-translate-x-1/2"}`}
               style={{ left: at(tick) }}
             >
               {tick.toLocaleString("en-US")}

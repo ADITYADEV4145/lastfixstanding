@@ -8,8 +8,12 @@ import type {
   ForkcastEvent,
   PatchText,
 } from "@/api/types";
+import { headlineOf } from "@/lib/decision";
+import { sentence } from "@/lib/format";
 import { lanesOf } from "@/lib/lanes";
+import { experimentStateWords } from "@/lib/words";
 import { defaultTab, isTab, recordHref, type Tab, tabs } from "@/lib/tabs";
+import { VerdictGlyph } from "../glyphs";
 import { Comparison } from "./comparison";
 import { LogView } from "./log-view";
 import { Multiverse } from "./multiverse";
@@ -20,6 +24,46 @@ export const titleOf = (view: ExperimentView) => {
   const text = view.spec.issue?.title ?? view.spec.goal;
   return text.length > 110 ? `${text.slice(0, 108).trimEnd()}…` : text;
 };
+
+/** What the bug is called, and what became of the experiment. */
+export const RecordTitle = ({ view, state = true }: { view: ExperimentView; state?: boolean }) => (
+  <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-8 gap-y-1">
+    <h1 className="figure text-head-m">{titleOf(view)}</h1>
+    {state && <p className="text-note text-dim">{experimentStateWords[view.state]}</p>}
+  </div>
+);
+
+/** One block for a run that ended without a decision: what happened, what is kept, what to do next. */
+function Ended({ view, owner }: { view: ExperimentView; owner: boolean }) {
+  if (view.decision) return null;
+  const headline = headlineOf(view);
+  if (!headline)
+    return view.error ? (
+      <p role="alert" className="mb-6 flex max-w-[80ch] items-start gap-2">
+        <span className="mt-1">
+          <VerdictGlyph verdict="fail" />
+        </span>
+        {view.error}
+      </p>
+    ) : null;
+  const glyph = { fail: "fail", hold: "infra_error", pass: "pass", none: null } as const;
+  const kept = view.state !== "cancelled" && (view.timelines ?? []).length > 0;
+  return (
+    <section aria-label="Result" className="mt-5 mb-8">
+      <h2 className="figure flex items-center gap-3 text-head-l">
+        {glyph[headline.tone] && <VerdictGlyph verdict={glyph[headline.tone] ?? "unknown"} size={28} />}
+        {headline.title}
+      </h2>
+      <p className="mt-2 max-w-[72ch] [overflow-wrap:anywhere]">{sentence(headline.detail)}</p>
+      {kept && <p className="mt-1 text-dim">Everything recorded until then is kept below. There is no decision.</p>}
+      {owner && (
+        <Link href="/workspace#new" className="button mt-4">
+          Write a new plan
+        </Link>
+      )}
+    </section>
+  );
+}
 
 /** The same evidence for the owner's live experiment and for the public copy. */
 export function Record({
@@ -54,8 +98,9 @@ export function Record({
     });
   return (
     <>
+      <Ended view={view} owner={owner} />
       <nav aria-label="Evidence" className="mb-8 border-b border-rule">
-        <ul className="-mb-px flex flex-wrap gap-x-4 text-sm sm:gap-x-8 sm:text-[0.9375rem]">
+        <ul className="-mb-px flex flex-wrap gap-x-4 text-note sm:gap-x-8 sm:text-body">
           {(Object.keys(tabs) as Tab[]).map((name) => (
             <li key={name}>
               <Link
@@ -74,7 +119,14 @@ export function Record({
       {tab === "replay" && (
         <ReplayLab view={view} comparison={comparison} caseId={caseId} onCase={openCase} />
       )}
-      {tab === "multiverse" && <Multiverse view={view} comparison={comparison} />}
+      {tab === "multiverse" && (
+        <Multiverse
+          view={view}
+          comparison={comparison}
+          events={events}
+          href={(next) => recordHref(base, { id, tab: "replay", case: next })}
+        />
+      )}
       {tab === "comparison" && (
         <Comparison
           view={view}
@@ -87,7 +139,7 @@ export function Record({
       )}
       {tab === "plan" && <PlanView view={view}>{planAction}</PlanView>}
       {tab === "log" && (
-        <LogView view={view} events={events} lanes={lanesOf(view)} />
+        <LogView view={view} comparison={comparison} events={events} lanes={lanesOf(view)} />
       )}
     </>
   );

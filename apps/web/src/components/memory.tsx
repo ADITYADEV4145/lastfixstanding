@@ -26,8 +26,8 @@ export function Memory() {
   };
   return (
     <>
-      <h1 className="figure text-[2.5rem]">Failure memory</h1>
-      <p className="mt-3 mb-8 max-w-[68ch] text-dim">
+      <h1 className="figure text-head-l">Failure memory</h1>
+      <p className="mt-2 mb-8 max-w-[68ch] text-dim">
         When the evaluator catches a fix breaking a rule, the failure is kept. Later experiments
         look here for cases worth trying again.
       </p>
@@ -41,7 +41,7 @@ export function Memory() {
         </Nothing>
       )}
       {project && (
-        <form onSubmit={search} className="grid max-w-3xl grid-cols-1 items-end gap-4 sm:grid-cols-[14rem_minmax(0,1fr)_auto]">
+        <form onSubmit={search} className="grid max-w-3xl grid-cols-1 items-end gap-4 sm:grid-cols-[18rem_minmax(0,1fr)_auto]">
           <label className="block min-w-0">
             <span className="mb-1.5 block font-bold">Project</span>
             <select
@@ -98,7 +98,7 @@ export function Memory() {
         )}
         {!asked && kept.data && kept.data.length > 0 && (
           <section aria-labelledby="kept">
-            <h2 id="kept" className="figure mb-4 text-[1.75rem]">
+            <h2 id="kept" className="figure mb-4 text-head-m">
               {plural(kept.data.length, "failure")} on record
             </h2>
             <Failures records={kept.data} />
@@ -113,7 +113,7 @@ export function Memory() {
         )}
         {found.data && found.data.length > 0 && (
           <section aria-labelledby="found">
-            <h2 id="found" className="figure mb-4 text-[1.75rem]">
+            <h2 id="found" className="figure mb-4 text-head-m">
               {plural(found.data.length, "match", "matches")}
             </h2>
             <Matches matches={found.data} />
