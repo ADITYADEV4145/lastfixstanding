@@ -1,0 +1,162 @@
+"use client";
+
+import type { StreamSource } from "../src/api/events";
+import type { Capability, ExperimentView } from "../src/api/types";
+import { type SampleName, samples, SENTINEL, toDemo } from "./build";
+
+const names = [...Object.keys(samples), "empty", "error", "offline"] as const;
+type Choice = SampleName | "empty" | "error" | "offline";
+
+function choice(): Choice {
+  const key = "forkcast-sample";
+  const asked = new URLSearchParams(location.search).get("sample");
+  if (asked && (names as readonly string[]).includes(asked)) sessionStorage.setItem(key, asked);
+  return (sessionStorage.getItem(key) as Choice | null) ?? "win";
+}
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+const refuse = (code: string, message: string, status: number) => json({ code, message }, status);
+
+let owner = true;
+const changes = new Map<string, Partial<ExperimentView>>();
+const viewOf = (name: SampleName): ExperimentView => {
+  const { view } = samples[name];
+  return { ...view, ...changes.get(view.spec.experiment_id ?? "") };
+};
+
+const states: [Capability["name"], Capability["state"]][] = [
+  ["sprites", "not_configured"],
+  ["github", "connected"],
+  ["model", "tested"],
+  ["box", "tested"],
+  ["pinecone", "restricted"],
+  ["deepgram", "not_configured"],
+  ["workos", "failed"],
+];
+
+const project = {
+  project_id: "prj_sample0000000001",
+  owner_id: "owner",
+  repo_owner: "sample-owner",
+  repo_name: "sample-shop",
+  allowed_revision: samples.win.view.spec.base_commit,
+  adapter: "lastdrop-http-v1",
+  connector_identity: null,
+  created_at: samples.win.view.spec.created_at,
+};
+
+export const send: typeof fetch = async (input, init) => {
+  const url = new URL(String(input), location.origin);
+  const method = init?.method ?? "GET";
+  const pick = choice();
+  await new Promise((done) => setTimeout(done, 120));
+  if (pick === "offline") throw new TypeError("Failed to fetch");
+  if (pick === "error") return refuse("internal_error", "Something went wrong on the server.", 500);
+  const path = url.pathname;
+  if (path === "/api/session") {
+    if (method === "POST") {
+      const { passphrase } = JSON.parse(String(init?.body)) as { passphrase: string };
+      owner = passphrase !== "wrong passphrase";
+      if (!owner) return refuse("unauthorized", "That passphrase is not right.", 401);
+    } else if (method === "DELETE") owner = false;
+    return json({ owner });
+  }
+  if (path === "/api/demo/latest")
+    return pick === "empty"
+      ? refuse("no_demo", "No finished experiment has been published yet.", 404)
+      : json(toDemo(samples[pick]));
+  if (path === "/api/capabilities")
+    return json({
+      schema_version: "1.0.0",
+      mode: "fake",
+      owner_authenticated: owner,
+      can_execute: owner,
+      items: states.map(([name, state]) => ({ name, state, detail: `Sample detail (${SENTINEL}).` })),
+    });
+  if (path === "/api/projects")
+    return method === "POST" ? json(project, 201) : json(pick === "empty" ? [] : [project]);
+  if (path.endsWith("/issue-import")) return json(samples.win.view.spec.issue);
+  if (path === "/api/experiments/plan") return json(viewOf("approval"), 201);
+  if (path === "/api/experiments")
+    return json(pick === "empty" ? [] : (Object.keys(samples) as SampleName[]).map(viewOf));
+  if (path === "/api/memory/search")
+    return json(
+      (url.searchParams.get("q") ?? "").includes("nothing")
+        ? []
+        : toDemo(samples.win).memory_matches,
+    );
+  const match = /^\/api\/experiments\/([^/]+)(?:\/(\w+))?(?:\/([^/]+))?$/.exec(path);
+  const name = (Object.keys(samples) as SampleName[]).find(
+    (n) => samples[n].view.spec.experiment_id === match?.[1],
+  );
+  if (!match?.[1] || !name) return refuse("not_found", "There is no such experiment.", 404);
+  const change = (next: Partial<ExperimentView>) => {
+    changes.set(match[1] ?? "", { ...changes.get(match[1] ?? ""), ...next });
+    return json(viewOf(name));
+  };
+  switch (match[2]) {
+    case undefined:
+      return json(viewOf(name));
+    case "comparison":
+      return json(samples[name].comparison);
+    case "digest":
+      return json({ experiment_id: match[1], spec_sha256: "5a".repeat(32) });
+    case "approve":
+      return change({ state: "approved" });
+    case "run":
+      return change({ state: "preparing" });
+    case "cancel":
+      return change({ cancel_requested: true });
+    case "export":
+      return json(toDemo(samples[name]).connector_evidence);
+    case "artifacts": {
+      const text = samples[name].patches[match[3] ?? ""];
+      return text ? new Response(text) : refuse("not_found", "There is no such file.", 404);
+    }
+    default:
+      return refuse("not_found", "No such route.", 404);
+  }
+};
+
+export function openSource(url: string): StreamSource {
+  const id = /experiments\/([^/]+)/.exec(url)?.[1];
+  const after = Number(new URL(url, location.origin).searchParams.get("after"));
+  const sample = Object.values(samples).find((s) => s.view.spec.experiment_id === id);
+  const listeners = new Map<string, (event: MessageEvent<string>) => void>();
+  const source: StreamSource = {
+    readyState: 0,
+    addEventListener: (type, listener) => listeners.set(type, listener),
+    close: () => {
+      source.readyState = 2;
+    },
+  };
+  const fire = (type: string, data = "") => {
+    if (source.readyState !== 2) listeners.get(type)?.(new MessageEvent(type, { data }));
+  };
+  setTimeout(() => {
+    fire("open");
+    for (const event of sample?.events ?? [])
+      if (event.seq > after) fire("forkcast", JSON.stringify(event));
+    if (sample?.view.decision || sample?.view.state === "failed" || sample?.view.state === "cancelled")
+      fire("end", "{}");
+  }, 60);
+  return source;
+}
+
+export function SampleBanner() {
+  return (
+    <div role="note" className="bg-hold px-4 py-2 text-ink sm:px-8">
+      <strong>Sample data.</strong> Every number, name and result here is invented for interface
+      work. Show:{" "}
+      {names.map((name) => (
+        <a key={name} href={`?sample=${name}`} className="mr-3 inline-block underline">
+          {name}
+        </a>
+      ))}
+    </div>
+  );
+}
