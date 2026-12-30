@@ -1,0 +1,114 @@
+{
+  "$defs": {
+    "EventType": {
+      "enum": [
+        "experiment.created",
+        "plan.ready",
+        "plan.approved",
+        "experiment.state",
+        "template.ready",
+        "checkpoint.created",
+        "sprite.forked",
+        "timeline.state",
+        "worker.started",
+        "worker.log",
+        "patch.ready",
+        "patch.rejected",
+        "evaluation.case.completed",
+        "counterexample.proposed",
+        "counterexample.discovered",
+        "candidate.rejected",
+        "candidate.qualified",
+        "decision.ready",
+        "connector.completed",
+        "memory.matched",
+        "cleanup.completed",
+        "experiment.failed"
+      ],
+      "title": "EventType",
+      "type": "string"
+    },
+    "ExecutionMode": {
+      "description": "Where work really ran. The UI and every export must show this value.",
+      "enum": [
+        "sprites",
+        "local",
+        "fake"
+      ],
+      "title": "ExecutionMode",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "at": {
+      "format": "date-time",
+      "title": "At",
+      "type": "string"
+    },
+    "candidate_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Candidate Id"
+    },
+    "data": {
+      "additionalProperties": true,
+      "title": "Data",
+      "type": "object"
+    },
+    "experiment_id": {
+      "title": "Experiment Id",
+      "type": "string"
+    },
+    "message": {
+      "default": "",
+      "maxLength": 2000,
+      "title": "Message",
+      "type": "string"
+    },
+    "mode": {
+      "$ref": "#/$defs/ExecutionMode"
+    },
+    "schema_version": {
+      "const": "1.0.0",
+      "default": "1.0.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "seq": {
+      "minimum": 1,
+      "title": "Seq",
+      "type": "integer"
+    },
+    "timeline_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Timeline Id"
+    },
+    "type": {
+      "$ref": "#/$defs/EventType"
+    }
+  },
+  "required": [
+    "seq",
+    "experiment_id",
+    "type",
+    "mode"
+  ],
+  "title": "Event",
+  "type": "object"
+}

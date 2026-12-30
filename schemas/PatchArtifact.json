@@ -1,0 +1,122 @@
+{
+  "$defs": {
+    "PatchValidation": {
+      "additionalProperties": false,
+      "properties": {
+        "accepted": {
+          "title": "Accepted",
+          "type": "boolean"
+        },
+        "applied_tree_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Applied Tree Sha256"
+        },
+        "reasons": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Reasons",
+          "type": "array"
+        }
+      },
+      "required": [
+        "accepted"
+      ],
+      "title": "PatchValidation",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "base_commit": {
+      "pattern": "^[0-9a-f]{40}$",
+      "title": "Base Commit",
+      "type": "string"
+    },
+    "candidate_id": {
+      "title": "Candidate Id",
+      "type": "string"
+    },
+    "changed_paths": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Changed Paths",
+      "type": "array"
+    },
+    "experiment_id": {
+      "title": "Experiment Id",
+      "type": "string"
+    },
+    "has_binary": {
+      "default": false,
+      "title": "Has Binary",
+      "type": "boolean"
+    },
+    "lines_added": {
+      "minimum": 0,
+      "title": "Lines Added",
+      "type": "integer"
+    },
+    "lines_removed": {
+      "minimum": 0,
+      "title": "Lines Removed",
+      "type": "integer"
+    },
+    "origin": {
+      "enum": [
+        "coding_agent",
+        "test_only"
+      ],
+      "title": "Origin",
+      "type": "string"
+    },
+    "patch_id": {
+      "title": "Patch Id",
+      "type": "string"
+    },
+    "sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Sha256",
+      "type": "string"
+    },
+    "size_bytes": {
+      "minimum": 0,
+      "title": "Size Bytes",
+      "type": "integer"
+    },
+    "validation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PatchValidation"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "experiment_id",
+    "candidate_id",
+    "base_commit",
+    "sha256",
+    "size_bytes",
+    "changed_paths",
+    "lines_added",
+    "lines_removed",
+    "origin"
+  ],
+  "title": "PatchArtifact",
+  "type": "object"
+}

@@ -1,0 +1,308 @@
+{
+  "$defs": {
+    "CaseOrigin": {
+      "enum": [
+        "fixed",
+        "memory",
+        "generated",
+        "heldout"
+      ],
+      "title": "CaseOrigin",
+      "type": "string"
+    },
+    "ExecutionMode": {
+      "description": "Where work really ran. The UI and every export must show this value.",
+      "enum": [
+        "sprites",
+        "local",
+        "fake"
+      ],
+      "title": "ExecutionMode",
+      "type": "string"
+    },
+    "InvariantId": {
+      "enum": [
+        "stock_never_negative",
+        "sales_within_stock",
+        "stock_reconciles",
+        "idempotent_requests",
+        "no_orphan_order",
+        "charges_match_orders",
+        "responses_truthful"
+      ],
+      "title": "InvariantId",
+      "type": "string"
+    },
+    "InvariantResult": {
+      "additionalProperties": false,
+      "properties": {
+        "expected": {
+          "title": "Expected",
+          "type": "string"
+        },
+        "invariant": {
+          "$ref": "#/$defs/InvariantId"
+        },
+        "observed": {
+          "title": "Observed",
+          "type": "string"
+        },
+        "verdict": {
+          "$ref": "#/$defs/Verdict"
+        }
+      },
+      "required": [
+        "invariant",
+        "verdict",
+        "expected",
+        "observed"
+      ],
+      "title": "InvariantResult",
+      "type": "object"
+    },
+    "LatencySummary": {
+      "additionalProperties": false,
+      "properties": {
+        "low_confidence": {
+          "default": true,
+          "title": "Low Confidence",
+          "type": "boolean"
+        },
+        "max_ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Ms"
+        },
+        "p50_ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "P50 Ms"
+        },
+        "p95_ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "P95 Ms"
+        },
+        "samples": {
+          "minimum": 0,
+          "title": "Samples",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "samples"
+      ],
+      "title": "LatencySummary",
+      "type": "object"
+    },
+    "Verdict": {
+      "description": "UNKNOWN and UNSUPPORTED never count as PASS.",
+      "enum": [
+        "pass",
+        "fail",
+        "unknown",
+        "unsupported",
+        "infra_error"
+      ],
+      "title": "Verdict",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "candidate_id": {
+      "title": "Candidate Id",
+      "type": "string"
+    },
+    "case_id": {
+      "title": "Case Id",
+      "type": "string"
+    },
+    "charges_captured": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Charges Captured"
+    },
+    "duration_ms": {
+      "title": "Duration Ms",
+      "type": "number"
+    },
+    "evaluator_version": {
+      "title": "Evaluator Version",
+      "type": "string"
+    },
+    "evidence": {
+      "items": {
+        "maxLength": 1000,
+        "type": "string"
+      },
+      "title": "Evidence",
+      "type": "array"
+    },
+    "experiment_id": {
+      "title": "Experiment Id",
+      "type": "string"
+    },
+    "final_stock": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Final Stock"
+    },
+    "fixture_digest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Fixture Digest",
+      "type": "string"
+    },
+    "infrastructure_error": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Infrastructure Error"
+    },
+    "invariants": {
+      "items": {
+        "$ref": "#/$defs/InvariantResult"
+      },
+      "title": "Invariants",
+      "type": "array"
+    },
+    "latency": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LatencySummary"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "mode": {
+      "$ref": "#/$defs/ExecutionMode"
+    },
+    "orders_committed": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Orders Committed"
+    },
+    "origin": {
+      "$ref": "#/$defs/CaseOrigin"
+    },
+    "requests_total": {
+      "minimum": 0,
+      "title": "Requests Total",
+      "type": "integer"
+    },
+    "result_id": {
+      "title": "Result Id",
+      "type": "string"
+    },
+    "seed": {
+      "title": "Seed",
+      "type": "integer"
+    },
+    "source_tree_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Source Tree Sha256",
+      "type": "string"
+    },
+    "started_at": {
+      "format": "date-time",
+      "title": "Started At",
+      "type": "string"
+    },
+    "status_counts": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Status Counts",
+      "type": "object"
+    },
+    "timeline_id": {
+      "title": "Timeline Id",
+      "type": "string"
+    },
+    "trial": {
+      "minimum": 1,
+      "title": "Trial",
+      "type": "integer"
+    },
+    "verdict": {
+      "$ref": "#/$defs/Verdict"
+    },
+    "workload_digest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Workload Digest",
+      "type": "string"
+    }
+  },
+  "required": [
+    "experiment_id",
+    "timeline_id",
+    "candidate_id",
+    "case_id",
+    "origin",
+    "trial",
+    "seed",
+    "verdict",
+    "invariants",
+    "requests_total",
+    "duration_ms",
+    "source_tree_sha256",
+    "fixture_digest",
+    "workload_digest",
+    "evaluator_version",
+    "mode",
+    "started_at"
+  ],
+  "title": "CaseResult",
+  "type": "object"
+}

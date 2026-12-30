@@ -1,0 +1,59 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "adapter": {
+      "const": "lastdrop-http-v1",
+      "default": "lastdrop-http-v1",
+      "title": "Adapter",
+      "type": "string"
+    },
+    "allowed_revision": {
+      "pattern": "^[0-9a-f]{40}$",
+      "title": "Allowed Revision",
+      "type": "string"
+    },
+    "connector_identity": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Connector Identity"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "owner_id": {
+      "title": "Owner Id",
+      "type": "string"
+    },
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "repo_name": {
+      "pattern": "^[A-Za-z0-9._-]{1,100}$",
+      "title": "Repo Name",
+      "type": "string"
+    },
+    "repo_owner": {
+      "pattern": "^[A-Za-z0-9-]{1,39}$",
+      "title": "Repo Owner",
+      "type": "string"
+    }
+  },
+  "required": [
+    "owner_id",
+    "repo_owner",
+    "repo_name",
+    "allowed_revision"
+  ],
+  "title": "Project",
+  "type": "object"
+}

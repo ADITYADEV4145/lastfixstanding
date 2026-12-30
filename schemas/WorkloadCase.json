@@ -1,0 +1,200 @@
+{
+  "$defs": {
+    "CaseOrigin": {
+      "enum": [
+        "fixed",
+        "memory",
+        "generated",
+        "heldout"
+      ],
+      "title": "CaseOrigin",
+      "type": "string"
+    },
+    "InvariantId": {
+      "enum": [
+        "stock_never_negative",
+        "sales_within_stock",
+        "stock_reconciles",
+        "idempotent_requests",
+        "no_orphan_order",
+        "charges_match_orders",
+        "responses_truthful"
+      ],
+      "title": "InvariantId",
+      "type": "string"
+    },
+    "ScenarioParams": {
+      "additionalProperties": false,
+      "description": "The entire vocabulary for generated scenarios. Nothing outside it can run.",
+      "properties": {
+        "arrival": {
+          "default": "simultaneous",
+          "enum": [
+            "simultaneous",
+            "staggered",
+            "shuffled"
+          ],
+          "title": "Arrival",
+          "type": "string"
+        },
+        "auth_decline_first": {
+          "default": 0,
+          "maximum": 50,
+          "minimum": 0,
+          "title": "Auth Decline First",
+          "type": "integer"
+        },
+        "auth_error_first": {
+          "default": 0,
+          "maximum": 50,
+          "minimum": 0,
+          "title": "Auth Error First",
+          "type": "integer"
+        },
+        "auth_hold_for": {
+          "default": 0,
+          "maximum": 50,
+          "minimum": 0,
+          "title": "Auth Hold For",
+          "type": "integer"
+        },
+        "auth_latency_ms": {
+          "default": 20,
+          "maximum": 1000,
+          "minimum": 0,
+          "title": "Auth Latency Ms",
+          "type": "integer"
+        },
+        "buyers": {
+          "default": 20,
+          "maximum": 50,
+          "minimum": 1,
+          "title": "Buyers",
+          "type": "integer"
+        },
+        "duplicate_timing": {
+          "default": "none",
+          "enum": [
+            "none",
+            "concurrent",
+            "sequential",
+            "after_timeout"
+          ],
+          "title": "Duplicate Timing",
+          "type": "string"
+        },
+        "duplicates_per_request": {
+          "default": 1,
+          "maximum": 5,
+          "minimum": 1,
+          "title": "Duplicates Per Request",
+          "type": "integer"
+        },
+        "initial_stock": {
+          "default": 1,
+          "maximum": 20,
+          "minimum": 0,
+          "title": "Initial Stock",
+          "type": "integer"
+        },
+        "quantity": {
+          "default": 1,
+          "maximum": 5,
+          "minimum": 1,
+          "title": "Quantity",
+          "type": "integer"
+        },
+        "restart_during_auth": {
+          "default": false,
+          "title": "Restart During Auth",
+          "type": "boolean"
+        },
+        "server_workers": {
+          "default": 1,
+          "maximum": 4,
+          "minimum": 1,
+          "title": "Server Workers",
+          "type": "integer"
+        },
+        "stagger_ms": {
+          "default": 0,
+          "maximum": 200,
+          "minimum": 0,
+          "title": "Stagger Ms",
+          "type": "integer"
+        }
+      },
+      "title": "ScenarioParams",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "case_id": {
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+      "title": "Case Id",
+      "type": "string"
+    },
+    "invariants": {
+      "items": {
+        "$ref": "#/$defs/InvariantId"
+      },
+      "minItems": 1,
+      "title": "Invariants",
+      "type": "array"
+    },
+    "latency_eligible": {
+      "default": false,
+      "title": "Latency Eligible",
+      "type": "boolean"
+    },
+    "origin": {
+      "$ref": "#/$defs/CaseOrigin"
+    },
+    "params": {
+      "$ref": "#/$defs/ScenarioParams"
+    },
+    "rationale": {
+      "default": "",
+      "maxLength": 1000,
+      "title": "Rationale",
+      "type": "string"
+    },
+    "seeds": {
+      "items": {
+        "type": "integer"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "title": "Seeds",
+      "type": "array"
+    },
+    "source_failure_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Failure Id"
+    },
+    "title": {
+      "maxLength": 120,
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "case_id",
+    "title",
+    "origin",
+    "params",
+    "seeds",
+    "invariants"
+  ],
+  "title": "WorkloadCase",
+  "type": "object"
+}

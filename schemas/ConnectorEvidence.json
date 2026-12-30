@@ -1,0 +1,90 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "evidence_id": {
+      "title": "Evidence Id",
+      "type": "string"
+    },
+    "operation": {
+      "title": "Operation",
+      "type": "string"
+    },
+    "outcome": {
+      "enum": [
+        "ok",
+        "error"
+      ],
+      "title": "Outcome",
+      "type": "string"
+    },
+    "provider": {
+      "enum": [
+        "github",
+        "box",
+        "pinecone",
+        "deepgram",
+        "claude"
+      ],
+      "title": "Provider",
+      "type": "string"
+    },
+    "resource_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Resource Id"
+    },
+    "response_sha256": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Response Sha256"
+    },
+    "status_code": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Status Code"
+    },
+    "verified_at": {
+      "format": "date-time",
+      "title": "Verified At",
+      "type": "string"
+    },
+    "via": {
+      "enum": [
+        "sprites_gateway",
+        "test_double"
+      ],
+      "title": "Via",
+      "type": "string"
+    }
+  },
+  "required": [
+    "provider",
+    "operation",
+    "status_code",
+    "outcome",
+    "via"
+  ],
+  "title": "ConnectorEvidence",
+  "type": "object"
+}

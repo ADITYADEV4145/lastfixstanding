@@ -1,0 +1,3399 @@
+{
+  "components": {
+    "schemas": {
+      "AgentRun": {
+        "additionalProperties": false,
+        "properties": {
+          "adapter": {
+            "enum": [
+              "claude-code",
+              "fake"
+            ],
+            "title": "Adapter",
+            "type": "string"
+          },
+          "agent_run_id": {
+            "title": "Agent Run Id",
+            "type": "string"
+          },
+          "candidate_id": {
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "duration_seconds": {
+            "title": "Duration Seconds",
+            "type": "number"
+          },
+          "exit_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Code"
+          },
+          "experiment_id": {
+            "title": "Experiment Id",
+            "type": "string"
+          },
+          "log_tail": {
+            "default": "",
+            "maxLength": 20000,
+            "title": "Log Tail",
+            "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "notes": {
+            "default": "",
+            "maxLength": 8000,
+            "title": "Notes",
+            "type": "string"
+          },
+          "timed_out": {
+            "default": false,
+            "title": "Timed Out",
+            "type": "boolean"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/AgentUsage"
+          }
+        },
+        "required": [
+          "experiment_id",
+          "candidate_id",
+          "adapter",
+          "duration_seconds"
+        ],
+        "title": "AgentRun",
+        "type": "object"
+      },
+      "AgentUsage": {
+        "additionalProperties": false,
+        "description": "None means the provider did not report it.",
+        "properties": {
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd"
+          },
+          "input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Tokens"
+          }
+        },
+        "title": "AgentUsage",
+        "type": "object"
+      },
+      "Approval": {
+        "additionalProperties": false,
+        "properties": {
+          "approved_at": {
+            "format": "date-time",
+            "title": "Approved At",
+            "type": "string"
+          },
+          "approved_by": {
+            "title": "Approved By",
+            "type": "string"
+          },
+          "experiment_id": {
+            "title": "Experiment Id",
+            "type": "string"
+          },
+          "spec_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Spec Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "experiment_id",
+          "approved_by",
+          "spec_sha256"
+        ],
+        "title": "Approval",
+        "type": "object"
+      },
+      "ApproveRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "spec_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Spec Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "spec_sha256"
+        ],
+        "title": "ApproveRequest",
+        "type": "object"
+      },
+      "ArtifactRef": {
+        "additionalProperties": false,
+        "properties": {
+          "artifact_id": {
+            "title": "Artifact Id",
+            "type": "string"
+          },
+          "experiment_id": {
+            "title": "Experiment Id",
+            "type": "string"
+          },
+          "filename": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$",
+            "title": "Filename",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "patch",
+              "results",
+              "log",
+              "manifest",
+              "decision",
+              "capsule"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "media_type": {
+            "title": "Media Type",
+            "type": "string"
+          },
+          "sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "artifact_id",
+          "experiment_id",
+          "kind",
+          "filename",
+          "media_type",
+          "size_bytes",
+          "sha256"
+        ],
+        "title": "ArtifactRef",
+        "type": "object"
+      },
+      "Budget": {
+        "additionalProperties": false,
+        "properties": {
+          "max_candidates": {
+            "default": 2,
+            "maximum": 3.0,
+            "minimum": 1.0,
+            "title": "Max Candidates",
+            "type": "integer"
+          },
+          "max_concurrent_workers": {
+            "default": 2,
+            "maximum": 3.0,
+            "minimum": 1.0,
+            "title": "Max Concurrent Workers",
+            "type": "integer"
+          },
+          "max_live_sandboxes": {
+            "default": 3,
+            "maximum": 8.0,
+            "minimum": 1.0,
+            "title": "Max Live Sandboxes",
+            "type": "integer"
+          },
+          "max_model_usd": {
+            "default": 0.0,
+            "maximum": 20.0,
+            "minimum": 0.0,
+            "title": "Max Model Usd",
+            "type": "number"
+          },
+          "max_refinement_rounds": {
+            "default": 0,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Max Refinement Rounds",
+            "type": "integer"
+          },
+          "per_worker_seconds": {
+            "default": 300,
+            "maximum": 900.0,
+            "minimum": 30.0,
+            "title": "Per Worker Seconds",
+            "type": "integer"
+          },
+          "wall_clock_seconds": {
+            "default": 900,
+            "maximum": 3600.0,
+            "minimum": 60.0,
+            "title": "Wall Clock Seconds",
+            "type": "integer"
+          }
+        },
+        "title": "Budget",
+        "type": "object"
+      },
+      "CandidateState": {
+        "enum": [
+          "queued",
+          "provisioning",
+          "implementing",
+          "patch_ready",
+          "verifying",
+          "qualified",
+          "rejected",
+          "error",
+          "cancelled"
+        ],
+        "title": "CandidateState",
+        "type": "string"
+      },
+      "CandidateSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "candidate_id": {
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "cases_failed": {
+            "title": "Cases Failed",
+            "type": "integer"
+          },
+          "cases_other": {
+            "title": "Cases Other",
+            "type": "integer"
+          },
+          "cases_passed": {
+            "title": "Cases Passed",
+            "type": "integer"
+          },
+          "gate_verdict": {
+            "$ref": "#/components/schemas/Verdict"
+          },
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/MetricValue"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
+          "patch_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Patch Id"
+          },
+          "qualified": {
+            "title": "Qualified",
+            "type": "boolean"
+          },
+          "rejection_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Rejection Reasons",
+            "type": "array"
+          }
+        },
+        "required": [
+          "candidate_id",
+          "qualified",
+          "gate_verdict",
+          "cases_passed",
+          "cases_failed",
+          "cases_other"
+        ],
+        "title": "CandidateSummary",
+        "type": "object"
+      },
+      "Capabilities": {
+        "additionalProperties": false,
+        "properties": {
+          "can_execute": {
+            "title": "Can Execute",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Capability"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ExecutionMode"
+          },
+          "owner_authenticated": {
+            "title": "Owner Authenticated",
+            "type": "boolean"
+          },
+          "schema_version": {
+            "const": "1.0.0",
+            "default": "1.0.0",
+            "title": "Schema Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "owner_authenticated",
+          "can_execute",
+          "items"
+        ],
+        "title": "Capabilities",
+        "type": "object"
+      },
+      "Capability": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Detail",
+            "type": "string"
+          },
+          "name": {
+            "enum": [
+              "sprites",
+              "github",
+              "claude",
+              "box",
+              "pinecone",
+              "deepgram",
+              "workos"
+            ],
+            "title": "Name",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ConnectionState"
+          }
+        },
+        "required": [
+          "name",
+          "state"
+        ],
+        "title": "Capability",
+        "type": "object"
+      },
+      "CaseOrigin": {
+        "enum": [
+          "fixed",
+          "memory",
+          "generated",
+          "heldout"
+        ],
+        "title": "CaseOrigin",
+        "type": "string"
+      },
+      "CaseResult": {
+        "additionalProperties": false,
+        "properties": {
+          "candidate_id": {
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "case_id": {
+            "title": "Case Id",
+            "type": "string"
+          },
+          "charges_captured": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Charges Captured"
+          },
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "number"
+          },
+          "evaluator_version": {
+            "title": "Evaluator Version",
+            "type": "string"
+          },
+          "evidence": {
+            "items": {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "experiment_id": {
+            "title": "Experiment Id",
+            "type": "string"
+          },
+          "final_stock": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Final Stock"
+          },
+          "fixture_digest": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Fixture Digest",
+            "type": "string"
+          },
+          "infrastructure_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Infrastructure Error"
+          },
+          "invariants": {
+            "items": {
+              "$ref": "#/components/schemas/InvariantResult"
+            },
+            "title": "Invariants",
+            "type": "array"
+          },
+          "latency": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LatencySummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ExecutionMode"
+          },
+          "orders_committed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orders Committed"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/CaseOrigin"
+          },
+          "requests_total": {
+            "minimum": 0.0,
+            "title": "Requests Total",
+            "type": "integer"
+          },
+          "result_id": {
+            "title": "Result Id",
+            "type": "string"
+          },
+          "seed": {
+            "title": "Seed",
+            "type": "integer"
+          },
+          "source_tree_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Source Tree Sha256",
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Status Counts",
+            "type": "object"
+          },
+          "timeline_id": {
+            "title": "Timeline Id",
+            "type": "string"
+          },
+          "trial": {
+            "minimum": 1.0,
+            "title": "Trial",
+            "type": "integer"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/Verdict"
+          },
+          "workload_digest": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Workload Digest",
+            "type": "string"
+          }
+        },
+        "required": [
+          "experiment_id",
+          "timeline_id",
+          "candidate_id",
+          "case_id",
+          "origin",
+          "trial",
+          "seed",
+          "verdict",
+          "invariants",
+          "requests_total",
+          "duration_ms",
+          "source_tree_sha256",
+          "fixture_digest",
+          "workload_digest",
+          "evaluator_version",
+          "mode",
+          "started_at"
+        ],
+        "title": "CaseResult",
+        "type": "object"
+      },
+      "ComparisonView": {
+        "additionalProperties": false,
+        "properties": {
+          "cases": {
+            "items": {
+              "$ref": "#/components/schemas/WorkloadCase"
+            },
+            "title": "Cases",
+            "type": "array"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Decision"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "experiment_id": {
+            "title": "Experiment Id",
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ExecutionMode"
+          },
+          "objective": {
+            "$ref": "#/components/schemas/Objective"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/CaseResult"
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "required": [
+          "experiment_id",
+          "mode",
+          "objective",
+          "cases",
+          "results"
+        ],
+        "title": "ComparisonView",
+        "type": "object"
+      },
+      "ConnectionState": {
+        "enum": [
+          "not_configured",
+          "connected",
+          "tested",
+          "restricted",
+          "failed"
+        ],
+        "title": "ConnectionState",
+        "type": "string"
+      },
+      "ConnectorEvidence": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence_id": {
+            "title": "Evidence Id",
+            "type": "string"
+          },
+          "operation": {
+            "title": "Operation",
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "ok",
+              "error"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "github",
+              "box",
+              "pinecone",
+              "deepgram",
+              "claude"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "resource_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Id"
+          },
+          "response_sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Response Sha256"
+          },
+          "status_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Code"
+          },
+          "verified_at": {
+            "format": "date-time",
+            "title": "Verified At",
+            "type": "string"
+          },
+          "via": {
+            "enum": [
+              "sprites_gateway",
+              "test_double"
+            ],
+            "title": "Via",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "operation",
+          "status_code",
+          "outcome",
+          "via"
+        ],
+        "title": "ConnectorEvidence",
+        "type": "object"
+      },
+      "Decision": {
+        "additionalProperties": false,
+        "properties": {
+          "baseline": {
+            "$ref": "#/components/schemas/CandidateSummary"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/CandidateSummary"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "counterexample_case_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Counterexample Case Ids",
+            "type": "array"
+          },
+          "counterexample_found": {
+            "default": false,
+            "title": "Counterexample Found",
+            "type": "boolean"
+          },
+          "coverage_limits": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Coverage Limits",
+            "type": "array"
+          },
+          "decided_at": {
+            "format": "date-time",
+            "title": "Decided At",
+            "type": "string"
+          },
+          "decision_id": {
+            "title": "Decision Id",
+            "type": "string"
+          },
+          "experiment_id": {
+            "title": "Experiment Id",
+            "type": "string"
+          },
+          "explanation": {
+            "maxLength": 4000,
+            "title": "Explanation",
+            "type": "string"
+          },
+          "heldout_confirmed": {
+            "default": false,
+            "title": "Heldout Confirmed",
+            "type": "boolean"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ExecutionMode"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/DecisionOutcome"
+          },
+          "recommended_candidate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommended Candidate"
+          },
+          "recommended_patch_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommended Patch Id"
+          },
+          "tied_candidates": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tied Candidates",
+            "type": "array"
+          },
+          "trade_offs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Trade Offs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "experiment_id",
+          "outcome",
+          "baseline",
+          "candidates",
+          "explanation",
+          "mode"
+        ],
+        "title": "Decision",
+        "type": "object"
+      },
+      "DecisionOutcome": {
+        "enum": [
+          "recommended",
+          "tie",
+          "no_winner",
+          "inconclusive"
+        ],
+        "title": "DecisionOutcome",
+        "type": "string"
+      },
+      "DemoReport": {
+        "additionalProperties": false,
+        "description": "Public, sanitised copy of one finished experiment.",
+        "properties": {
+          "comparison": {
+            "$ref": "#/components/schemas/ComparisonView"
+          },
+          "connector_evidence": {
+            "items": {
+              "$ref": "#/components/schemas/ConnectorEvidence"
+            },
+            "title": "Connector Evidence",
+            "type": "array"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "experiment": {
+            "$ref": "#/components/schemas/ExperimentView"
+          },
+          "is_replay": {
+            "const": true,
+            "default": true,
+            "title": "Is Replay",
+            "type": "boolean"
+          },
+          "memory_matches": {
+            "items": {
+              "$ref": "#/components/schemas/FailureMatch"
+            },
+            "title": "Memory Matches",
+            "type": "array"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "schema_version": {
+            "const": "1.0.0",
+            "default": "1.0.0",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "source_commit": {
+            "title": "Source Commit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "recorded_at",
+          "source_commit",
+          "experiment",
+          "comparison",
+          "events"
+        ],
+        "title": "DemoReport",
+        "type": "object"
+      },
+      "ErrorBody": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ErrorBody",
+        "type": "object"
+      },
+      "Event": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "candidate_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate Id"
+          },
+          "data": {
+            "additionalProperties": true,
+            "title": "Data",
+            "type": "object"
+          },
+          "experiment_id": {
+            "title": "Experiment Id",
+            "type": "string"
+          },
+          "message": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Message",
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ExecutionMode"
+          },
+          "schema_version": {
+            "const": "1.0.0",
+            "default": "1.0.0",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "seq": {
+            "minimum": 1.0,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "timeline_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timeline Id"
+          },
+          "type": {
+            "$ref": "#/components/schemas/EventType"
+          }
+        },
+        "required": [
+          "seq",
+          "experiment_id",
+          "type",
+          "mode"
+        ],
+        "title": "Event",
+        "type": "object"
+      },
+      "EventType": {
+        "enum": [
+          "experiment.created",
+          "plan.ready",
+          "plan.approved",
+          "experiment.state",
+          "template.ready",
+          "checkpoint.created",
+          "sprite.forked",
+          "timeline.state",
+          "worker.started",
+          "worker.log",
+          "patch.ready",
+          "patch.rejected",
+          "evaluation.case.completed",
+          "counterexample.proposed",
+          "counterexample.discovered",
+          "candidate.rejected",
+          "candidate.qualified",
+          "decision.ready",
+          "connector.completed",
+          "memory.matched",
+          "cleanup.completed",
+          "experiment.failed"
+        ],
+        "title": "EventType",
+        "type": "string"
+      },
+      "ExecutionMode": {
+        "description": "Where work really ran. The UI and every export must show this value.",
+        "enum": [
+          "sprites",
+          "local",
+          "fake"
+        ],
+        "title": "ExecutionMode",
+        "type": "string"
+      },
+      "ExperimentSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_paths": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Allowed Paths",
+            "type": "array"
+          },
+          "base_commit": {
+            "pattern": "^[0-9a-f]{40}$",
+            "title": "Base Commit",
+            "type": "string"
+          },
+          "budget": {
+            "$ref": "#/components/schemas/Budget"
+          },
+          "checkpoint_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkpoint Id"
+          },
+          "constraints": {
+            "items": {
+              "$ref": "#/components/schemas/HardConstraint"
+            },
+            "minItems": 1,
+            "title": "Constraints",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "evaluator_version": {
+            "title": "Evaluator Version",
+            "type": "string"
+          },
+          "experiment_id": {
+            "title": "Experiment Id",
+            "type": "string"
+          },
+          "fixture_digest": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Fixture Digest",
+            "type": "string"
+          },
+          "fixture_id": {
+            "title": "Fixture Id",
+            "type": "string"
+          },
+          "forbidden_paths": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Forbidden Paths",
+            "type": "array"
+          },
+          "goal": {
+            "maxLength": 4000,
+            "minLength": 8,
+            "title": "Goal",
+            "type": "string"
+          },
+          "heldout_suite_digest": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Heldout Suite Digest",
+            "type": "string"
+          },
+          "heldout_suite_version": {
+            "title": "Heldout Suite Version",
+            "type": "string"
+          },
+          "hypotheses": {
+            "items": {
+              "$ref": "#/components/schemas/Hypothesis"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Hypotheses",
+            "type": "array"
+          },
+          "initial_cases": {
+            "items": {
+              "$ref": "#/components/schemas/WorkloadCase"
+            },
+            "minItems": 1,
+            "title": "Initial Cases",
+            "type": "array"
+          },
+          "issue": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IssueRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lockfile_digest": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Lockfile Digest",
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ExecutionMode"
+          },
+          "objective": {
+            "$ref": "#/components/schemas/Objective"
+          },
+          "planner_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planner Model"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "string"
+          },
+          "schema_version": {
+            "const": "1.0.0",
+            "default": "1.0.0",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "trials": {
+            "default": 3,
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Trials",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project_id",
+          "goal",
+          "base_commit",
+          "fixture_id",
+          "fixture_digest",
+          "lockfile_digest",
+          "evaluator_version",
+          "mode",
+          "hypotheses",
+          "constraints",
+          "initial_cases",
+          "heldout_suite_version",
+          "heldout_suite_digest",
+          "allowed_paths"
+        ],
+        "title": "ExperimentSpec",
+        "type": "object"
+      },
+      "ExperimentState": {
+        "enum": [
+          "draft",
+          "approval_required",
+          "approved",
+          "preparing",
+          "checkpointed",
+          "running",
+          "evaluating",
+          "deciding",
+          "completed",
+          "inconclusive",
+          "failed",
+          "cancelled"
+        ],
+        "title": "ExperimentState",
+        "type": "string"
+      },
+      "ExperimentView": {
+        "additionalProperties": false,
+        "properties": {
+          "agent_runs": {
+            "items": {
+              "$ref": "#/components/schemas/AgentRun"
+            },
+            "title": "Agent Runs",
+            "type": "array"
+          },
+          "approval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Approval"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "artifacts": {
+            "items": {
+              "$ref": "#/components/schemas/ArtifactRef"
+            },
+            "title": "Artifacts",
+            "type": "array"
+          },
+          "cancel_requested": {
+            "default": false,
+            "title": "Cancel Requested",
+            "type": "boolean"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Decision"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "generated_cases": {
+            "items": {
+              "$ref": "#/components/schemas/WorkloadCase"
+            },
+            "title": "Generated Cases",
+            "type": "array"
+          },
+          "last_event_seq": {
+            "default": 0,
+            "title": "Last Event Seq",
+            "type": "integer"
+          },
+          "patches": {
+            "items": {
+              "$ref": "#/components/schemas/PatchArtifact"
+            },
+            "title": "Patches",
+            "type": "array"
+          },
+          "spec": {
+            "$ref": "#/components/schemas/ExperimentSpec"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ExperimentState"
+          },
+          "timelines": {
+            "items": {
+              "$ref": "#/components/schemas/Timeline"
+            },
+            "title": "Timelines",
+            "type": "array"
+          }
+        },
+        "required": [
+          "spec",
+          "state"
+        ],
+        "title": "ExperimentView",
+        "type": "object"
+      },
+      "FailureMatch": {
+        "additionalProperties": false,
+        "properties": {
+          "match_type": {
+            "enum": [
+              "semantic",
+              "structured"
+            ],
+            "title": "Match Type",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "title": "Reason",
+            "type": "string"
+          },
+          "record": {
+            "$ref": "#/components/schemas/FailureRecord"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          }
+        },
+        "required": [
+          "record",
+          "score",
+          "match_type",
+          "reason"
+        ],
+        "title": "FailureMatch",
+        "type": "object"
+      },
+      "FailureRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "architecture": {
+            "maxLength": 500,
+            "title": "Architecture",
+            "type": "string"
+          },
+          "candidate_id": {
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "case_id": {
+            "title": "Case Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 2000,
+            "title": "Description",
+            "type": "string"
+          },
+          "embedding_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embedding Version"
+          },
+          "experiment_id": {
+            "title": "Experiment Id",
+            "type": "string"
+          },
+          "failure_id": {
+            "title": "Failure Id",
+            "type": "string"
+          },
+          "invariant": {
+            "$ref": "#/components/schemas/InvariantId"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ExecutionMode"
+          },
+          "observed": {
+            "maxLength": 1000,
+            "title": "Observed",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "string"
+          },
+          "result_id": {
+            "title": "Result Id",
+            "type": "string"
+          },
+          "scenario": {
+            "$ref": "#/components/schemas/ScenarioParams"
+          },
+          "verified": {
+            "title": "Verified",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "project_id",
+          "description",
+          "architecture",
+          "scenario",
+          "case_id",
+          "result_id",
+          "experiment_id",
+          "candidate_id",
+          "invariant",
+          "observed",
+          "verified",
+          "mode"
+        ],
+        "title": "FailureRecord",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HardConstraint": {
+        "additionalProperties": false,
+        "properties": {
+          "constraint_id": {
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+            "title": "Constraint Id",
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 500,
+            "title": "Description",
+            "type": "string"
+          },
+          "invariant": {
+            "$ref": "#/components/schemas/InvariantId"
+          },
+          "provenance": {
+            "default": "built-in",
+            "maxLength": 500,
+            "title": "Provenance",
+            "type": "string"
+          }
+        },
+        "required": [
+          "constraint_id",
+          "description",
+          "invariant"
+        ],
+        "title": "HardConstraint",
+        "type": "object"
+      },
+      "Health": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          },
+          "status": {
+            "const": "ok",
+            "default": "ok",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "title": "Health",
+        "type": "object"
+      },
+      "Hypothesis": {
+        "additionalProperties": false,
+        "properties": {
+          "approach": {
+            "maxLength": 2000,
+            "title": "Approach",
+            "type": "string"
+          },
+          "candidate_id": {
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "differs_by": {
+            "maxLength": 1000,
+            "title": "Differs By",
+            "type": "string"
+          },
+          "expected_strength": {
+            "maxLength": 1000,
+            "title": "Expected Strength",
+            "type": "string"
+          },
+          "hypothesis_id": {
+            "title": "Hypothesis Id",
+            "type": "string"
+          },
+          "rationale": {
+            "maxLength": 2000,
+            "title": "Rationale",
+            "type": "string"
+          },
+          "risks": {
+            "items": {
+              "maxLength": 500,
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Risks",
+            "type": "array"
+          },
+          "title": {
+            "maxLength": 120,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "candidate_id",
+          "title",
+          "approach",
+          "rationale",
+          "expected_strength",
+          "differs_by"
+        ],
+        "title": "Hypothesis",
+        "type": "object"
+      },
+      "InvariantId": {
+        "enum": [
+          "stock_never_negative",
+          "sales_within_stock",
+          "stock_reconciles",
+          "idempotent_requests",
+          "no_orphan_order",
+          "charges_match_orders",
+          "responses_truthful"
+        ],
+        "title": "InvariantId",
+        "type": "string"
+      },
+      "InvariantResult": {
+        "additionalProperties": false,
+        "properties": {
+          "expected": {
+            "title": "Expected",
+            "type": "string"
+          },
+          "invariant": {
+            "$ref": "#/components/schemas/InvariantId"
+          },
+          "observed": {
+            "title": "Observed",
+            "type": "string"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/Verdict"
+          }
+        },
+        "required": [
+          "invariant",
+          "verdict",
+          "expected",
+          "observed"
+        ],
+        "title": "InvariantResult",
+        "type": "object"
+      },
+      "IssueImport": {
+        "additionalProperties": false,
+        "properties": {
+          "issue_number": {
+            "exclusiveMinimum": 0.0,
+            "title": "Issue Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "issue_number"
+        ],
+        "title": "IssueImport",
+        "type": "object"
+      },
+      "IssueRef": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "default": "",
+            "maxLength": 20000,
+            "title": "Body",
+            "type": "string"
+          },
+          "evidence_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Id"
+          },
+          "html_url": {
+            "title": "Html Url",
+            "type": "string"
+          },
+          "number": {
+            "exclusiveMinimum": 0.0,
+            "title": "Number",
+            "type": "integer"
+          },
+          "repo_name": {
+            "title": "Repo Name",
+            "type": "string"
+          },
+          "repo_owner": {
+            "title": "Repo Owner",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "sprites_connector",
+              "local_fixture"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "state": {
+            "default": "open",
+            "title": "State",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 300,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo_owner",
+          "repo_name",
+          "number",
+          "title",
+          "html_url",
+          "source"
+        ],
+        "title": "IssueRef",
+        "type": "object"
+      },
+      "LatencySummary": {
+        "additionalProperties": false,
+        "properties": {
+          "low_confidence": {
+            "default": true,
+            "title": "Low Confidence",
+            "type": "boolean"
+          },
+          "max_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Ms"
+          },
+          "p50_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P50 Ms"
+          },
+          "p95_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Ms"
+          },
+          "samples": {
+            "minimum": 0.0,
+            "title": "Samples",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "samples"
+        ],
+        "title": "LatencySummary",
+        "type": "object"
+      },
+      "MetricId": {
+        "enum": [
+          "p50_latency_ms",
+          "p95_latency_ms",
+          "throughput_rps",
+          "patch_lines"
+        ],
+        "title": "MetricId",
+        "type": "string"
+      },
+      "MetricValue": {
+        "additionalProperties": false,
+        "properties": {
+          "low_confidence": {
+            "default": true,
+            "title": "Low Confidence",
+            "type": "boolean"
+          },
+          "metric": {
+            "$ref": "#/components/schemas/MetricId"
+          },
+          "samples": {
+            "title": "Samples",
+            "type": "integer"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "metric",
+          "value",
+          "unit",
+          "samples"
+        ],
+        "title": "MetricValue",
+        "type": "object"
+      },
+      "Objective": {
+        "additionalProperties": false,
+        "properties": {
+          "direction": {
+            "default": "minimize",
+            "enum": [
+              "minimize",
+              "maximize"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "metric": {
+            "$ref": "#/components/schemas/MetricId",
+            "default": "p95_latency_ms"
+          },
+          "noise_floor_pct": {
+            "default": 10.0,
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Noise Floor Pct",
+            "type": "number"
+          },
+          "secondary": {
+            "items": {
+              "$ref": "#/components/schemas/MetricId"
+            },
+            "title": "Secondary",
+            "type": "array"
+          },
+          "unit": {
+            "default": "ms",
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "title": "Objective",
+        "type": "object"
+      },
+      "PatchArtifact": {
+        "additionalProperties": false,
+        "properties": {
+          "base_commit": {
+            "pattern": "^[0-9a-f]{40}$",
+            "title": "Base Commit",
+            "type": "string"
+          },
+          "candidate_id": {
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "changed_paths": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Changed Paths",
+            "type": "array"
+          },
+          "experiment_id": {
+            "title": "Experiment Id",
+            "type": "string"
+          },
+          "has_binary": {
+            "default": false,
+            "title": "Has Binary",
+            "type": "boolean"
+          },
+          "lines_added": {
+            "minimum": 0.0,
+            "title": "Lines Added",
+            "type": "integer"
+          },
+          "lines_removed": {
+            "minimum": 0.0,
+            "title": "Lines Removed",
+            "type": "integer"
+          },
+          "origin": {
+            "enum": [
+              "coding_agent",
+              "test_only"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "patch_id": {
+            "title": "Patch Id",
+            "type": "string"
+          },
+          "sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size_bytes": {
+            "minimum": 0.0,
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "validation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PatchValidation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "experiment_id",
+          "candidate_id",
+          "base_commit",
+          "sha256",
+          "size_bytes",
+          "changed_paths",
+          "lines_added",
+          "lines_removed",
+          "origin"
+        ],
+        "title": "PatchArtifact",
+        "type": "object"
+      },
+      "PatchValidation": {
+        "additionalProperties": false,
+        "properties": {
+          "accepted": {
+            "title": "Accepted",
+            "type": "boolean"
+          },
+          "applied_tree_sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied Tree Sha256"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          }
+        },
+        "required": [
+          "accepted"
+        ],
+        "title": "PatchValidation",
+        "type": "object"
+      },
+      "PlanDigest": {
+        "additionalProperties": false,
+        "properties": {
+          "experiment_id": {
+            "title": "Experiment Id",
+            "type": "string"
+          },
+          "spec_sha256": {
+            "title": "Spec Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "experiment_id",
+          "spec_sha256"
+        ],
+        "title": "PlanDigest",
+        "type": "object"
+      },
+      "PlanRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "budget": {
+            "$ref": "#/components/schemas/Budget"
+          },
+          "goal": {
+            "maxLength": 4000,
+            "minLength": 8,
+            "title": "Goal",
+            "type": "string"
+          },
+          "issue_number": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue Number"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "goal"
+        ],
+        "title": "PlanRequest",
+        "type": "object"
+      },
+      "Project": {
+        "additionalProperties": false,
+        "properties": {
+          "adapter": {
+            "const": "lastdrop-http-v1",
+            "default": "lastdrop-http-v1",
+            "title": "Adapter",
+            "type": "string"
+          },
+          "allowed_revision": {
+            "pattern": "^[0-9a-f]{40}$",
+            "title": "Allowed Revision",
+            "type": "string"
+          },
+          "connector_identity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connector Identity"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "owner_id": {
+            "title": "Owner Id",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "string"
+          },
+          "repo_name": {
+            "pattern": "^[A-Za-z0-9._-]{1,100}$",
+            "title": "Repo Name",
+            "type": "string"
+          },
+          "repo_owner": {
+            "pattern": "^[A-Za-z0-9-]{1,39}$",
+            "title": "Repo Owner",
+            "type": "string"
+          }
+        },
+        "required": [
+          "owner_id",
+          "repo_owner",
+          "repo_name",
+          "allowed_revision"
+        ],
+        "title": "Project",
+        "type": "object"
+      },
+      "ProjectCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_revision": {
+            "pattern": "^[0-9a-f]{40}$",
+            "title": "Allowed Revision",
+            "type": "string"
+          },
+          "repo_name": {
+            "pattern": "^[A-Za-z0-9._-]{1,100}$",
+            "title": "Repo Name",
+            "type": "string"
+          },
+          "repo_owner": {
+            "pattern": "^[A-Za-z0-9-]{1,39}$",
+            "title": "Repo Owner",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo_owner",
+          "repo_name",
+          "allowed_revision"
+        ],
+        "title": "ProjectCreate",
+        "type": "object"
+      },
+      "RunRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "idempotency_key": {
+            "pattern": "^[A-Za-z0-9_-]{8,64}$",
+            "title": "Idempotency Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "idempotency_key"
+        ],
+        "title": "RunRequest",
+        "type": "object"
+      },
+      "ScenarioParams": {
+        "additionalProperties": false,
+        "description": "The entire vocabulary for generated scenarios. Nothing outside it can run.",
+        "properties": {
+          "arrival": {
+            "default": "simultaneous",
+            "enum": [
+              "simultaneous",
+              "staggered",
+              "shuffled"
+            ],
+            "title": "Arrival",
+            "type": "string"
+          },
+          "auth_decline_first": {
+            "default": 0,
+            "maximum": 50.0,
+            "minimum": 0.0,
+            "title": "Auth Decline First",
+            "type": "integer"
+          },
+          "auth_error_first": {
+            "default": 0,
+            "maximum": 50.0,
+            "minimum": 0.0,
+            "title": "Auth Error First",
+            "type": "integer"
+          },
+          "auth_hold_for": {
+            "default": 0,
+            "maximum": 50.0,
+            "minimum": 0.0,
+            "title": "Auth Hold For",
+            "type": "integer"
+          },
+          "auth_latency_ms": {
+            "default": 20,
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Auth Latency Ms",
+            "type": "integer"
+          },
+          "buyers": {
+            "default": 20,
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Buyers",
+            "type": "integer"
+          },
+          "duplicate_timing": {
+            "default": "none",
+            "enum": [
+              "none",
+              "concurrent",
+              "sequential",
+              "after_timeout"
+            ],
+            "title": "Duplicate Timing",
+            "type": "string"
+          },
+          "duplicates_per_request": {
+            "default": 1,
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Duplicates Per Request",
+            "type": "integer"
+          },
+          "initial_stock": {
+            "default": 1,
+            "maximum": 20.0,
+            "minimum": 0.0,
+            "title": "Initial Stock",
+            "type": "integer"
+          },
+          "quantity": {
+            "default": 1,
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "restart_during_auth": {
+            "default": false,
+            "title": "Restart During Auth",
+            "type": "boolean"
+          },
+          "server_workers": {
+            "default": 1,
+            "maximum": 4.0,
+            "minimum": 1.0,
+            "title": "Server Workers",
+            "type": "integer"
+          },
+          "stagger_ms": {
+            "default": 0,
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "title": "Stagger Ms",
+            "type": "integer"
+          }
+        },
+        "title": "ScenarioParams",
+        "type": "object"
+      },
+      "SessionView": {
+        "additionalProperties": false,
+        "properties": {
+          "owner": {
+            "title": "Owner",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "owner"
+        ],
+        "title": "SessionView",
+        "type": "object"
+      },
+      "SignIn": {
+        "additionalProperties": false,
+        "properties": {
+          "passphrase": {
+            "maxLength": 200,
+            "minLength": 12,
+            "title": "Passphrase",
+            "type": "string"
+          }
+        },
+        "required": [
+          "passphrase"
+        ],
+        "title": "SignIn",
+        "type": "object"
+      },
+      "Timeline": {
+        "additionalProperties": false,
+        "properties": {
+          "agent_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Run Id"
+          },
+          "base_commit": {
+            "pattern": "^[0-9a-f]{40}$",
+            "title": "Base Commit",
+            "type": "string"
+          },
+          "candidate_id": {
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "checkpoint_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkpoint Id"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "experiment_id": {
+            "title": "Experiment Id",
+            "type": "string"
+          },
+          "hypothesis_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hypothesis Id"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ExecutionMode"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "patch_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Patch Id"
+          },
+          "role": {
+            "$ref": "#/components/schemas/TimelineRole"
+          },
+          "sandbox_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sandbox Id"
+          },
+          "sandbox_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sandbox Name"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "state": {
+            "$ref": "#/components/schemas/CandidateState",
+            "default": "queued"
+          },
+          "timeline_id": {
+            "title": "Timeline Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "experiment_id",
+          "role",
+          "candidate_id",
+          "mode",
+          "base_commit"
+        ],
+        "title": "Timeline",
+        "type": "object"
+      },
+      "TimelineRole": {
+        "enum": [
+          "control",
+          "candidate",
+          "evaluation"
+        ],
+        "title": "TimelineRole",
+        "type": "string"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      },
+      "Verdict": {
+        "description": "UNKNOWN and UNSUPPORTED never count as PASS.",
+        "enum": [
+          "pass",
+          "fail",
+          "unknown",
+          "unsupported",
+          "infra_error"
+        ],
+        "title": "Verdict",
+        "type": "string"
+      },
+      "WorkloadCase": {
+        "additionalProperties": false,
+        "properties": {
+          "case_id": {
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+            "title": "Case Id",
+            "type": "string"
+          },
+          "invariants": {
+            "items": {
+              "$ref": "#/components/schemas/InvariantId"
+            },
+            "minItems": 1,
+            "title": "Invariants",
+            "type": "array"
+          },
+          "latency_eligible": {
+            "default": false,
+            "title": "Latency Eligible",
+            "type": "boolean"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/CaseOrigin"
+          },
+          "params": {
+            "$ref": "#/components/schemas/ScenarioParams"
+          },
+          "rationale": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Rationale",
+            "type": "string"
+          },
+          "seeds": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Seeds",
+            "type": "array"
+          },
+          "source_failure_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Failure Id"
+          },
+          "title": {
+            "maxLength": 120,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "case_id",
+          "title",
+          "origin",
+          "params",
+          "seeds",
+          "invariants"
+        ],
+        "title": "WorkloadCase",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "Forkcast",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/capabilities": {
+      "get": {
+        "operationId": "capabilities_api_capabilities_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Capabilities"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Capabilities"
+      }
+    },
+    "/api/demo/latest": {
+      "get": {
+        "operationId": "demo_api_demo_latest_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Demo"
+      }
+    },
+    "/api/experiments": {
+      "get": {
+        "operationId": "experiments_api_experiments_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ExperimentView"
+                  },
+                  "title": "Response Experiments Api Experiments Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Experiments"
+      }
+    },
+    "/api/experiments/plan": {
+      "post": {
+        "operationId": "plan_api_experiments_plan_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Plan"
+      }
+    },
+    "/api/experiments/{experiment_id}": {
+      "get": {
+        "operationId": "experiment_api_experiments__experiment_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Experiment"
+      }
+    },
+    "/api/experiments/{experiment_id}/approve": {
+      "post": {
+        "operationId": "approve_api_experiments__experiment_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approve"
+      }
+    },
+    "/api/experiments/{experiment_id}/artifacts/{artifact_id}": {
+      "get": {
+        "operationId": "artifact_api_experiments__experiment_id__artifacts__artifact_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "artifact_id",
+            "required": true,
+            "schema": {
+              "title": "Artifact Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Artifact"
+      }
+    },
+    "/api/experiments/{experiment_id}/cancel": {
+      "post": {
+        "operationId": "cancel_api_experiments__experiment_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel"
+      }
+    },
+    "/api/experiments/{experiment_id}/comparison": {
+      "get": {
+        "operationId": "comparison_api_experiments__experiment_id__comparison_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComparisonView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Comparison"
+      }
+    },
+    "/api/experiments/{experiment_id}/digest": {
+      "get": {
+        "operationId": "digest_api_experiments__experiment_id__digest_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDigest"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Digest"
+      }
+    },
+    "/api/experiments/{experiment_id}/events": {
+      "get": {
+        "operationId": "events_api_experiments__experiment_id__events_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "After",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "last-event-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last-Event-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Events"
+      }
+    },
+    "/api/experiments/{experiment_id}/export": {
+      "post": {
+        "operationId": "export_api_experiments__experiment_id__export_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectorEvidence"
+                  },
+                  "title": "Response Export Api Experiments  Experiment Id  Export Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export"
+      }
+    },
+    "/api/experiments/{experiment_id}/run": {
+      "post": {
+        "operationId": "run_api_experiments__experiment_id__run_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run"
+      }
+    },
+    "/api/experiments/{experiment_id}/timelines": {
+      "get": {
+        "operationId": "timelines_api_experiments__experiment_id__timelines_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Timeline"
+                  },
+                  "title": "Response Timelines Api Experiments  Experiment Id  Timelines Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Timelines"
+      }
+    },
+    "/api/memory/search": {
+      "get": {
+        "operationId": "memory_api_memory_search_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "maxLength": 500,
+              "minLength": 3,
+              "title": "Q",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FailureMatch"
+                  },
+                  "title": "Response Memory Api Memory Search Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Memory"
+      }
+    },
+    "/api/projects": {
+      "get": {
+        "operationId": "list_projects_api_projects_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Project"
+                  },
+                  "title": "Response List Projects Api Projects Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Projects"
+      },
+      "post": {
+        "operationId": "create_project_api_projects_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Project"
+      }
+    },
+    "/api/projects/{project_id}": {
+      "get": {
+        "operationId": "get_project_api_projects__project_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Project"
+      }
+    },
+    "/api/projects/{project_id}/issue-import": {
+      "post": {
+        "operationId": "import_issue_api_projects__project_id__issue_import_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueRef"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Import Issue"
+      }
+    },
+    "/api/session": {
+      "delete": {
+        "operationId": "sign_out_api_session_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Sign Out"
+      },
+      "get": {
+        "operationId": "session_api_session_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Session"
+      },
+      "post": {
+        "operationId": "sign_in_api_session_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sign In"
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Health"
+      }
+    }
+  }
+}

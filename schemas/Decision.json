@@ -1,0 +1,259 @@
+{
+  "$defs": {
+    "CandidateSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate_id": {
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "cases_failed": {
+          "title": "Cases Failed",
+          "type": "integer"
+        },
+        "cases_other": {
+          "title": "Cases Other",
+          "type": "integer"
+        },
+        "cases_passed": {
+          "title": "Cases Passed",
+          "type": "integer"
+        },
+        "gate_verdict": {
+          "$ref": "#/$defs/Verdict"
+        },
+        "metrics": {
+          "items": {
+            "$ref": "#/$defs/MetricValue"
+          },
+          "title": "Metrics",
+          "type": "array"
+        },
+        "patch_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Patch Id"
+        },
+        "qualified": {
+          "title": "Qualified",
+          "type": "boolean"
+        },
+        "rejection_reasons": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Rejection Reasons",
+          "type": "array"
+        }
+      },
+      "required": [
+        "candidate_id",
+        "qualified",
+        "gate_verdict",
+        "cases_passed",
+        "cases_failed",
+        "cases_other"
+      ],
+      "title": "CandidateSummary",
+      "type": "object"
+    },
+    "DecisionOutcome": {
+      "enum": [
+        "recommended",
+        "tie",
+        "no_winner",
+        "inconclusive"
+      ],
+      "title": "DecisionOutcome",
+      "type": "string"
+    },
+    "ExecutionMode": {
+      "description": "Where work really ran. The UI and every export must show this value.",
+      "enum": [
+        "sprites",
+        "local",
+        "fake"
+      ],
+      "title": "ExecutionMode",
+      "type": "string"
+    },
+    "MetricId": {
+      "enum": [
+        "p50_latency_ms",
+        "p95_latency_ms",
+        "throughput_rps",
+        "patch_lines"
+      ],
+      "title": "MetricId",
+      "type": "string"
+    },
+    "MetricValue": {
+      "additionalProperties": false,
+      "properties": {
+        "low_confidence": {
+          "default": true,
+          "title": "Low Confidence",
+          "type": "boolean"
+        },
+        "metric": {
+          "$ref": "#/$defs/MetricId"
+        },
+        "samples": {
+          "title": "Samples",
+          "type": "integer"
+        },
+        "unit": {
+          "title": "Unit",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "metric",
+        "value",
+        "unit",
+        "samples"
+      ],
+      "title": "MetricValue",
+      "type": "object"
+    },
+    "Verdict": {
+      "description": "UNKNOWN and UNSUPPORTED never count as PASS.",
+      "enum": [
+        "pass",
+        "fail",
+        "unknown",
+        "unsupported",
+        "infra_error"
+      ],
+      "title": "Verdict",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "baseline": {
+      "$ref": "#/$defs/CandidateSummary"
+    },
+    "candidates": {
+      "items": {
+        "$ref": "#/$defs/CandidateSummary"
+      },
+      "title": "Candidates",
+      "type": "array"
+    },
+    "counterexample_case_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Counterexample Case Ids",
+      "type": "array"
+    },
+    "counterexample_found": {
+      "default": false,
+      "title": "Counterexample Found",
+      "type": "boolean"
+    },
+    "coverage_limits": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Coverage Limits",
+      "type": "array"
+    },
+    "decided_at": {
+      "format": "date-time",
+      "title": "Decided At",
+      "type": "string"
+    },
+    "decision_id": {
+      "title": "Decision Id",
+      "type": "string"
+    },
+    "experiment_id": {
+      "title": "Experiment Id",
+      "type": "string"
+    },
+    "explanation": {
+      "maxLength": 4000,
+      "title": "Explanation",
+      "type": "string"
+    },
+    "heldout_confirmed": {
+      "default": false,
+      "title": "Heldout Confirmed",
+      "type": "boolean"
+    },
+    "mode": {
+      "$ref": "#/$defs/ExecutionMode"
+    },
+    "outcome": {
+      "$ref": "#/$defs/DecisionOutcome"
+    },
+    "recommended_candidate": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Recommended Candidate"
+    },
+    "recommended_patch_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Recommended Patch Id"
+    },
+    "tied_candidates": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Tied Candidates",
+      "type": "array"
+    },
+    "trade_offs": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Trade Offs",
+      "type": "array"
+    }
+  },
+  "required": [
+    "experiment_id",
+    "outcome",
+    "baseline",
+    "candidates",
+    "explanation",
+    "mode"
+  ],
+  "title": "Decision",
+  "type": "object"
+}

@@ -1,0 +1,219 @@
+{
+  "$defs": {
+    "ExecutionMode": {
+      "description": "Where work really ran. The UI and every export must show this value.",
+      "enum": [
+        "sprites",
+        "local",
+        "fake"
+      ],
+      "title": "ExecutionMode",
+      "type": "string"
+    },
+    "InvariantId": {
+      "enum": [
+        "stock_never_negative",
+        "sales_within_stock",
+        "stock_reconciles",
+        "idempotent_requests",
+        "no_orphan_order",
+        "charges_match_orders",
+        "responses_truthful"
+      ],
+      "title": "InvariantId",
+      "type": "string"
+    },
+    "ScenarioParams": {
+      "additionalProperties": false,
+      "description": "The entire vocabulary for generated scenarios. Nothing outside it can run.",
+      "properties": {
+        "arrival": {
+          "default": "simultaneous",
+          "enum": [
+            "simultaneous",
+            "staggered",
+            "shuffled"
+          ],
+          "title": "Arrival",
+          "type": "string"
+        },
+        "auth_decline_first": {
+          "default": 0,
+          "maximum": 50,
+          "minimum": 0,
+          "title": "Auth Decline First",
+          "type": "integer"
+        },
+        "auth_error_first": {
+          "default": 0,
+          "maximum": 50,
+          "minimum": 0,
+          "title": "Auth Error First",
+          "type": "integer"
+        },
+        "auth_hold_for": {
+          "default": 0,
+          "maximum": 50,
+          "minimum": 0,
+          "title": "Auth Hold For",
+          "type": "integer"
+        },
+        "auth_latency_ms": {
+          "default": 20,
+          "maximum": 1000,
+          "minimum": 0,
+          "title": "Auth Latency Ms",
+          "type": "integer"
+        },
+        "buyers": {
+          "default": 20,
+          "maximum": 50,
+          "minimum": 1,
+          "title": "Buyers",
+          "type": "integer"
+        },
+        "duplicate_timing": {
+          "default": "none",
+          "enum": [
+            "none",
+            "concurrent",
+            "sequential",
+            "after_timeout"
+          ],
+          "title": "Duplicate Timing",
+          "type": "string"
+        },
+        "duplicates_per_request": {
+          "default": 1,
+          "maximum": 5,
+          "minimum": 1,
+          "title": "Duplicates Per Request",
+          "type": "integer"
+        },
+        "initial_stock": {
+          "default": 1,
+          "maximum": 20,
+          "minimum": 0,
+          "title": "Initial Stock",
+          "type": "integer"
+        },
+        "quantity": {
+          "default": 1,
+          "maximum": 5,
+          "minimum": 1,
+          "title": "Quantity",
+          "type": "integer"
+        },
+        "restart_during_auth": {
+          "default": false,
+          "title": "Restart During Auth",
+          "type": "boolean"
+        },
+        "server_workers": {
+          "default": 1,
+          "maximum": 4,
+          "minimum": 1,
+          "title": "Server Workers",
+          "type": "integer"
+        },
+        "stagger_ms": {
+          "default": 0,
+          "maximum": 200,
+          "minimum": 0,
+          "title": "Stagger Ms",
+          "type": "integer"
+        }
+      },
+      "title": "ScenarioParams",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "architecture": {
+      "maxLength": 500,
+      "title": "Architecture",
+      "type": "string"
+    },
+    "candidate_id": {
+      "title": "Candidate Id",
+      "type": "string"
+    },
+    "case_id": {
+      "title": "Case Id",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "description": {
+      "maxLength": 2000,
+      "title": "Description",
+      "type": "string"
+    },
+    "embedding_version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Embedding Version"
+    },
+    "experiment_id": {
+      "title": "Experiment Id",
+      "type": "string"
+    },
+    "failure_id": {
+      "title": "Failure Id",
+      "type": "string"
+    },
+    "invariant": {
+      "$ref": "#/$defs/InvariantId"
+    },
+    "mode": {
+      "$ref": "#/$defs/ExecutionMode"
+    },
+    "observed": {
+      "maxLength": 1000,
+      "title": "Observed",
+      "type": "string"
+    },
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "result_id": {
+      "title": "Result Id",
+      "type": "string"
+    },
+    "scenario": {
+      "$ref": "#/$defs/ScenarioParams"
+    },
+    "verified": {
+      "title": "Verified",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "project_id",
+    "description",
+    "architecture",
+    "scenario",
+    "case_id",
+    "result_id",
+    "experiment_id",
+    "candidate_id",
+    "invariant",
+    "observed",
+    "verified",
+    "mode"
+  ],
+  "title": "FailureRecord",
+  "type": "object"
+}
