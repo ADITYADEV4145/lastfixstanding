@@ -14,11 +14,16 @@ from ..contracts.models import DemoReport, ExperimentView
 from ..evaluation.assets import REPO_ROOT
 from ..orchestrator.engine import ForkcastEngine
 from ..rehearsal import NOTICE, is_rehearsal
+from ..security.hashing import sha256_bytes
 from ..settings import Settings
 from .headless import Refused, say
 from .parts import head_commit, open_records
 
 MAX_REPORT = 50_000_000
+IMPORTED = (
+    "This report was imported from a file. Nobody checked that its numbers, its mode and its "
+    "authors come from a real run."
+)
 
 
 @contextmanager
@@ -42,7 +47,8 @@ def _refuse_rehearsal(record: ExperimentView | DemoReport, allowed: bool) -> Non
         return
     if not allowed:
         raise Refused(
-            "This is a rehearsal with patches written by hand, not the work of a coding agent. "
+            "This is a rehearsal. Its patches were prepared in advance and not written by a coding "
+            "agent during the run. "
             "Add --allow-rehearsal to show it anyway. The page will still say what it is."
         )
     say(f"Rehearsal. {NOTICE}")
@@ -70,7 +76,8 @@ def import_demo(settings: Settings, source: Path, *, allow_rehearsal: bool) -> i
     try:
         if source.stat().st_size > MAX_REPORT:
             raise Refused(f"The file is larger than {MAX_REPORT // 1_000_000} MB.")
-        report = DemoReport.model_validate_json(source.read_bytes())
+        raw = source.read_bytes()
+        report = DemoReport.model_validate_json(raw)
     except OSError as exc:
         raise Refused("The file could not be read.") from exc
     except ValidationError as exc:
@@ -78,12 +85,26 @@ def import_demo(settings: Settings, source: Path, *, allow_rehearsal: bool) -> i
         raise Refused(f"This is not a report of this version. Problems at: {where}") from exc
     _refuse_rehearsal(report, allow_rehearsal)
     _describe(report)
+    say(f"The origin was not checked. {IMPORTED}")
+    say(f"SHA-256 of the file: {sha256_bytes(raw)}")
+    report = _marked(report)
     try:
         write_demo_report(report, _public_file(settings), confirm=True)
     except NotPublishable as exc:
         raise Refused(str(exc)) from exc
     say(f"Published to {_public_file(settings)}")
     return 0
+
+
+def _marked(report: DemoReport) -> DemoReport:
+    """Adds the note to the limits of the decision, which every page shows. Nothing else changes."""
+    decision = report.experiment.decision
+    if decision is None or IMPORTED in decision.coverage_limits:
+        return report
+    limits = [*decision.coverage_limits, IMPORTED]
+    decision = decision.model_copy(update={"coverage_limits": limits})
+    view = report.experiment.model_copy(update={"decision": decision})
+    return report.model_copy(update={"experiment": view})
 
 
 def _describe(report: DemoReport) -> None:
