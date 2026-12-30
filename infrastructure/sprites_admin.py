@@ -1,26 +1,36 @@
-"""Sets up, shows and removes Forkcast's own Sprites and grants.
+"""Sets up, shows and removes Forkcast's own Sprites and grants, and runs commands on the hub.
 
-    export SPRITES_TOKEN=...      an organization token, only in the shell that runs this
+    uv run python infrastructure/sprites_admin.py setup --org ORG --model openrouter-free
+    uv run python infrastructure/sprites_admin.py on-hub doctor --live
     uv run python infrastructure/sprites_admin.py status
-    uv run python infrastructure/sprites_admin.py setup --start "<command>" [--yes]
-    uv run python infrastructure/sprites_admin.py teardown [--keep-hub] [--yes]
+    uv run python infrastructure/sprites_admin.py teardown [--keep-hub]
 
-Without --yes, setup and teardown only print their plan. Everything can be run again.
-FORKCAST_HUB_TOKEN, if set, is stored on the controller for its lifecycle calls.
+setup and teardown only print their plan until --yes is added. Everything can be run again, and
+setup skips what is already done. With the fly program signed in, setup makes its own two tokens.
+Without it, SPRITES_TOKEN and FORKCAST_HUB_TOKEN have to be set. No token is ever printed.
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import getpass
+import hashlib
+import io
 import os
+import shlex
+import shutil
 import subprocess
+import sys
+import tarfile
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from forkcast.contracts.interfaces import SandboxNotFound
+from forkcast.compose import passphrase
+from forkcast.contracts.interfaces import LifecycleError, SandboxNotFound
 from forkcast.lifecycle import SpritesApi, SpritesApiConfig, run_policy
 from forkcast.lifecycle.names import HUB, PREFIX, SHORT
 from forkcast.lifecycle.network import (
@@ -32,12 +42,23 @@ from forkcast.lifecycle.network import (
 )
 from forkcast.lifecycle.sprites import CONTROLLER_LABEL, SANDBOX_LABEL
 from forkcast.lifecycle.template import UV_VERSION
+from forkcast.settings import Settings, SettingsError
 
 GRANT_PREFIX = "forkcast-"
 HOME = "/home/sprite"
 APP = f"{HOME}/forkcast"
-TOKEN_FILE = f"{HOME}/.config/forkcast/sprites-token"
+CONFIG = f"{HOME}/.config/forkcast"
+TOKEN_FILE = f"{CONFIG}/sprites-token"
+SETTINGS_FILE = f"{CONFIG}/hub.env"
 REPO = Path(__file__).resolve().parents[1]
+WEB = REPO / "apps" / "web"
+MODELS = Path(__file__).resolve().parent / "models"
+PHRASE = "FORKCAST_OWNER_PASSPHRASE_SHA256"
+MAX_UPLOAD = 16 * 1024 * 1024
+LOAD = f'set -a; . "{SETTINGS_FILE}"; set +a; '
+SERVE = LOAD + "exec .venv/bin/python -m forkcast serve"
+END_SERVER = ["pkill", "-TERM", "-f", "forkcast serve$"]
+Fly = Callable[[Sequence[str]], str]
 LIFECYCLE = ("create", "start", "exec", "checkpoint", "fork", "stop", "destroy")
 
 
@@ -102,54 +123,89 @@ async def status(api: SpritesApi) -> None:
         print(f"  grant {g['id']}: {source} may use {g['service_name']} on {target}")
 
 
-async def setup(
-    api: SpritesApi, *, yes: bool, start: str | None, hub_token: str | None, lifecycle: bool
-) -> None:
-    commit = _git("rev-parse", "HEAD").decode().strip()
-    wanted = grants(lifecycle)
+@dataclass(frozen=True, slots=True)
+class Plan:
+    """What one setup does. Values that are secret stay out of its repr."""
+
+    org: str | None
+    chosen: Mapping[str, str] = field(repr=False)
+    hub_token: str | None = field(default=None, repr=False)
+    spend_usd: int = 1
+    lifecycle: bool = False
+    new_phrase: bool = False
+    web: bool = True
+
+
+def progress(text: str) -> None:
+    print(text, file=sys.stderr, flush=True)
+
+
+def explain(plan: Plan, commit: str) -> None:
+    wanted = grants(plan.lifecycle)
+    names = ", ".join(sorted(plan.chosen)) or "none"
     print(f"1. Create the Sprite {HUB} with label {CONTROLLER_LABEL}, 2 CPUs and 2 GB at most")
     print(f"2. Copy commit {commit[:12]} to it and install the locked packages")
-    print("3. " + ("Store the controller's token" if hub_token else "Store no token"))
-    print(f"4. Offer the authoriser on port {AUTHORISER_PORT} to sandboxes only")
-    print("5. " + (f"Serve the app: {start}" if start else "Start no app, --start was not given"))
-    for i, g in enumerate(wanted, start=6):
-        print(f"{i}. Grant {g['id']}: {g['source']} may use {g['service_name']} on {g['target']}")
+    print("3. " + (f"Copy the web pages, {web_state()}" if plan.web else "Copy no web pages"))
+    print("4. Store its token, which covers names that begin with fcx- only")
+    print(f"5. Ask you for a passphrase and store its hash, with these settings: {names}")
+    print(f"6. Serve the pages on port 8080 and offer the authoriser on port {AUTHORISER_PORT}")
+    print(f"7. Limit what it may cost to {plan.spend_usd} dollars a month")
+    print(f"8. Make {len(wanted)} grants:")
+    for g in wanted:
+        source, target = (g[k]["labels_all"][0] for k in ("source", "target"))
+        print(f"   {g['id']}: {source} may use {g['service_name']} on {target}")
+    print("The page stays private to your Fly.io organization.")
     print("Each template gets these network rules from the controller, first while it installs")
     print(f"  {[dict(r) for r in BUILD_POLICY]}\nand then before its checkpoint")
-    print(f"  {run_policy(['<model gateway host>'])}")
-    if not yes:
+    print(f"  {run_policy(['<the model gateway, only for claude-code and codex>'])}")
+
+
+async def setup(
+    api: SpritesApi | None,
+    plan: Plan,
+    *,
+    yes: bool,
+    fly: Fly | None = None,
+    ask: Callable[[], str] | None = None,
+) -> None:
+    commit = _git("rev-parse", "HEAD").decode().strip()
+    explain(plan, commit)
+    if _git("status", "--porcelain").strip():
+        progress("Note: only committed work is copied, and this checkout has uncommitted changes.")
+    check_settings({PHRASE: "0" * 64, **plan.chosen})
+    if not yes or api is None:
         print("Nothing was changed. Add --yes to do this. It uses Fly.io credit.")
         return
-
-    await _hub(api)
-    await _install(api, commit)
-    if hub_token:
-        await _store_token(api, hub_token)
-    endpoint = {"port": AUTHORISER_PORT, "protocol": "http"}
-    await api.put_service(HUB, AUTHORISER_SERVICE, {"endpoint": endpoint})
-    if start:
-        env = {"FORKCAST_MODE": "sprites"}
-        if hub_token:
-            env["FORKCAST_SPRITES_TOKEN_FILE"] = TOKEN_FILE
-        await api.put_service(
-            HUB,
-            "http",
-            {
-                "endpoint": {"port": 8080, "protocol": "http"},
-                "process": {"argv": ["sh", "-c", start], "cwd": APP, "env": env},
-                "restart": "always",
-            },
+    busy = [str(s["name"]) for s in await api.list_sprites(PREFIX)]
+    if busy:
+        raise SystemExit(
+            f"These sandboxes exist, so an experiment may be running: {', '.join(busy)}. Wait for "
+            "its end, or remove leftovers with teardown --keep-hub --yes"
         )
-    held = {(g["service_name"], g["id"]): g for g in await api.list_grants()}
-    for g in wanted:
-        old = held.get((g["service_name"], g["id"]))
-        if old and all(old.get(k) == g[k] for k in ("source", "target")):
-            continue
-        if old:
-            await api.delete_grant(g["service_name"], g["id"])
-        await api.create_grant(g)
-    print("Done.")
-    await status(api)
+    progress("1/8 the hub")
+    await _hub(api)
+    progress("2/8 the code and its packages, a few minutes the first time")
+    await _install(api, commit)
+    progress("3/8 the web pages")
+    if plan.web:
+        await _pages(api)
+    progress("4/8 the token")
+    await _token(api, plan)
+    progress("5/8 the settings")
+    release = await _settings(api, plan, commit, ask or _ask_phrase)
+    progress("6/8 the services")
+    await _services(api, release)
+    progress("7/8 the spending limit")
+    _limit(plan, fly)
+    progress("8/8 the grants")
+    await _grants(api, grants(plan.lifecycle))
+    await _answers(api)
+    address = (await api.get_sprite(HUB)).get("url")
+    print(f"\nDone. The hub serves commit {commit[:12]}.")
+    if address:
+        print(f"Its page, for people signed in to your Fly.io organization: {address}")
+    print("Next, connect the services in the Fly.io dashboard as docs/LIVE_RUN.md says, then run")
+    print("  uv run python infrastructure/sprites_admin.py on-hub doctor --live")
 
 
 async def teardown(api: SpritesApi, *, yes: bool, keep_hub: bool) -> None:
@@ -188,39 +244,324 @@ async def _hub(api: SpritesApi) -> None:
 
 
 async def _install(api: SpritesApi, commit: str) -> None:
+    mark = f"{APP}/.venv/forkcast-commit"
+    if await _reads(api, mark) == commit:
+        progress("    already there")
+        return
     with tempfile.TemporaryDirectory(prefix="forkcast-setup-") as scratch:
         bundle = Path(scratch, "forkcast.bundle")
         _git("bundle", "create", "-q", str(bundle), "HEAD")
         data = await asyncio.to_thread(bundle.read_bytes)
-    if len(data) > 16 * 1024 * 1024:
-        raise SystemExit("the repository is larger than the 16 MiB that one upload may hold")
-    await api.write_file(HUB, "/tmp/forkcast.bundle", data)  # noqa: S108
+    await _send(api, "/tmp/forkcast.bundle", data, "the repository")  # noqa: S108
     tools = f"{HOME}/.tools"
     steps: list[list[str]] = [
         ["sh", "-c", '[ -d "$1/.git" ] || git init -q "$1"', "sh", APP],
         ["git", "-C", APP, "fetch", "-q", "/tmp/forkcast.bundle", "HEAD"],  # noqa: S108
-        ["git", "-C", APP, "checkout", "-q", "--detach", commit],
+        ["git", "-C", APP, "checkout", "-q", "--force", "--detach", commit],
         ["python3", "-m", "venv", tools],
         [f"{tools}/bin/python", "-m", "pip", "install", "-q", f"uv=={UV_VERSION}"],
         [f"{tools}/bin/uv", "sync", "-q", "--frozen", "--no-dev", "--project", APP],
+        ["sh", "-c", 'printf %s "$1" >"$2"', "sh", commit, mark],
     ]
     for argv in steps:
+        progress(
+            f"    {' '.join(Path(argv[0]).name if i == 0 else a for i, a in enumerate(argv[:2]))}"
+        )
         await _run(api, argv)
 
 
-async def _store_token(api: SpritesApi, token: str) -> None:
+def web_state() -> str:
+    if (WEB / "out" / "index.html").is_file():
+        return "as they were built in apps/web/out"
+    if shutil.which("npm"):
+        return "which are built first"
+    return "which are NOT BUILT, and npm is missing here"
+
+
+def pack_pages(folder: Path) -> bytes:
+    """The same bytes for the same pages, so that an unchanged build is not sent again."""
+    packed = io.BytesIO()
+    with tarfile.open(fileobj=packed, mode="w") as tar:
+        for path in sorted(folder.rglob("*")):
+            if path.is_file() and not path.is_symlink():
+                entry = tarfile.TarInfo(path.relative_to(folder).as_posix())
+                entry.size, entry.mode = path.stat().st_size, 0o644
+                with path.open("rb") as source:
+                    tar.addfile(entry, source)
+    return packed.getvalue()
+
+
+async def _pages(api: SpritesApi) -> None:
+    if not (WEB / "out" / "index.html").is_file():
+        npm = shutil.which("npm")
+        if npm is None:
+            raise SystemExit(
+                "The web pages are not built and npm is not installed. Install Node 22, or build "
+                "apps/web elsewhere and copy its folder `out` here. --no-web leaves them out"
+            )
+        for step in (["ci"], ["run", "build"]):
+            progress(f"    npm {' '.join(step)}")
+            done = await asyncio.to_thread(
+                subprocess.run, [npm, *step], cwd=WEB, stdout=sys.stderr, check=False
+            )
+            if done.returncode != 0:
+                raise SystemExit(f"npm {' '.join(step)} failed in {WEB}. Its output is above")
+    data = await asyncio.to_thread(pack_pages, WEB / "out")
+    digest = hashlib.sha256(data).hexdigest()
+    target = f"{APP}/apps/web/out"
+    if await _reads(api, f"{target}.sha256") == digest:
+        progress("    already there")
+        return
+    await _send(api, "/tmp/forkcast-pages.tar", data, "the web pages")  # noqa: S108
+    unpack = (
+        'rm -rf -- "$2.new" && mkdir -p "$2.new" && tar -xf "$1" --no-same-owner -C "$2.new" && '
+        'rm -rf -- "$2" && mv -- "$2.new" "$2" && printf %s "$3" >"$2.sha256"'
+    )
+    await _run(api, ["sh", "-c", unpack, "sh", "/tmp/forkcast-pages.tar", target, digest])  # noqa: S108
+
+
+async def _token(api: SpritesApi, plan: Plan) -> None:
+    if plan.hub_token is None:
+        done = await api.exec(HUB, ["test", "-s", TOKEN_FILE], timeout_s=30)
+        if done.exit_code != 0:
+            raise SystemExit(
+                "The hub has no token yet. Sign in with `fly auth login` and give --org, or set "
+                "FORKCAST_HUB_TOKEN as docs/SPRITES_RUNBOOK.md shows"
+            )
+        progress("    keeping the one that is there")
+        return
+    await _secret(api, TOKEN_FILE, plan.hub_token)
+
+
+async def _settings(api: SpritesApi, plan: Plan, commit: str, ask: Callable[[], str]) -> str:
+    """Earlier settings stay unless this setup changes them. Returns a mark for this release."""
+    known = parse_settings(await _reads(api, SETTINGS_FILE) or "")
+    if plan.chosen.get("FORKCAST_CODING_AGENT"):
+        # Another model's limits and prices must not survive a change of model.
+        gone = {n for path in MODELS.glob("*.env") for n in parse_settings(path.read_text())}
+        known = {k: v for k, v in known.items() if k not in gone}
+    values = {**known, **plan.chosen}
+    values["FORKCAST_MODE"] = "sprites"
+    values["FORKCAST_SPRITES_TOKEN_FILE"] = TOKEN_FILE
+    values.setdefault("FORKCAST_MAX_SANDBOXES", "2")
+    if plan.new_phrase or not values.get(PHRASE):
+        values[PHRASE] = passphrase.digest(ask())
+    check_settings(values)
+    text = "".join(f"{k}={shlex.quote(v)}\n" for k, v in sorted(values.items()) if v)
+    await _secret(api, SETTINGS_FILE, text)
+    return f"{commit[:12]}-{hashlib.sha256(text.encode()).hexdigest()[:12]}"
+
+
+async def _services(api: SpritesApi, release: str) -> None:
+    endpoint = {"port": AUTHORISER_PORT, "protocol": "http"}
+    await api.put_service(HUB, AUTHORISER_SERVICE, {"endpoint": endpoint})
+    await api.put_service(
+        HUB,
+        "http",
+        {
+            "endpoint": {"port": 8080, "protocol": "http"},
+            # The last argument is unused. It makes a new release a new definition.
+            "process": {"argv": ["sh", "-c", SERVE, "forkcast", release], "cwd": APP},
+            "restart": "always",
+        },
+    )
+    # Fly.io's pages do not say whether a new definition restarts the process. Ending it does.
+    await api.exec(HUB, END_SERVER, timeout_s=30)
+
+
+def _limit(plan: Plan, fly: Fly | None) -> None:
+    command = ["sprites", "spend-limit", "set", HUB, str(plan.spend_usd)]
+    command += ["-o", plan.org] if plan.org else []
+    if fly is None:
+        progress(f"    not set, because fly is not here. Run: fly {shlex.join(command)}")
+        return
+    try:
+        fly(command)
+    except FlyError as error:
+        progress(f"    not set: {error}. Set it on the Sprite's page in the dashboard")
+
+
+async def _grants(api: SpritesApi, wanted: Sequence[dict[str, Any]]) -> None:
+    held = {(g["service_name"], g["id"]): g for g in await api.list_grants()}
+    for g in wanted:
+        old = held.get((g["service_name"], g["id"]))
+        if old and all(old.get(k) == g[k] for k in ("source", "target")):
+            continue
+        if old:
+            await api.delete_grant(g["service_name"], g["id"])
+        await api.create_grant(g)
+
+
+async def _answers(api: SpritesApi) -> None:
+    """The server is only believed once it answers on its own port."""
+    ask = (
+        "import sys, time, urllib.request\n"
+        "for _ in range(60):\n"
+        "    try:\n"
+        "        urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)\n"
+        "        sys.exit(0)\n"
+        "    except OSError:\n"
+        "        time.sleep(0.5)\n"
+        "sys.exit(1)\n"
+    )
+    done = await api.exec(HUB, ["python3", "-c", ask], timeout_s=180)
+    if done.exit_code != 0:
+        raise SystemExit(
+            f"The server on {HUB} does not answer on port 8080. See why with: "
+            "uv run python infrastructure/sprites_admin.py on-hub doctor"
+        )
+
+
+async def _secret(api: SpritesApi, path: str, text: str) -> None:
     """Uses the file call, because command arguments show up in the Sprite's session list."""
-    folder = TOKEN_FILE.rsplit("/", 1)[0]
-    await _run(api, ["mkdir", "-p", "-m", "700", folder])
-    await api.write_file(HUB, TOKEN_FILE, token.encode(), mode="0600")
-    await _run(api, ["chown", "sprite:", TOKEN_FILE], user="root")
+    await _run(api, ["mkdir", "-p", "-m", "700", CONFIG])
+    await api.write_file(HUB, path, text.encode(), mode="0600")
+    await _run(api, ["chown", "sprite:", path], user="root")
+
+
+async def _send(api: SpritesApi, path: str, data: bytes, what: str) -> None:
+    if len(data) > MAX_UPLOAD:
+        raise SystemExit(f"{what} is larger than the 16 MiB that one upload may hold")
+    await api.write_file(HUB, path, data)
+
+
+async def _reads(api: SpritesApi, path: str) -> str | None:
+    done = await api.exec(HUB, ["cat", "--", path], timeout_s=30)
+    return done.stdout.decode().strip() if done.exit_code == 0 else None
 
 
 async def _run(api: SpritesApi, argv: Sequence[str], user: str | None = None) -> None:
-    done = await api.exec(HUB, argv, user=user, timeout_s=400)
+    done = await api.exec(HUB, argv, user=user, timeout_s=580)
     if done.exit_code != 0 or done.timed_out:
         detail = done.stderr.decode(errors="replace").strip()[-400:]
-        raise SystemExit(f"{argv[0]} failed on {HUB} (exit {done.exit_code}): {detail}")
+        why = "took too long" if done.timed_out else f"ended with exit code {done.exit_code}"
+        raise SystemExit(
+            f"`{' '.join(argv[:3])[:120]}` on {HUB} {why}: {detail}\n"
+            "Setup can be run again. It goes on from here"
+        )
+
+
+_START = """
+log=$1; shift
+: >"$log"
+setsid sh -c 'log=$1; shift; echo $$ >"$log.pid"; "$@" >"$log" 2>&1; echo $? >"$log.exit"' \
+  sh "$log" "$@" </dev/null >/dev/null 2>&1 &
+"""
+_FOLLOW = 'tail -c "+$2" -- "$1" || exit 98; [ -s "$1.exit" ] || exit 99; exit "$(cat "$1.exit")"'
+# A shell's background work ignores an interrupt, so this is the signal the commands listen to.
+_STOP = 'kill -TERM "-$(cat "$1.pid")"'
+RUNNING, LOST = 99, 98
+
+
+async def on_hub(api: SpritesApi, args: Sequence[str], *, poll_s: float = 3) -> int:
+    """Runs `python -m forkcast ARGS` on the hub, however long it takes, and shows its output."""
+    first = args[0] if args else ""
+    module = {"calibrate": "forkcast.compose.calibrate"}.get(
+        first, f"forkcast.{first}" if first.startswith("connectors.") else "forkcast"
+    )
+    rest = args[1:] if module != "forkcast" else args
+    log = f"/tmp/forkcast-{hashlib.sha256(os.urandom(16)).hexdigest()[:12]}.log"  # noqa: S108
+    script = LOAD + 'exec .venv/bin/python -m "$@"'
+    command = ["sh", "-c", script, "sh", module, *rest]
+    start = await api.exec(HUB, ["sh", "-c", _START, "sh", log, *command], cwd=APP, timeout_s=30)
+    if start.exit_code != 0:
+        raise SystemExit(f"the command could not be started on {HUB}")
+    seen = 0
+    try:
+        while True:
+            await asyncio.sleep(poll_s)
+            done = await api.exec(
+                HUB, ["sh", "-c", _FOLLOW, "sh", log, str(seen + 1)], timeout_s=30
+            )
+            seen += len(done.stdout)
+            print(done.stdout.decode(errors="replace"), end="", flush=True)
+            if done.exit_code == LOST:
+                raise SystemExit(
+                    f"The command on {HUB} left no log, so Fly.io probably ended it. Open a shell "
+                    f"instead: fly sprites exec -s {HUB}"
+                )
+            if done.exit_code != RUNNING and not done.truncated:
+                return done.exit_code
+    except (asyncio.CancelledError, KeyboardInterrupt):
+        progress("Stopping it. It removes what it made first.")
+        await api.exec(HUB, ["sh", "-c", _STOP, "sh", log], timeout_s=30)
+        raise
+
+
+class FlyError(Exception):
+    pass
+
+
+def fly_program() -> Fly | None:
+    path = shutil.which("fly") or shutil.which("flyctl")
+    if path is None:
+        return None
+
+    def run(args: Sequence[str]) -> str:
+        done = subprocess.run(  # noqa: S603
+            [path, *args], capture_output=True, text=True, timeout=60, check=False
+        )
+        if done.returncode != 0:
+            raise FlyError(f"`fly {' '.join(args[:3])}` failed: {done.stderr.strip()[-300:]}")
+        return done.stdout.strip()
+
+    return run
+
+
+def make_tokens(fly: Fly, org: str, *, hub: bool) -> tuple[str, str | None]:
+    """Two short-lived tokens. They go from fly into memory and are never shown."""
+    create = ["tokens", "create", "sprites", "--org", org, "--name"]
+    mine = fly([*create, "forkcast-setup", "--expiry", "24h"])
+    if not hub:
+        return mine, None
+    narrow = ["--name-prefix", PREFIX, "--max-sprites", "120", "--expiry", "168h"]
+    return mine, fly([*create, "forkcast-hub", *narrow])
+
+
+def parse_settings(text: str) -> dict[str, str]:
+    """Lines of NAME=value with the quotes a shell would take. Anything else is refused."""
+    found = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        name, mark, value = line.partition("=")
+        if not mark or not name.startswith("FORKCAST_") or not name.isidentifier():
+            raise SystemExit(f"this line is not a FORKCAST_ setting: {name[:40]}")
+        found[name] = " ".join(shlex.split(value))
+    return {k: v for k, v in found.items() if v}
+
+
+def chosen_settings(model: str | None, file: Path | None, repo: str | None) -> dict[str, str]:
+    values: dict[str, str] = {}
+    if model:
+        values |= parse_settings((MODELS / f"{model}.env").read_text())
+    if file:
+        values |= parse_settings(file.read_text())
+    if repo:
+        values["FORKCAST_GITHUB_REPO"] = repo
+    if "FORKCAST_SPRITES_TOKEN" in values:
+        raise SystemExit("Leave FORKCAST_SPRITES_TOKEN out. Setup stores the token on its own")
+    return values
+
+
+def check_settings(values: Mapping[str, str]) -> None:
+    try:
+        Settings.from_env({**values, "FORKCAST_MODE": "sprites"})
+    except SettingsError as error:
+        raise SystemExit("These settings are not right:\n" + "\n".join(error.problems)) from error
+
+
+def _ask_phrase() -> str:
+    if not sys.stdin.isatty():
+        raise SystemExit(
+            f"Nobody can type a passphrase here. Make one with `python -m forkcast "
+            f"hash-passphrase` and set {PHRASE}"
+        )
+    first = getpass.getpass("Passphrase for the owner of this Forkcast, 12 characters or more: ")
+    if getpass.getpass("Once more: ") != first:
+        raise SystemExit("The two passphrases differ")
+    return first
 
 
 def _git(*args: str) -> bytes:
@@ -228,42 +569,82 @@ def _git(*args: str) -> bytes:
     return subprocess.run(argv, check=True, capture_output=True, timeout=60).stdout  # noqa: S603
 
 
-async def _main(args: argparse.Namespace) -> None:
-    token = os.environ.get("SPRITES_TOKEN")
-    if not token:
-        raise SystemExit("SPRITES_TOKEN is not set")
-    api = SpritesApi(SpritesApiConfig(token=token, stream_timeout_s=420))
+async def _main(args: argparse.Namespace) -> int:
+    fly = fly_program()
+    token, hub_token = os.environ.get("SPRITES_TOKEN"), os.environ.get("FORKCAST_HUB_TOKEN")
+    acting = args.command != "setup" or args.yes
+    if token is None and acting:
+        org = args.org or os.environ.get("FLY_ORG")
+        if fly is None or org is None:
+            raise SystemExit(
+                "Give --org and sign in with `fly auth login`, so that short-lived tokens can be "
+                "made, or set SPRITES_TOKEN"
+            )
+        wants_hub = args.command == "setup" and hub_token is None
+        token, made = make_tokens(fly, org, hub=wants_hub)
+        hub_token = hub_token or made
+    api = SpritesApi(SpritesApiConfig(token=token, stream_timeout_s=420)) if token else None
     try:
+        if args.command == "setup":
+            chosen = chosen_settings(args.model, args.settings, args.repo)
+            if os.environ.get(PHRASE):
+                chosen[PHRASE] = os.environ[PHRASE]
+            plan = Plan(
+                org=args.org,
+                chosen=chosen,
+                hub_token=hub_token,
+                spend_usd=args.spend,
+                lifecycle=args.lifecycle_grants,
+                new_phrase=args.new_passphrase,
+                web=not args.no_web,
+            )
+            await setup(api, plan, yes=args.yes, fly=fly)
+            return 0
+        assert api is not None  # noqa: S101
         if args.command == "status":
             await status(api)
-        elif args.command == "setup":
-            await setup(
-                api,
-                yes=args.yes,
-                start=args.start,
-                hub_token=os.environ.get("FORKCAST_HUB_TOKEN"),
-                lifecycle=args.lifecycle_grants,
-            )
+        elif args.command == "on-hub":
+            return await on_hub(api, args.arguments)
         else:
             await teardown(api, yes=args.yes, keep_hub=args.keep_hub)
+        return 0
     finally:
-        await api.close()
+        if api is not None:
+            await api.close()
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(
+def parser() -> argparse.ArgumentParser:
+    shared = argparse.ArgumentParser(add_help=False)
+    shared.add_argument("-o", "--org", help="the Fly.io organization")
+    top = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("status")
-    make = commands.add_parser("setup")
-    make.add_argument("--start", help="command that serves the app on port 8080")
+    commands = top.add_subparsers(dest="command", required=True)
+    commands.add_parser("status", parents=[shared])
+    make = commands.add_parser("setup", parents=[shared])
+    make.add_argument("--model", choices=sorted(p.stem for p in MODELS.glob("*.env")))
+    make.add_argument("--settings", type=Path, help="a file with more FORKCAST_ settings")
+    make.add_argument("--repo", metavar="OWNER/NAME", help="the repository issues come from")
+    make.add_argument("--spend", type=int, default=1, help="dollars a month for the hub")
+    make.add_argument("--new-passphrase", action="store_true")
+    make.add_argument("--no-web", action="store_true", help="leave the pages out")
     make.add_argument("--lifecycle-grants", action="store_true", help="see the runbook first")
-    remove = commands.add_parser("teardown")
+    there = commands.add_parser("on-hub", parents=[shared], help="run python -m forkcast there")
+    there.add_argument("arguments", nargs=argparse.REMAINDER, metavar="COMMAND")
+    remove = commands.add_parser("teardown", parents=[shared])
     remove.add_argument("--keep-hub", action="store_true", help="only remove leftover sandboxes")
     for command in (make, remove):
         command.add_argument("--yes", action="store_true", help="really do it")
-    asyncio.run(_main(parser.parse_args()))
+    return top
+
+
+def main() -> None:
+    try:
+        raise SystemExit(asyncio.run(_main(parser().parse_args())))
+    except (LifecycleError, FlyError) as error:
+        raise SystemExit(f"Stopped: {error}") from error
+    except KeyboardInterrupt:
+        raise SystemExit(130) from None
 
 
 if __name__ == "__main__":

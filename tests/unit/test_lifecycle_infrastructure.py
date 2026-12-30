@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 import pytest
+from forkcast.compose import passphrase
 
 from infrastructure import sprites_admin
 from infrastructure.smoke import Smoke
@@ -44,9 +48,57 @@ async def test_the_smoke_script_cleans_up_after_a_failure(fake: FakeSprites) -> 
     assert fake.sprites == {}
 
 
-async def admin_setup(fake: FakeSprites, *, yes: bool, start: str | None = "serve") -> None:
-    api = fake.lifecycle().api
-    await sprites_admin.setup(api, yes=yes, start=start, hub_token=None, lifecycle=False)
+INSTALL, SECRET = sprites_admin._install, sprites_admin._secret
+PHRASE = "a long enough phrase"
+FREE = sprites_admin.chosen_settings("openrouter-free", None, "acme/shop")
+
+
+@pytest.fixture
+def hub(fake: FakeSprites, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The hub's folders and upload places inside the fake, and a small web build."""
+    home = fake.home(HUB)
+    uploads = {"/tmp/forkcast": f"{home}/upload"}  # noqa: S108
+    fake.aliases = {"/home/sprite/": f"{home}/", **uploads}
+    pages = tmp_path / "web" / "out"
+    pages.mkdir(parents=True)
+    (pages / "index.html").write_text("<p>pages</p>")
+    monkeypatch.setattr(sprites_admin, "WEB", tmp_path / "web")
+
+    async def install(api: object, commit: str) -> None:
+        (home / "forkcast").mkdir(exist_ok=True)
+
+    async def answers(api: object) -> None:
+        return None
+
+    def as_we_are(path: str, text: str) -> None:
+        # There is no user called sprite here, so the change of owner is left out.
+        where = Path(fake.local(HUB, path))
+        where.parent.mkdir(parents=True, exist_ok=True)
+        where.write_text(text)
+
+    async def secret(api: object, path: str, text: str) -> None:
+        as_we_are(path, text)
+
+    # The fake runs commands on this machine, where another server may be at work.
+    monkeypatch.setattr(sprites_admin, "END_SERVER", ["true"])
+    monkeypatch.setattr(sprites_admin, "_install", install)
+    monkeypatch.setattr(sprites_admin, "_answers", answers)
+    monkeypatch.setattr(sprites_admin, "_secret", secret)
+    return home
+
+
+async def admin_setup(fake: FakeSprites, *, yes: bool = True, **changes: Any) -> list[list[str]]:
+    asked: list[list[str]] = []
+    given = {"org": "acme", "chosen": FREE, "hub_token": "hub-token-value", **changes}
+
+    def fly(args: Sequence[str]) -> str:
+        asked.append(list(args))
+        return ""
+
+    await sprites_admin.setup(
+        fake.lifecycle().api, sprites_admin.Plan(**given), yes=yes, fly=fly, ask=lambda: PHRASE
+    )
+    return asked
 
 
 async def test_setup_only_explains_itself_without_yes(
@@ -54,22 +106,43 @@ async def test_setup_only_explains_itself_without_yes(
 ) -> None:
     await admin_setup(fake, yes=False)
     assert fake.requests == []
-    assert "Nothing was changed" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "Nothing was changed" in out and "web pages" in out
+    assert "hub-token-value" not in out
 
 
-async def test_setup_can_be_repeated_and_grants_stay_narrow(
-    fake: FakeSprites, monkeypatch: pytest.MonkeyPatch
+async def test_setup_puts_everything_in_place(
+    fake: FakeSprites, hub: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    async def skip(*_: object) -> None:
-        return None
+    asked = await admin_setup(fake)
+    assert asked == [["sprites", "spend-limit", "set", HUB, "1", "-o", "acme"]]
+    assert (hub / "forkcast/apps/web/out/index.html").read_text() == "<p>pages</p>"
+    config = hub / ".config/forkcast"
+    assert (config / "sprites-token").read_text() == "hub-token-value"
+    stored = sprites_admin.parse_settings((config / "hub.env").read_text())
+    assert stored["FORKCAST_OWNER_PASSPHRASE_SHA256"] == passphrase.digest(PHRASE)
+    assert stored["FORKCAST_MODE"] == "sprites" and stored["FORKCAST_MAX_SANDBOXES"] == "2"
+    assert stored["FORKCAST_GITHUB_REPO"] == "acme/shop"
+    services = fake.sprites[HUB]["services"]
+    assert set(services) == {"authoriser", "http"}
+    assert "hub.env" in services["http"]["process"]["argv"][2]
+    shown = "".join(capsys.readouterr())
+    sent = str([body for _, _, body in fake.requests])
+    for secret in (PHRASE, "hub-token-value", passphrase.digest(PHRASE)):
+        assert secret not in shown and secret not in sent
+    assert "on-hub doctor --live" in shown
 
-    monkeypatch.setattr(sprites_admin, "_install", skip)
-    await admin_setup(fake, yes=True)
+
+async def test_setup_can_be_repeated_and_grants_stay_narrow(fake: FakeSprites, hub: Path) -> None:
+    await admin_setup(fake)
+    first = fake.sprites[HUB]["services"]["http"]["process"]["argv"][-1]
     fake.grants[0]["source"] = {"labels_all": ["somebody"]}
-    await admin_setup(fake, yes=True)
+    fake.requests.clear()
+    await admin_setup(fake, chosen={}, hub_token=None)
+    assert not any(p.endswith("fs/write") for _, p, _ in fake.requests), "the pages are there"
+    assert fake.sprites[HUB]["services"]["http"]["process"]["argv"][-1] == first
     assert list(fake.sprites) == [HUB]
     assert fake.sprites[HUB]["labels"] == ["forkcast-controller"]
-    assert set(fake.sprites[HUB]["services"]) == {"authoriser", "http"}
     routes = {
         g["service_name"]: (g["source"]["labels_all"], g["target"]["labels_all"])
         for g in fake.grants
@@ -82,12 +155,132 @@ async def test_setup_can_be_repeated_and_grants_stay_narrow(
         "authoriser": (["forkcast-sandbox"], ["forkcast-controller"]),
     }
 
+    paid = sprites_admin.chosen_settings("claude", None, None)
+    await admin_setup(fake, chosen=paid, hub_token=None)
+    stored = sprites_admin.parse_settings((hub / ".config/forkcast/hub.env").read_text())
+    assert stored["FORKCAST_MODEL"] == "claude-haiku-5-5"
+    assert "FORKCAST_FREE_MODELS" not in stored and "FORKCAST_MODEL_RPD" not in stored
+    assert stored["FORKCAST_GITHUB_REPO"] == "acme/shop"
+    assert fake.sprites[HUB]["services"]["http"]["process"]["argv"][-1] != first
+
+
+async def test_setup_stops_before_it_can_disturb_anything(fake: FakeSprites, hub: Path) -> None:
+    with pytest.raises(SystemExit, match="FORKCAST_FREE_MODELS"):
+        await admin_setup(fake, chosen={**FREE, "FORKCAST_MODEL": "some/paid"})
+    fake.add("fcx-eval-exp-1-1", ["forkcast-sandbox"])
+    with pytest.raises(SystemExit, match="may be running: fcx-eval-exp-1-1"):
+        await admin_setup(fake)
+    del fake.sprites["fcx-eval-exp-1-1"]
+    with pytest.raises(SystemExit, match="no token yet"):
+        await admin_setup(fake, hub_token=None)
+
+
+async def test_the_code_arrives_once_for_each_commit(
+    fake: FakeSprites, hub: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sprites_admin, "_install", INSTALL)
+    run, skipped = sprites_admin._run, []
+
+    async def without_pypi(api: Any, argv: Sequence[str], user: str | None = None) -> None:
+        if argv[0].endswith(("python3", "/python", "/uv")):
+            skipped.append(argv[-1])
+            (hub / "forkcast/.venv").mkdir(exist_ok=True)
+            return
+        await run(api, argv, user)
+
+    monkeypatch.setattr(sprites_admin, "_run", without_pypi)
+    fake.add(HUB, ["forkcast-controller"])
+    api = fake.lifecycle().api
+    commit = sprites_admin._git("rev-parse", "HEAD").decode().strip()
+    await sprites_admin._install(api, commit)
+    assert (hub / "forkcast/backend/forkcast/__main__.py").is_file()
+    assert (hub / "forkcast/.venv/forkcast-commit").read_text() == commit
+    assert len(skipped) == 3
+    fake.requests.clear()
+    await sprites_admin._install(api, commit)
+    assert len(fake.requests) == 1
+
+
+async def test_a_secret_never_travels_in_a_command(
+    fake: FakeSprites, hub: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ran = []
+
+    async def note(api: Any, argv: Sequence[str], user: str | None = None) -> None:
+        ran.append((argv[0], user))
+        (hub / ".config/forkcast").mkdir(parents=True, exist_ok=True)
+
+    monkeypatch.setattr(sprites_admin, "_run", note)
+    fake.add(HUB, ["forkcast-controller"])
+    path = sprites_admin.TOKEN_FILE
+    await SECRET(fake.lifecycle().api, path, "hub-token-value")
+    stored = hub / ".config/forkcast/sprites-token"
+    assert stored.read_text() == "hub-token-value" and stored.stat().st_mode & 0o777 == 0o600
+    assert ran == [("mkdir", None), ("chown", "root")]
+
 
 async def test_setup_leaves_a_stranger_with_our_name_alone(fake: FakeSprites) -> None:
     fake.add(HUB, [])
     with pytest.raises(SystemExit, match="without our label"):
-        await admin_setup(fake, yes=True)
+        await admin_setup(fake)
     assert fake.grants == []
+
+
+def test_the_two_tokens_come_from_fly_and_the_second_is_narrow() -> None:
+    asked = []
+
+    def fly(args: Sequence[str]) -> str:
+        asked.append(list(args))
+        return f"token-{len(asked)}"
+
+    assert sprites_admin.make_tokens(fly, "acme", hub=True) == ("token-1", "token-2")
+    assert "--name-prefix" not in asked[0] and asked[0][-2:] == ["--expiry", "24h"]
+    assert asked[1][asked[1].index("--name-prefix") + 1] == "fcx-"
+
+
+@pytest.mark.parametrize("line", ["PATH=/x", "FORKCAST_A B=1", "just words", "FORKCAST_X"])
+def test_only_our_own_settings_are_taken(line: str) -> None:
+    with pytest.raises(SystemExit):
+        sprites_admin.parse_settings(line)
+    text = "# note\nFORKCAST_MODEL='a b'\nFORKCAST_PORT=\n"
+    assert sprites_admin.parse_settings(text) == {"FORKCAST_MODEL": "a b"}
+
+
+async def test_a_command_on_the_hub_is_followed_to_its_end(
+    fake: FakeSprites, hub: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    await admin_setup(fake)
+    program = hub / "forkcast/.venv/bin/python"
+    program.parent.mkdir(parents=True)
+    program.write_text(
+        '#!/bin/sh\necho "$2 $3 mode=$FORKCAST_MODE"; sleep 0.3; echo later; exit 3\n'
+    )
+    program.chmod(0o755)
+    api = fake.lifecycle().api
+    assert await sprites_admin.on_hub(api, ["doctor", "--live"], poll_s=0.1) == 3
+    out = capsys.readouterr().out
+    assert "forkcast doctor mode=sprites" in out and out.rstrip().endswith("later")
+    await sprites_admin.on_hub(api, ["calibrate", "--yes"], poll_s=0.1)
+    assert "forkcast.compose.calibrate --yes" in capsys.readouterr().out
+
+
+async def test_an_interrupted_command_is_told_to_stop(fake: FakeSprites, hub: Path) -> None:
+    await admin_setup(fake)
+    program = hub / "forkcast/.venv/bin/python"
+    program.parent.mkdir(parents=True)
+    ended = hub / "ended"
+    program.write_text(
+        f"#!/bin/sh\ntrap 'echo yes >{ended}; exit 1' TERM\nwhile :; do sleep 0.05; done\n"
+    )
+    program.chmod(0o755)
+    task = asyncio.create_task(sprites_admin.on_hub(fake.lifecycle().api, ["serve"], poll_s=0.05))
+    await asyncio.sleep(0.5)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    async with asyncio.timeout(5):
+        while not ended.exists():  # noqa: ASYNC110, ASYNC240
+            await asyncio.sleep(0.05)
 
 
 async def test_teardown_removes_only_our_own(
