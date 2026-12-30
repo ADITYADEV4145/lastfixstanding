@@ -117,7 +117,9 @@ async def source_digest(
     digest = done.stdout.decode(errors="replace").strip()
     if done.exit_code != 0 or not re.fullmatch(r"[0-9a-f]{64}", digest):
         detail = redact(done.stderr.decode(errors="replace").strip(), 300)
-        raise TemplateError(f"could not digest the source (exit {done.exit_code}): {detail}")
+        raise TemplateError(
+            f"could not digest the source on {ref.name} (exit {done.exit_code}): {detail}"
+        )
     return digest
 
 
@@ -275,7 +277,7 @@ class RepositoryTemplateBuilder:
 
     async def _same_tree(self, ref: SandboxRef, expected: str, when: str) -> None:
         if await self.tree_digest(ref) != expected:
-            raise TemplateError(f"the source differs from the pinned commit {when}")
+            raise TemplateError(f"the source on {ref.name} differs from the pinned commit {when}")
 
     async def _do(
         self,
@@ -288,19 +290,32 @@ class RepositoryTemplateBuilder:
         timeout_s: float = 60,
     ) -> ExecResult:
         full = {**_GIT_ENV, **(env or {})}
+        log.info("%s: %s", ref.name, what)
         done = await self._lifecycle.exec(ref, argv, cwd=cwd, env=full, timeout_s=timeout_s)
         if done.timed_out:
-            raise TemplateError(f"could not {what} in {timeout_s:g} s")
+            raise TemplateError(f"could not {what} on {ref.name} in {timeout_s:g} s")
         if done.exit_code != 0:
             detail = redact(done.stderr.decode(errors="replace").strip(), 600)
-            raise TemplateError(f"could not {what} (exit {done.exit_code}): {detail}")
+            hint = ""
+            if what.startswith("install") and not self._local:
+                hint = (
+                    ". If it could not reach a host, the network rules for the build miss it, see "
+                    "BUILD_POLICY in lifecycle/network.py"
+                )
+            raise TemplateError(
+                f"could not {what} on {ref.name} (exit {done.exit_code}): {detail}{hint}"
+            )
         return done
 
     async def _discard(self, ref: SandboxRef) -> None:
         task = asyncio.create_task(self._lifecycle.destroy(ref))
         await asyncio.wait({task}, timeout=60)
         if not task.done() or task.exception():
-            log.warning("the unfinished template %s was not removed", ref.name)
+            log.error(
+                "the unfinished template %s was not removed and uses a slot. Remove it with "
+                "infrastructure/sprites_admin.py teardown --keep-hub",
+                ref.name,
+            )
 
     def _app(self, ref: SandboxRef) -> str:
         return f"{ref.workdir}/{self._subtree}"
