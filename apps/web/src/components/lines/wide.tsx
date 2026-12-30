@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import type { ExperimentView } from "@/api/types";
 import { useWidth } from "@/hooks/use-width";
 import { untouched } from "@/lib/facts";
@@ -9,7 +10,7 @@ import { countWords, type Run, tallyOf, tellLane } from "@/lib/run";
 import { caseName, modeWords } from "@/lib/words";
 import { LaneTag } from "../glyphs";
 import { Drawing } from "./drawing";
-import { laneNote, OutcomeWords, patchSize, Pick, type Picking, TestAnchor, type TestLink } from "./parts";
+import { laneNote, OutcomeWords, patchSize, type PatchLink, Pick, type Picking, TestAnchor, type TestLink } from "./parts";
 
 const px = (left: number, top: number, width?: number): React.CSSProperties => ({ left, top, width });
 
@@ -18,12 +19,14 @@ export function Wide({
   run,
   view,
   href,
+  patch,
   picking,
   low = false,
 }: {
   run: Run;
   view: ExperimentView;
   href: TestLink;
+  patch?: PatchLink;
   picking?: Picking;
   low?: boolean;
 }) {
@@ -79,7 +82,14 @@ export function Wide({
                   className="settle absolute -translate-x-1/2 text-note whitespace-nowrap text-dim tabular-nums"
                   style={px(write.patch, across - 32)}
                 >
-                  {size}
+                  {patch ? (
+                    <Link href={patch(lane.lane.id)} className="relative z-20 hover:text-paper hover:underline">
+                      <span className="sr-only">Patch of fix {lane.lane.tag}, </span>
+                      {size}
+                    </Link>
+                  ) : (
+                    size
+                  )}
                 </p>
               )}
               {lane.forks.length > 0 && picking && (

@@ -2,12 +2,12 @@
 
 import { useState } from "react";
 import type { CaseResult, ComparisonView, ExperimentView, InvariantId } from "@/api/types";
-import { formatSeconds, joinWords, plural, sentence, shortHash, tidy } from "@/lib/format";
+import { formatNumber, formatSeconds, joinWords, plural, sentence, shortHash, tidy } from "@/lib/format";
 import { type Lane, lanesOf } from "@/lib/lanes";
 import { groupByCase, headlineCase } from "@/lib/outcomes";
 import { caseName, describeScenario, invariantWords, originWords, scenarioFacts, verdictWords } from "@/lib/words";
 import { LaneTag, VerdictGlyph } from "../glyphs";
-import { Code, Heading, Nothing } from "../states";
+import { Code, Command, Heading, Nothing } from "../states";
 import { CaseMatrix } from "./case-matrix";
 import { LaneResult } from "./lane-result";
 
@@ -143,16 +143,34 @@ function Checks({ picked, wanted }: { picked: Picked; wanted: InvariantId[] }) {
   );
 }
 
+/** The evaluator's own command. It measures whole patches, so it cannot be narrowed to one test. */
+function RunAgain({ view, lanes }: { view: ExperimentView; lanes: Lane[] }) {
+  const files = lanes.flatMap((l) => (l.patch?.validation?.accepted ? [`${l.id}.patch`] : []));
+  const command = `uv run python -m lastfix.evaluation --trials ${view.spec.trials ?? 3}`;
+  return (
+    <div className="text-note">
+      <p className="font-bold">Run the tests again</p>
+      <Command>{files.length ? `${command} --patch ${files.join(" ")}` : command}</Command>
+      <p className="mt-1 text-dim">
+        In a checkout of commit <Code>{shortHash(view.spec.base_commit)}</Code>, with the patches from the Comparison
+        page. It runs every planned and held-out test on that machine. The searched ones can differ.
+      </p>
+    </div>
+  );
+}
+
 export function ReplayLab({
   view,
   comparison,
   caseId,
   onCase,
+  patchOf,
 }: {
   view: ExperimentView;
   comparison: ComparisonView | null;
   caseId: string | null;
   onCase: (caseId: string) => void;
+  patchOf: (fix: string) => string;
 }) {
   const [trialWanted, setTrial] = useState<number | null>(null);
   const [plays, setPlays] = useState(0);
@@ -295,6 +313,7 @@ export function ReplayLab({
                 result={result}
                 workload={workload}
                 headings={i === 0}
+                patch={patchOf(lane.id)}
                 waiting={running ? "Waiting for this test to run here." : undefined}
               />
             ))}
@@ -321,8 +340,9 @@ export function ReplayLab({
 
         {evidence.length > 0 && (
           <details className="border-y border-rule">
-            <summary className="flex min-h-12 items-center">Raw evidence for this trial</summary>
+            <summary className="flex min-h-12 items-center">Raw evidence for this trial, and how to run it again</summary>
             <div className="space-y-5 pb-5">
+              <RunAgain view={view} lanes={lanes} />
               {evidence.map(({ lane, result }) =>
                 result ? (
                   <div key={lane.id} className="text-note">
@@ -334,6 +354,13 @@ export function ReplayLab({
                       <Code>{result.source_tree_sha256}</Code>. Evaluator{" "}
                       <Code>{result.evaluator_version}</Code>. Result <Code>{result.result_id}</Code>.
                     </p>
+                    {result.latency && (
+                      <p className="mt-1">
+                        {plural(result.latency.samples, "request")} timed: median{" "}
+                        {formatNumber(result.latency.p50_ms, "ms")}, p95 {formatNumber(result.latency.p95_ms, "ms")},
+                        slowest {formatNumber(result.latency.max_ms, "ms")}.
+                      </p>
+                    )}
                     {(result.evidence ?? []).length > 0 && (
                       <ul className="mt-1">
                         {(result.evidence ?? []).map((line, i) => (

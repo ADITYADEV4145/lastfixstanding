@@ -86,6 +86,7 @@ export function tellTest(run: Run, column: Column, index: number): string {
 }
 
 export type TestLink = (caseId: string) => string;
+export type PatchLink = (fix: string) => string;
 
 export const TestAnchor = ({
   run,

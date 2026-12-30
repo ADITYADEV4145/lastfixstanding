@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { CaseResult, WorkloadCase } from "@/api/types";
 import { MINUS, plural, sentence } from "@/lib/format";
 import type { Lane } from "@/lib/lanes";
@@ -69,7 +70,15 @@ function Stored({ result, workload }: { result: CaseResult; workload: WorkloadCa
   );
 }
 
-function Verdict({ result, workload }: { result: CaseResult; workload: WorkloadCase | undefined }) {
+function Verdict({
+  result,
+  workload,
+  href,
+}: {
+  result: CaseResult;
+  workload: WorkloadCase | undefined;
+  href?: string;
+}) {
   const figure = figureOf(result, workload);
   const broken = result.invariants.filter((i) => i.verdict !== "pass");
   return (
@@ -83,7 +92,13 @@ function Verdict({ result, workload }: { result: CaseResult; workload: WorkloadC
             figure.bad ? (figure.text.length > 14 ? "text-head-l" : "text-head-l @min-[70rem]:text-head-xl") : "text-head-m"
           } ${figure.bad ? "text-fail" : ""}`}
         >
-          {figure.text}
+          {href ? (
+            <Link href={href} className="hover:underline hover:decoration-2 hover:underline-offset-4">
+              {figure.text}
+            </Link>
+          ) : (
+            figure.text
+          )}
         </p>
       )}
       <div className="mt-2">
@@ -114,12 +129,18 @@ export function LaneResult({
   workload,
   headings,
   waiting = "This test did not run here.",
+  test,
+  patch,
 }: {
   lane: Lane;
   result: CaseResult | null;
   workload: WorkloadCase | undefined;
   headings: boolean;
   waiting?: string;
+  /** Where the evidence behind the figure is, unless the page itself shows it. */
+  test?: string;
+  /** Where the patch of this lane can be read. */
+  patch?: string;
 }) {
   const label = "mb-2 text-note text-dim";
   const hidden = headings ? label : `${label} @min-[54rem]:sr-only`;
@@ -139,6 +160,14 @@ export function LaneResult({
           <h3 className="leading-snug font-bold">{lane.title}</h3>
           <p className="text-note text-dim">
             {lane.author}
+            {patch && lane.patch && (
+              <>
+                {", "}
+                <Link href={patch} className="link whitespace-nowrap">
+                  {plural(lane.patch.lines_added + lane.patch.lines_removed, "line")} changed
+                </Link>
+              </>
+            )}
           </p>
         </div>
       </div>
@@ -152,7 +181,7 @@ export function LaneResult({
             <h4 className={hidden}>What the database says</h4>
             <Stored result={result} workload={workload} />
           </div>
-          <Verdict result={result} workload={workload} />
+          <Verdict result={result} workload={workload} href={test} />
         </>
       ) : (
         <p className="text-dim @max-[54rem]:col-span-2 @min-[54rem]:col-span-3">{waiting}</p>

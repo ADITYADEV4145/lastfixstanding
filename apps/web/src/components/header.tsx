@@ -5,8 +5,9 @@ import { usePathname } from "next/navigation";
 import { NAME } from "@/lib/brand";
 import { Mark } from "./glyphs";
 
-const links = [
+const links: { href: string; label: string; match: string[]; wide?: boolean }[] = [
   { href: "/", label: "Recorded run", match: ["/", "/evidence"] },
+  { href: "/#break", label: "Try to break it", match: [], wide: true },
   { href: "/workspace", label: "Workspace", match: ["/workspace", "/experiment", "/memory"] },
 ];
 
@@ -20,12 +21,12 @@ export function Header() {
           {NAME}
         </Link>
         <nav aria-label="Main" className="ml-auto flex gap-6">
-          {links.map(({ href, label, match }) => (
+          {links.map(({ href, label, match, wide }) => (
             <Link
               key={href}
               href={href}
               aria-current={match.includes(path) ? "page" : undefined}
-              className="-mb-px flex h-14 items-center border-b-2 border-transparent text-dim hover:text-paper aria-[current]:border-paper aria-[current]:text-paper"
+              className={`-mb-px h-14 ${wide ? "hidden sm:flex" : "flex"} items-center border-b-2 border-transparent text-dim hover:text-paper aria-[current]:border-paper aria-[current]:text-paper`}
             >
               {label}
             </Link>

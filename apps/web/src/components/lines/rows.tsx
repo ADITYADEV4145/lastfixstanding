@@ -1,11 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useWidth } from "@/hooks/use-width";
 import { piecesOf, spreadColumns } from "@/lib/plot";
-import { countWords, type LaneRun, type Run } from "@/lib/run";
+import { countWords, type LaneRun, type Mark, type Run, type Stage } from "@/lib/run";
 import { LaneTag } from "../glyphs";
 import { Line, Marks } from "./lane";
-import { laneNote, OutcomeWords } from "./parts";
+import { laneNote, OutcomeWords, type PatchLink, patchSize, type TestLink } from "./parts";
 
 /** One lane on its own: the line and its tests, without the fork it came from. */
 export function Strip({
@@ -52,12 +53,18 @@ export function Strip({
   );
 }
 
+/** The test that explains a count: the first one that failed, or else the first. */
+const telling = (run: Run, stage: Stage, marks: Mark[]) => {
+  const failed = marks.findIndex((m) => m.worst && m.worst !== "pass");
+  return run.columns[stage.from + Math.max(0, failed)]?.workload.case_id ?? "";
+};
+
 const GAP = 8;
 const pitchOf = (run: Run, width: number) =>
   Math.min(28, (width - GAP * Math.max(0, run.stages.length - 1)) / Math.max(1, run.columns.length));
 
 /** A row for each fork, for pages too narrow for the drawing. */
-export function Rows({ run }: { run: Run }) {
+export function Rows({ run, href, patch }: { run: Run; href: TestLink; patch: PatchLink }) {
   const [width, watch] = useWidth(326);
   const beside = width >= 600;
   const strip = Math.max(120, beside ? width - 180 - 172 - 40 : width);
@@ -84,7 +91,21 @@ export function Rows({ run }: { run: Run }) {
               <LaneTag tag={lane.lane.tag} tone={lane.lane.tone} />
               <div className="min-w-0 flex-1">
                 <p className="leading-5 font-bold">{lane.lane.title}</p>
-                <p className="text-note text-dim">{laneNote(lane)}</p>
+                <p className="text-note text-dim">
+                  {laneNote(lane)}
+                  {patchSize(lane) && (
+                    <>
+                      ,{" "}
+                      <Link
+                        href={patch(lane.lane.id)}
+                        className="link whitespace-nowrap tabular-nums"
+                      >
+                        <span className="sr-only">Patch of fix {lane.lane.tag}, </span>
+                        {patchSize(lane)}
+                      </Link>
+                    </>
+                  )}
+                </p>
               </div>
               {!beside && (
                 <div className="max-w-[50%] text-right">
@@ -101,7 +122,9 @@ export function Rows({ run }: { run: Run }) {
                   return (
                     <span key={stage.id} className="absolute top-0 whitespace-nowrap" style={{ left: bounds[i] }}>
                       <span className="sr-only">{stage.name}: </span>
-                      {countWords(marks)}
+                      <Link href={href(telling(run, stage, marks))} className="link">
+                        {countWords(marks)}
+                      </Link>
                     </span>
                   );
                 })}

@@ -53,14 +53,14 @@ export function CaseMatrix({
           return (
             <tr
               key={workload.case_id}
-              className={`border-t border-rule ${active ? "bg-raise shadow-[-12px_0_0_var(--color-raise)]" : "hover:bg-panel hover:shadow-[-12px_0_0_var(--color-panel)]"}`}
+              className={`relative border-t border-rule ${active ? "bg-raise shadow-[-12px_0_0_var(--color-raise)]" : "hover:bg-panel hover:shadow-[-12px_0_0_var(--color-panel)]"}`}
             >
               <th scope="row" className="p-0 text-left font-normal">
                 <button
                   type="button"
                   aria-pressed={active}
                   onClick={() => onSelect(workload.case_id)}
-                  className={`relative block min-h-11 w-full py-2 pr-2 text-left`}
+                  className="block min-h-11 w-full py-2 pr-2 text-left after:absolute after:inset-0"
                 >
                   {active && <span aria-hidden="true" className="absolute inset-y-0 -left-3 w-1 bg-paper" />}
                   <span className="block leading-5">{caseName(workload)}</span>

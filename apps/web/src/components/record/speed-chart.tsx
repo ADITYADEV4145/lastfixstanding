@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ComparisonView, Decision } from "@/api/types";
 import { joinWords } from "@/lib/format";
 import type { Lane } from "@/lib/lanes";
@@ -11,10 +12,12 @@ export function SpeedChart({
   comparison,
   lanes,
   decision,
+  href,
 }: {
   comparison: ComparisonView;
   lanes: Lane[];
   decision: Decision | null;
+  href: (caseId: string) => string;
 }) {
   const scale = speedOf(comparison, lanes);
   if (!scale) return null;
@@ -34,6 +37,7 @@ export function SpeedChart({
       .filter((l) => decision?.candidates.some((c) => c.candidate_id === l.id && c.qualified))
       .map((l) => l.tag),
   );
+  const timed = comparison.cases.find((c) => c.latency_eligible)?.case_id ?? "";
   const at = (value: number) => (value / scale.max) * 100;
   return (
     <figure>
@@ -51,9 +55,9 @@ export function SpeedChart({
             <div className="min-w-0">
               <p className="mb-1.5 flex flex-wrap justify-between gap-x-4 text-note">
                 <span className="font-bold">{row.lane.title}</span>
-                <span className="tabular-nums">
+                <Link href={href(timed)} className="tabular-nums link">
                   p95 {row.trials.map((t) => (t.p95 === null ? "not measured" : Math.round(t.p95))).join(", ")} ms
-                </span>
+                </Link>
               </p>
               <svg
                 viewBox={`0 0 100 ${row.trials.length * ROW}`}

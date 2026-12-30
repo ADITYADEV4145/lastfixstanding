@@ -19,12 +19,16 @@ export function defaultTab(state: ExperimentState): Tab {
 
 export function recordHref(
   base: string,
-  params: { id?: string | null; tab?: Tab; case?: string | null },
+  params: { id?: string | null; tab?: Tab; case?: string | null; fix?: string | null },
 ): string {
   const query = new URLSearchParams();
   if (params.id) query.set("id", params.id);
   if (params.tab) query.set("tab", params.tab);
   if (params.case) query.set("case", params.case);
+  if (params.fix) query.set("fix", params.fix);
   const text = query.toString();
   return text ? `${base}?${text}` : base;
 }
+
+export const patchHref = (base: string, fix: string, id: string | null = null): string =>
+  `${recordHref(base, { id, tab: "comparison", fix })}#patches`;

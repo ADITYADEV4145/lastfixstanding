@@ -12,7 +12,7 @@ import { headlineOf } from "@/lib/decision";
 import { sentence } from "@/lib/format";
 import { lanesOf } from "@/lib/lanes";
 import { experimentStateWords } from "@/lib/words";
-import { defaultTab, isTab, recordHref, type Tab, tabs } from "@/lib/tabs";
+import { defaultTab, isTab, patchHref, recordHref, type Tab, tabs } from "@/lib/tabs";
 import { VerdictGlyph } from "../glyphs";
 import { Comparison } from "./comparison";
 import { LogView } from "./log-view";
@@ -92,8 +92,10 @@ export function Record({
   const asked = params.get("tab");
   const tab: Tab = isTab(asked) ? asked : defaultTab(view.state);
   const caseId = params.get("case");
+  const testHref = (next: string) => recordHref(base, { id, tab: "replay", case: next });
+  const patchOf = (fix: string) => patchHref(base, fix, id);
   const openCase = (next: string) =>
-    router.replace(recordHref(base, { id, tab: "replay", case: next }), {
+    router.replace(testHref(next), {
       scroll: tab !== "replay",
     });
   return (
@@ -117,14 +119,14 @@ export function Record({
         </ul>
       </nav>
       {tab === "replay" && (
-        <ReplayLab view={view} comparison={comparison} caseId={caseId} onCase={openCase} />
+        <ReplayLab view={view} comparison={comparison} caseId={caseId} onCase={openCase} patchOf={patchOf} />
       )}
       {tab === "multiverse" && (
         <Multiverse
           view={view}
           comparison={comparison}
           events={events}
-          href={(next) => recordHref(base, { id, tab: "replay", case: next })}
+          href={testHref}
         />
       )}
       {tab === "comparison" && (
@@ -134,6 +136,9 @@ export function Record({
           owner={owner}
           canExport={canExport}
           onCase={openCase}
+          testHref={testHref}
+          patchOf={patchOf}
+          fix={params.get("fix")}
           patchTexts={patchTexts}
         />
       )}
