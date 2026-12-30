@@ -917,5 +917,6 @@ export const toDemo = (sample: Sample): DemoReport => ({
     candidate_id: p.candidate_id,
     sha256: p.sha256,
     text: texts[p.candidate_id] ?? "",
+    redacted: false,
   })),
 });
