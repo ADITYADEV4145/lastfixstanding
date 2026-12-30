@@ -118,20 +118,24 @@ test("the list opens and closes from the keyboard", async ({ page }) => {
 });
 
 for (const sample of ["single", "win", "three", "mixed", "inconclusive"])
-  for (const width of [1144, 1280, 1440])
-    test(`nothing in the drawing of ${sample} overlaps at ${width}`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 900 });
-      await page.goto(base + evidence("multiverse", sample));
+  for (const [width, height] of [[1144, 900], [1280, 900], [1440, 900], [1144, 720], [1280, 720]] as const)
+    test(`nothing in the drawing of ${sample} overlaps at ${width}x${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto(base + (height < 800 ? `/?sample=${sample}` : evidence("multiverse", sample)));
       await expect(page.locator("[data-lines=wide]")).toBeVisible();
       await page.waitForTimeout(500);
       const clashes = await page.evaluate(() => {
         for (const e of document.querySelectorAll("[data-lines] .sr-only")) e.remove();
-        const texts = [...document.querySelectorAll("[data-lines] p:not(.sr-only), [data-lines] li .font-bold")]
+        const texts = [...document.querySelectorAll("[data-lines] p:not(.sr-only), [data-lines] li span.text-note, [data-lines] li .font-bold")]
           .filter((e) => e.textContent?.trim() && getComputedStyle(e).visibility === "visible")
           .map((e) => {
             const range = document.createRange();
             range.selectNodeContents(e);
-            return { e, box: range.getBoundingClientRect(), words: e.textContent };
+            const text = range.getBoundingClientRect();
+            // What a line clamp cuts off is not on the screen.
+            const bottom = Math.min(text.bottom, e.getBoundingClientRect().bottom);
+            const box = { left: text.left, right: text.right, top: text.top, width: text.width, bottom };
+            return { e, box, words: e.textContent };
           })
           .filter((t) => t.box.width > 1 && !t.e.closest("a"));
         return texts.flatMap((a, i) =>
@@ -144,6 +148,14 @@ for (const sample of ["single", "win", "three", "mixed", "inconclusive"])
         );
       });
       expect(clashes).toEqual([]);
+      const tight = await page.locator("[data-board]").evaluateAll((rows) =>
+        rows.slice(1).filter((row, i) => {
+          const name = rows[i]?.querySelector("span.text-note")?.getBoundingClientRect();
+          const next = row.querySelector("span")?.getBoundingClientRect();
+          return name && next && name.bottom > next.top + 2;
+        }).length,
+      );
+      expect(tight).toBe(0);
     });
 
 test("the page does not show its slogan before the result", async ({ page }) => {

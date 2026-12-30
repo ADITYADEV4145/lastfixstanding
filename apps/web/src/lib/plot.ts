@@ -44,8 +44,6 @@ export const WIDE = { frame: 44, trunk: 22.5, label: 36, outcome: 188, outcomeLo
 export function widePlot(run: Run, width: number, low: boolean): Plot & { label: number; outcome: number; tag: number } {
   const n = run.lanes.length;
   const fixes = n - 1;
-  const wordy = run.lanes.some((l) => (l.outcome?.detail.length ?? 0) > 50);
-  const row = low ? 68 : wordy ? 98 : 80;
   const count = run.columns.length;
   const gaps = Math.max(0, run.stages.length - 1);
   const outcome = width - (low && width > 1200 ? WIDE.outcomeLow : WIDE.outcome);
@@ -60,6 +58,9 @@ export function widePlot(run: Run, width: number, low: boolean): Plot & { label:
   const ring = start - 22;
   const leave = Math.floor(ring - n * 8 - 14) + HALF;
   const patch = leave - 46;
+  const letters = (patch - label - 20) / 7.8;
+  const wraps = run.lanes.some((l) => l.lane.title.length > letters || (l.outcome?.detail.length ?? 0) > 50);
+  const row = low ? 68 : wraps ? 98 : 80;
   const first = WIDE.trunk + (low ? 48 : 56);
   return {
     along: width,
