@@ -8,6 +8,7 @@ import type { Budget, Capabilities, ExperimentView, IssueRef, Project } from "@/
 import { useLoad } from "@/hooks/use-load";
 import { headlineOf } from "@/lib/decision";
 import { formatMoment } from "@/lib/format";
+import { isRehearsal } from "@/lib/provenance";
 import { recordHref } from "@/lib/tabs";
 import { capabilityWords, connectionWords, experimentStateWords, modeWords } from "@/lib/words";
 import { VerdictGlyph } from "./glyphs";
@@ -22,10 +23,16 @@ const connectionGlyph = {
   failed: "fail",
 } as const;
 
+const modeNow = {
+  sprites: "New experiments run on Fly.io Sprites.",
+  local: "New experiments run in local copies on this machine, with no isolation between them.",
+  fake: "This server is a test double. Nothing it starts is real.",
+};
+
 function Connections({ capabilities }: { capabilities: Capabilities }) {
   return (
     <section aria-labelledby="connections">
-      <Heading id="connections" note={`New experiments run on: ${modeWords[capabilities.mode].name}.`}>
+      <Heading id="connections" note={modeNow[capabilities.mode]}>
         Connections
       </Heading>
       <ul className="border-b border-rule">
@@ -67,12 +74,17 @@ function ExperimentList({ experiments }: { experiments: ExperimentView[] }) {
           <li key={id} className="border-t border-rule">
             <Link href={recordHref("/experiment", { id })} className="block px-2 py-3 hover:bg-panel">
               <span className="block leading-snug font-bold">{titleOf(view)}</span>
-              <span className="block text-sm">
+              <span className="block">
                 {headline?.title ?? experimentStateWords[view.state]}
               </span>
               <span className="block text-sm text-dim">
-                {formatMoment(view.spec.created_at)}, {modeWords[view.spec.mode].name.toLowerCase()}
+                {formatMoment(view.spec.created_at)}. {modeWords[view.spec.mode].name}
               </span>
+              {isRehearsal(view) && (
+                <span className="mt-1.5 inline-block bg-hold px-2 text-sm font-bold text-ink">
+                  Rehearsal, patches written by hand
+                </span>
+              )}
             </Link>
           </li>
         );
@@ -170,7 +182,7 @@ const limits: {
   { key: "max_candidates", label: "Fixes to try", min: 1, max: 3 },
   { key: "max_live_sandboxes", label: "Computers at once", min: 1, max: 8 },
   { key: "max_concurrent_workers", label: "Agents at once", min: 1, max: 3 },
-  { key: "per_worker_seconds", label: "Seconds for each agent", min: 30, max: 900 },
+  { key: "per_worker_seconds", label: "Seconds for each agent", min: 30, max: 580 },
   { key: "wall_clock_seconds", label: "Seconds in total", min: 60, max: 3600 },
   { key: "max_model_usd", label: "Model spending limit, US dollars", min: 0, max: 20, step: "0.01" },
 ];

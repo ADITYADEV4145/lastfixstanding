@@ -4,7 +4,7 @@ import { api } from "@/api/client";
 import { useLoad } from "@/hooks/use-load";
 import { experimentStateWords } from "@/lib/words";
 import { Record, titleOf } from "./record/record";
-import { RecordedBar } from "./recorded-bar";
+import { RunBar } from "./run-bar";
 import { Code, Loading, Nothing, Problem } from "./states";
 
 export function Evidence() {
@@ -24,7 +24,7 @@ export function Evidence() {
     );
   return (
     <>
-      <RecordedBar report={data} />
+      <RunBar view={data.experiment} recordedAt={data.recorded_at} />
       <div className="mx-auto max-w-[84rem] px-4 pt-8 pb-20 sm:px-8">
         <p className="text-sm text-dim">{experimentStateWords[data.experiment.state]}</p>
         <h1 className="figure mt-1 mb-6 max-w-[24ch] text-[clamp(2rem,5vw,3rem)] sm:max-w-none">
@@ -35,8 +35,7 @@ export function Evidence() {
           view={data.experiment}
           comparison={data.comparison}
           events={data.events}
-          receipts={data.connector_evidence ?? []}
-          matches={data.memory_matches ?? []}
+          patchTexts={data.patch_texts ?? []}
           owner={false}
         />
         <p className="mt-14 border-t border-rule pt-4 text-sm text-dim">

@@ -4,10 +4,9 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import type {
   ComparisonView,
-  ConnectorEvidence,
   ExperimentView,
-  FailureMatch,
   ForkcastEvent,
+  PatchText,
 } from "@/api/types";
 import { lanesOf } from "@/lib/lanes";
 import { defaultTab, isTab, recordHref, type Tab, tabs } from "@/lib/tabs";
@@ -29,8 +28,7 @@ export function Record({
   view,
   comparison,
   events,
-  receipts = null,
-  matches = null,
+  patchTexts = [],
   owner,
   canExport = false,
   planAction,
@@ -40,8 +38,7 @@ export function Record({
   view: ExperimentView;
   comparison: ComparisonView | null;
   events: ForkcastEvent[];
-  receipts?: ConnectorEvidence[] | null;
-  matches?: FailureMatch[] | null;
+  patchTexts?: PatchText[];
   owner: boolean;
   canExport?: boolean;
   planAction?: React.ReactNode;
@@ -77,7 +74,7 @@ export function Record({
       {tab === "replay" && (
         <ReplayLab view={view} comparison={comparison} caseId={caseId} onCase={openCase} />
       )}
-      {tab === "multiverse" && <Multiverse view={view} comparison={comparison} events={events} />}
+      {tab === "multiverse" && <Multiverse view={view} comparison={comparison} />}
       {tab === "comparison" && (
         <Comparison
           view={view}
@@ -85,11 +82,12 @@ export function Record({
           owner={owner}
           canExport={canExport}
           onCase={openCase}
+          patchTexts={patchTexts}
         />
       )}
       {tab === "plan" && <PlanView view={view}>{planAction}</PlanView>}
       {tab === "log" && (
-        <LogView events={events} lanes={lanesOf(view)} receipts={receipts} matches={matches} />
+        <LogView view={view} events={events} lanes={lanesOf(view)} />
       )}
     </>
   );

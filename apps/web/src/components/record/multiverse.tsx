@@ -14,7 +14,7 @@ import {
   ReactFlow,
 } from "@xyflow/react";
 import { useMemo, useState } from "react";
-import type { ComparisonView, ExperimentView, ForkcastEvent } from "@/api/types";
+import type { ComparisonView, ExperimentView } from "@/api/types";
 import { useMedia } from "@/hooks/use-media";
 import { formatMoment, formatSeconds, formatSpan, joinWords, plural } from "@/lib/format";
 import {
@@ -35,9 +35,16 @@ import { tally } from "./case-matrix";
 type FlowNode = Node<{ item: GraphNode }, "stage">;
 type FlowEdge = Edge<{ item: GraphEdge }, "link">;
 
+const Measured = () => (
+  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" className="shrink-0">
+    <path d="M1 4.5h12v5H1zM4 4.5v2.5m3-2.5v3.5m3-3.5v2.5" fill="none" stroke="var(--color-base)" strokeWidth="1.5" />
+  </svg>
+);
+
 export function StateMark({ node }: { node: GraphNode }) {
   if (node.state === "qualified") return <VerdictGlyph verdict="pass" size={14} />;
   if (node.state === "rejected") return <VerdictGlyph verdict="fail" size={14} />;
+  if (node.state === "measured") return <Measured />;
   if (node.state === "error") return <VerdictGlyph verdict="infra_error" size={14} />;
   const color = node.lane ? toneColor[node.lane.tone] : "var(--color-base)";
   return (
@@ -76,7 +83,7 @@ export function StageBody({ node, selected }: { node: GraphNode; selected: boole
     >
       <div className="flex items-center gap-2">
         {node.lane && <LaneTag tag={node.lane.tag} tone={node.lane.tone} small />}
-        <span className="truncate text-sm font-bold">{node.title}</span>
+        <span className="line-clamp-2 text-sm leading-tight font-bold">{node.title}</span>
       </div>
       <span className="truncate font-mono text-xs text-dim">{node.subtitle}</span>
       <span className="flex items-center gap-2 text-xs">
@@ -120,6 +127,7 @@ function Link(props: EdgeProps<FlowEdge>) {
   );
 }
 
+const fit = { padding: { x: "28px", y: "24px" }, maxZoom: 1.1 } as const;
 const nodeTypes = { stage: Stage };
 const edgeTypes = { link: Link };
 
@@ -237,8 +245,8 @@ function Inspector({
           (lane?.hypothesis?.approach ?? "The shop with no change, to measure the bug itself.")}
         {node.kind === "evaluation" &&
           (lane?.id === "control"
-            ? "A fresh fork of the saved computer, tested as it is."
-            : "A fresh fork of the saved computer with only the patch applied. The agent never had access to it.")}
+            ? "A fresh fork of the checkpoint, tested as it is."
+            : "A fresh fork of the checkpoint with only the patch applied. Whatever wrote the patch never had access to it.")}
       </p>
       <Facts rows={rows} />
     </div>
@@ -248,16 +256,14 @@ function Inspector({
 export function Multiverse({
   view,
   comparison,
-  events,
 }: {
   view: ExperimentView;
   comparison: ComparisonView | null;
-  events: ForkcastEvent[];
 }) {
   const wide = useMedia("(min-width: 64rem)");
   const [asked, setAsked] = useState<"map" | "list" | null>(null);
   const [selected, setSelected] = useState("saved");
-  const graph = useMemo(() => buildGraph(view, events), [view, events]);
+  const graph = useMemo(() => buildGraph(view), [view]);
   const flow = useMemo(() => toFlow(graph, selected), [graph, selected]);
   const layout = wide ? (asked ?? "map") : "list";
   const node =
@@ -266,6 +272,7 @@ export function Multiverse({
   const inspector = node && (
     <Inspector node={node} graph={graph} view={view} comparison={comparison} />
   );
+  const words = modeWords[view.spec.mode];
   const forks = graph.nodes.filter((n) => n.timeline).length;
 
   return (
@@ -274,12 +281,12 @@ export function Multiverse({
         <div>
           <h2 id="multiverse" className="figure text-[1.75rem]">
             {forks === 0
-              ? "One computer, not forked yet"
-              : `One saved computer, ${plural(forks, "fork")}`}
+              ? `One ${words.saved}, not forked yet`
+              : `One ${words.saved}, ${plural(forks, "fork")}`}
           </h2>
           <p className="mt-2 max-w-[68ch] text-dim">
-            Agents work in one set of forks. Their patches are then tried in clean forks of the same
-            checkpoint. Dotted white lines are patches being carried across.
+            A fix is never tested in the fork it was written in. Only its patch, the dotted line,
+            goes on to a clean fork of the same checkpoint.
           </p>
         </div>
         {wide && (
@@ -322,7 +329,7 @@ export function Multiverse({
               }}
               onNodeClick={(_, clicked) => setSelected(clicked.id)}
               fitView
-              fitViewOptions={{ padding: 0.08, maxZoom: 1.1 }}
+              fitViewOptions={fit}
               minZoom={0.4}
               maxZoom={1.6}
               nodesDraggable={false}

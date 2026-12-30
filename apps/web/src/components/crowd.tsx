@@ -24,12 +24,38 @@ function Shape({ kind }: { kind: OutcomeKind }) {
           <path d={`M1 ${SIZE - 1} ${SIZE - 1} 1`} stroke="var(--color-dim)" strokeWidth="1.5" />
         </>
       );
+    case "unavailable":
+      return (
+        <>
+          <rect {...frame} stroke="var(--color-edge)" strokeWidth="1.5" fill="none" />
+          <path d={`M3 ${SIZE / 2}h${SIZE - 6}`} stroke="var(--color-dim)" strokeWidth="1.5" />
+        </>
+      );
     case "error":
       return (
         <path
           d={`m1 1 ${SIZE - 2} ${SIZE - 2}M${SIZE - 1} 1 1 ${SIZE - 1}`}
           stroke="var(--color-hold)"
           strokeWidth="2.2"
+        />
+      );
+    case "gave_up":
+      return (
+        <circle
+          cx={SIZE / 2}
+          cy={SIZE / 2}
+          r="4"
+          fill="none"
+          stroke="var(--color-edge)"
+          strokeWidth="1.5"
+        />
+      );
+    case "cut_off":
+      return (
+        <path
+          d={`M0 ${SIZE / 2}h3.5m4 0H${SIZE}M4.5 2.5v6m2-6v6`}
+          stroke="var(--color-dim)"
+          strokeWidth="1.5"
         />
       );
     case "silent":

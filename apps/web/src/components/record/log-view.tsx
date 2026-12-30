@@ -1,13 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import type { ConnectorEvidence, FailureMatch, ForkcastEvent } from "@/api/types";
-import { formatClock, formatMoment } from "@/lib/format";
+import type { ConnectorEvidence, ExperimentView, ForkcastEvent } from "@/api/types";
+import { formatClock, formatMoment, formatSeconds } from "@/lib/format";
 import type { Lane } from "@/lib/lanes";
-import { capabilityWords } from "@/lib/words";
+import { capabilityWords, modeWords } from "@/lib/words";
 import { LaneTag, VerdictGlyph } from "../glyphs";
 import { Matches } from "../matches";
-import { Code, Heading, Nothing } from "../states";
+import { Code, Facts, Heading, Nothing } from "../states";
 
 const agentOutput = (e: ForkcastEvent) => e.type === "worker.log";
 
@@ -119,17 +119,82 @@ export function Receipts({ receipts }: { receipts: ConnectorEvidence[] }) {
   );
 }
 
+const same = (a: unknown, b: unknown) => typeof a === "string" && a === b;
+
+/** Things the server measured about the run itself, from `facts` and the event that holds the overlap. */
+function Notes({ view, events }: { view: ExperimentView; events: ForkcastEvent[] }) {
+  const facts = view.facts ?? {};
+  const { template_tree_before: before, template_tree_after: after } = facts;
+  const overlap =
+    events.find((e) => typeof e.data?.peak_parallel_workers === "number")?.data ?? facts;
+  const peak = overlap.peak_parallel_workers;
+  const seconds = overlap.overlap_seconds;
+  const rows: [string, React.ReactNode][] = [];
+  if (before)
+    rows.push([
+      "Did the original change?",
+      !after ? (
+        "Not checked at the end"
+      ) : same(before, after) ? (
+        <>
+          No. Its files had the same fingerprint before and after: <Code>{String(before)}</Code>
+        </>
+      ) : (
+        <>
+          Yes. Before <Code>{String(before)}</Code>, after <Code>{String(after)}</Code>
+        </>
+      ),
+    ]);
+  if (typeof peak === "number")
+    rows.push([
+      "Did fixes get written side by side?",
+      peak > 1
+        ? `Yes, up to ${peak} at once${typeof seconds === "number" ? `, for ${formatSeconds(seconds)}` : ""}`
+        : "No, one after the other",
+    ]);
+  if (view.template)
+    rows.push([
+      `The ${modeWords[view.spec.mode].saved}`,
+      <>
+        <Code>{view.template.name}</Code>, id <Code>{view.template.sandbox_id}</Code>
+      </>,
+    ]);
+  if (view.checkpoint)
+    rows.push([
+      "Checkpoint",
+      <>
+        <Code>{view.checkpoint.checkpoint_id}</Code>, taken {formatMoment(view.checkpoint.created_at)}
+      </>,
+    ]);
+  const told = ["template_tree_before", "template_tree_after", "template", "peak_parallel_workers", "overlap_seconds"];
+  const rest = Object.fromEntries(Object.entries(facts).filter(([key]) => !told.includes(key)));
+  if (rows.length === 0 && Object.keys(rest).length === 0) return null;
+  return (
+    <section aria-labelledby="notes">
+      <Heading id="notes">About the run</Heading>
+      <Facts rows={rows} />
+      {Object.keys(rest).length > 0 && (
+        <details className="mt-3">
+          <summary className="flex min-h-11 items-center text-sm">Other facts the server kept</summary>
+          <pre className="text-xs whitespace-pre-wrap text-dim [overflow-wrap:anywhere]">
+            {JSON.stringify(rest, null, 2)}
+          </pre>
+        </details>
+      )}
+    </section>
+  );
+}
+
 export function LogView({
+  view,
   events,
   lanes,
-  receipts,
-  matches,
 }: {
+  view: ExperimentView;
   events: ForkcastEvent[];
   lanes: Lane[];
-  receipts: ConnectorEvidence[] | null;
-  matches: FailureMatch[] | null;
 }) {
+  const matches = view.memory_matches ?? [];
   return (
     <div className="space-y-14">
       <section aria-labelledby="events">
@@ -138,24 +203,21 @@ export function LogView({
         </Heading>
         <EventLog events={events} lanes={lanes} />
       </section>
-      {receipts && (
-        <section aria-labelledby="receipts">
-          <Heading id="receipts">Receipts from outside services</Heading>
-          <Receipts receipts={receipts} />
-        </section>
-      )}
-      {matches && (
-        <section aria-labelledby="remembered">
-          <Heading id="remembered" note="Failures from earlier experiments that shaped this one.">
-            Remembered failures
-          </Heading>
-          {matches.length ? (
-            <Matches matches={matches} />
-          ) : (
-            <Nothing title="No earlier failure was used in this run" />
-          )}
-        </section>
-      )}
+      <Notes view={view} events={events} />
+      <section aria-labelledby="receipts">
+        <Heading id="receipts">Receipts from outside services</Heading>
+        <Receipts receipts={view.connector_evidence ?? []} />
+      </section>
+      <section aria-labelledby="remembered">
+        <Heading id="remembered" note="Failures from earlier experiments that shaped this one.">
+          Remembered failures
+        </Heading>
+        {matches.length ? (
+          <Matches matches={matches} />
+        ) : (
+          <Nothing title="No earlier failure was used in this run" />
+        )}
+      </section>
     </div>
   );
 }

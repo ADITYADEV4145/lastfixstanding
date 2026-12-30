@@ -13,7 +13,7 @@ export function Header() {
   const path = usePathname();
   return (
     <header className="border-b border-rule">
-      <div className="mx-auto flex max-w-[84rem] items-center gap-4 px-4 py-3 sm:gap-8 sm:px-8">
+      <div className="mx-auto flex max-w-[84rem] items-center gap-4 px-4 py-1.5 sm:gap-8 sm:px-8">
         <Link href="/" className="figure flex items-center gap-2 text-2xl">
           <Mark />
           Forkcast
