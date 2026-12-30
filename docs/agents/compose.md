@@ -92,7 +92,7 @@ Recommended: hold-then-confirm. It took 5 min 7 s, and 1 min 42 s with one trial
 
 ## Risks
 
-- `/api/capabilities` is public. In sprites mode it asks the connectors, so check that their answers are cached before the hub is public.
+- `/api/capabilities` is public. In sprites mode it asks `sprite-env` about each connector. `ConnectorFinder` keeps the answers for a while, so visitors cannot start a program with every request.
 - The model connector is looked up once, at start. If it is connected later, restart the server. The public page works without it.
 - The planner runs on the controller with the agent's program, so that program has to be installed on the hub too, or `FORKCAST_PLANNER=messages` used with the Claude connector.
 - `docs/STATUS.md` and `docs/DESIGN.md` were not touched. The pages say "Agents at once" and "fake" during a rehearsal.
