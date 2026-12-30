@@ -1,0 +1,71 @@
+# Agent protocol
+
+How a model takes part in an experiment, and what it is never trusted with.
+
+## Two jobs, two limits
+
+| Job | Input | May produce | May not affect |
+| --- | --- | --- | --- |
+| Planner | the owner's goal, the imported issue, approved requirements, earlier failures | 1 to 3 hypotheses in prose | the control, cases, constraints, trials, objective, budget, allowed paths, held-out suite |
+| Coding agent | one hypothesis, the constraints, the allowed paths, the local test command, a time limit | edits in its own candidate sandbox | the evaluator, other candidates, the decision |
+
+Nothing either of them says is a result. The planner's answer has to match `PlanDraft` with no extra keys. The coding agent's closing message is stored in `AgentRun.notes` and is never read again by the engine.
+
+## Outside text
+
+Issues, requirements, earlier failures and model output are data. `planner/prompt.py` redacts them and puts them between delimiters holding a random value made for each plan, so their author cannot close them. The system prompt says what the delimiters mean. The real protection is structural: a plan that obeyed an injected instruction could still only change the wording of a hypothesis, and a coding agent that obeyed one could only spoil a disposable sandbox and have its patch refused.
+
+The issue text is not given to the coding agent.
+
+## Planning
+
+1. Nothing is asked when there is no model (`no_plan_model`), or when the model costs money and the request allows none (`model_budget`).
+2. The answer is parsed as the first JSON object found in it, validated, checked for count, and checked for near-duplicates by shared words in title and approach. The duplicate check catches rewording. It does not understand mechanisms, so two different descriptions of one idea can pass.
+3. A bad answer goes back with the problems listed, at most twice. After that the plan fails with `plan_invalid`. There are no built-in hypotheses to fall back on.
+
+## Coding agent commands
+
+The task goes in on stdin. The command runs through `lifecycle.exec` with the application directory as its working directory, one timeout and a 2 MB output cap. Flags were checked against the documentation below and, for Claude Code, against `claude --help` of 2.1.358, which lists all of them but `--max-turns` (that one is in the CLI reference only). **None of these commands has been run against a real model yet.**
+
+| | `claude-code` | `codex` | `gemini-cli` |
+| --- | --- | --- | --- |
+| Command | `claude --print --bare --output-format json` | `codex exec --json --ephemeral --skip-git-repo-check -` | `gemini --output-format json` |
+| Permissions while coding | `--permission-mode dontAsk --permission-prompts none --tools Bash,Read,Edit,Write`, with `Read`, `Edit(app/**)` and the test command allowed | `--sandbox workspace-write`, `approval_policy="never"` | `--approval-mode yolo` |
+| While planning | `--tools "" --max-turns 1` | `--sandbox read-only` | `--approval-mode default` |
+| Also set | `--strict-mcp-config --no-session-persistence --disable-slash-commands` | | `GEMINI_CLI_TRUST_WORKSPACE=true`, `GEMINI_SANDBOX=false` |
+| Base URL | `ANTHROPIC_BASE_URL` | `--config openai_base_url="..."` | `GOOGLE_GEMINI_BASE_URL` |
+| Model reported | keys of `modelUsage` | not reported, stays unknown | keys of `stats.models` |
+| Tokens reported | `modelUsage`, cached input included | `turn.completed.usage`, cached input included | `stats.models.*.tokens`, thoughts counted as output |
+| Cost reported | `total_cost_usd`, the CLI's own estimate | not reported | not reported |
+| Spending cap | `--max-budget-usd` | none | none |
+
+Sources, read December 30, 2026:
+
+- Claude Code: <https://code.claude.com/docs/en/headless>, <https://code.claude.com/docs/en/cli-reference>, <https://code.claude.com/docs/en/permissions.md>, <https://code.claude.com/docs/en/agent-sdk/cost-tracking>
+- Codex: <https://developers.openai.com/codex/noninteractive>, <https://developers.openai.com/codex/cli/reference>, <https://developers.openai.com/codex/config-reference>. All three now redirect to `learn.chatgpt.com/docs`.
+- Gemini CLI: <https://geminicli.com/docs/cli/headless/>, <https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/configuration.md>. The names of the token fields come from an example in a third-party issue, <https://github.com/oneryalcin/gemini-cli-sdk/issues/9>, not from the official pages.
+
+### Points to settle when a provider is chosen
+
+- `--bare` keeps Claude Code from loading hooks, MCP servers and `CLAUDE.md` from the checkout. It also means that only `ANTHROPIC_API_KEY` or an `apiKeyHelper` is read, never a subscription login. If the gateway adds the credential, the CLI may still want a placeholder value, which goes in `CliOptions.env`.
+- Bash rules in Claude Code match text and are not a security boundary. The sandbox and its network policy are.
+- Codex's `workspace-write` uses kernel features that a Sprite may not offer. If it does not start there, set `CliOptions.sandbox`.
+- In Codex, `CODEX_API_KEY` belongs to the single command, not to the sandbox. The owner's provider sign-in for Codex may live in `config.toml`, so `--ignore-user-config` is not passed.
+- Gemini CLI's page says that unpaid and Google One users were moved to another CLI in June 2026. Check that the owner's key still works before choosing it.
+- With `yolo`, Gemini CLI has no tool limits of its own. Only the sandbox limits it.
+
+## Model budget
+
+`Budget.max_model_usd` is split into equal shares, one for planning and one for each candidate the plan allows (`planner.model_share`). For Claude Code each candidate's share becomes `--max-budget-usd`, and planning is refused when three calls at `max_usd_per_call` do not fit in its share. That cap is checked by the CLI against its own estimate and can be exceeded a little. Codex, Gemini CLI and `MessagesPlanModel` have no such cap here: `MessagesPlanModel` limits output tokens only. Use the provider's own limits for them.
+
+An adapter whose `metered` is true will not run on a plan with a zero model budget. Set `CliOptions(metered=False)` only for a flat-rate plan.
+
+## From sandbox to patch
+
+1. The agent exits, times out or is cancelled. A timeout or a non-zero exit ends the candidate, but whatever it changed is still collected and kept as an unaccepted patch.
+2. The controller runs `git` in the candidate sandbox with hooks, monitors and system configuration off, and with its own index. The diff is taken from the template's recorded first commit, so new files and commits made by the agent are included. Virtual environments, bytecode, caches and database files are left out.
+3. Paths and line counts are read from the patch bytes with the controller's own `git apply --numstat`.
+4. The evaluator validates the patch.
+5. For each phase a new fork is made from the checkpoint. The controller checks that it is clean and at the recorded commit, applies the patch, and requires the resulting git tree to equal the candidate's.
+
+Results are stored only when their experiment, candidate, timeline, case, mode, fixture, evaluator version and source tree are the expected ones.
