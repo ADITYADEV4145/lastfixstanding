@@ -10,7 +10,7 @@ import httpx
 
 from ..contracts.interfaces import FailureMemory, IssueSource
 from ..contracts.models import Capability, ConnectionState, ConnectorEvidence, ExecutionMode
-from ..settings import REPO_ROOT
+from ..settings import default_data_root
 from .box import BoxExporter, BoxFolder
 from .deepgram import Transcriber
 from .gateway import ConnectorFinder, GatewayClient, Provider
@@ -27,7 +27,7 @@ INDEX_PATH_MISSING = "Set FORKCAST_PINECONE_INDEX_PATH. See docs/CONNECTORS.md."
 class ConnectorConfig:
     """Names, ids and routes. There is no secret here, because the gateway adds credentials."""
 
-    state_dir: Path = REPO_ROOT / "var" / "sprites" / "connectors"
+    state_dir: Path = field(default_factory=lambda: default_data_root() / "sprites" / "connectors")
     sprite_env: str = "sprite-env"
     github_repo: str | None = None
     local_issue: Path | None = None
@@ -90,7 +90,7 @@ class ConnectorConfig:
         return cls(
             state_dir=Path(
                 get("CONNECTOR_STATE_DIR")
-                or Path(get("DATA_DIR") or REPO_ROOT / "var") / "sprites" / "connectors"
+                or Path(get("DATA_DIR") or default_data_root()) / "sprites" / "connectors"
             ),
             sprite_env=get("SPRITE_ENV") or "sprite-env",
             github_repo=get("GITHUB_REPO"),

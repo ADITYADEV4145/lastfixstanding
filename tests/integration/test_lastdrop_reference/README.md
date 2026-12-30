@@ -1,6 +1,6 @@
 # Test-only reference patches
 
-Five hand-written fixes for LastDrop, used to check the evaluator. They are not candidates. Nothing here is copied into a sandbox, shown to a coding agent or counted in a live experiment.
+Five prepared fixes for LastDrop, used to check the evaluator. They are not candidates. Nothing here is copied into a sandbox, shown to a coding agent or counted in a live experiment.
 
 | Patch | Idea | Expected |
 | --- | --- | --- |

@@ -112,9 +112,16 @@ def _data(settings: Settings) -> Check:
         folder = folder.parent
     try:
         with tempfile.TemporaryFile(dir=folder):
-            return Check("ok", "data folder", str(settings.data_dir))
+            return Check("ok", "data folder", f"{settings.data_dir}{_warning(settings)}")
     except OSError:
         return Check("missing", "data folder", f"{folder} is not writable")
+
+
+def _warning(settings: Settings) -> str:
+    inside = settings.data_dir.resolve().is_relative_to(REPO_ROOT)
+    if settings.mode is Mode.LOCAL and inside:
+        return ", inside the checkout, so an agent works a few folders away from the hidden cases"
+    return ""
 
 
 def _server(settings: Settings) -> list[Check]:
@@ -145,7 +152,9 @@ def _rehearsal(settings: Settings) -> list[Check]:
         return [Check("missing", "rehearsal patches", "the rehearsal folder is damaged")]
     count = len(fixes.drafts)
     return [
-        Check("ok", "rehearsal patches", f"{count} written by hand, set {settings.rehearsal_set}"),
+        Check(
+            "ok", "rehearsal patches", f"{count} prepared in advance, set {settings.rehearsal_set}"
+        ),
         Check("ok", "model", "none is used in a rehearsal"),
     ]
 

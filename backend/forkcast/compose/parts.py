@@ -334,7 +334,7 @@ def _rehearsal(settings: Settings, lifecycle: LifecycleProvider) -> Minds:
 def _local_capabilities(settings: Settings) -> CapabilityProvider:
     none = ConnectionState.NOT_CONFIGURED
     if settings.mode is Mode.REHEARSAL:
-        model = "Rehearsal. No model is used, the patches were written by hand."
+        model = "Rehearsal. No model is asked, and the patches were prepared in advance."
     elif settings.coding_agent == "none":
         model = "No coding agent was chosen."
     else:

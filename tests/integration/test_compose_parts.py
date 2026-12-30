@@ -44,7 +44,7 @@ def test_each_set_holds_three_different_patches_that_say_who_wrote_them(name: Se
     assert not near_duplicates(fixes.drafts)
     for draft in fixes.drafts:
         assert draft.title.startswith("Rehearsal: ")
-        assert draft.rationale.startswith("Written by hand for the rehearsal")
+        assert draft.rationale.startswith("Prepared in advance, not written by a coding agent")
         changes = parse_patch(fixes.patch(draft.title) or b"")
         assert {c.path.rsplit("/", 1)[0] for c in changes} == {"demo/lastdrop/app"}
 
@@ -59,11 +59,11 @@ async def test_a_plan_is_marked_as_a_rehearsal(composition: Composition, count: 
     )
     view = await composition.engine.plan(request)
     assert view.spec.mode is ExecutionMode.LOCAL
-    assert view.spec.planner_model == "rehearsal, no model"
+    assert view.spec.planner_model == "rehearsal, prepared in advance"
     assert is_rehearsal(view)
     assert len(view.spec.hypotheses) == count
     assert all(h.candidate_id.startswith("rehearsal-") for h in view.spec.hypotheses)
-    assert all("Written by hand" in h.rationale for h in view.spec.hypotheses)
+    assert all("Prepared in advance" in h.rationale for h in view.spec.hypotheses)
     assert view.spec.issue and view.spec.issue.source == "local_fixture"
 
 

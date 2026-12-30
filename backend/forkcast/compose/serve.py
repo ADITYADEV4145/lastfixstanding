@@ -65,8 +65,8 @@ async def serve(settings: Settings) -> int:
 
 def introduction(settings: Settings) -> list[str]:
     what = {
-        Mode.REHEARSAL: "Rehearsal: real measurements on this machine, patches written by hand, "
-        "no model and no cloud.",
+        Mode.REHEARSAL: "Rehearsal: real measurements on this machine, patches prepared in "
+        "advance, no model asked and no cloud.",
         Mode.LOCAL: "Local mode: experiments run on this machine and are not isolated from it.",
         Mode.SPRITES: "Sprites mode: approved experiments create Sprites and use Fly.io credit.",
     }
