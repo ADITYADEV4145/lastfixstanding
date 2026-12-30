@@ -12,7 +12,7 @@ Deadline: Saturday, January 2, 2027, 1:29 PM IST (January 1, 11:59 PM Pacific). 
 - [ ] `npm run typecheck`, `npm run lint` and `npm test` are clean after that merge
 - [x] In a fresh clone: `uv sync`, `doctor`, `ruff check`, `ruff format --check`, `mypy`, and the README's rehearsal without the pages, 143 s (hardening, December 30)
 - [x] 902 backend tests pass, none is skipped or expected to fail, 6 live ones are left out (hardening, December 30)
-- [x] The reference fixes were measured again with the final evaluator, `lastdrop-1.1.0+269bdf385229` (hardening, December 30)
+- [x] The reference fixes were measured again with the final evaluator, `lastdrop-1.1.0+269bdf385229` (hardening, December 30). The rename afterwards changed names inside the evaluator files, so its version is now `lastdrop-1.1.0+a56efe12f9fa`, with the same rules
 - [x] A rehearsal of both sets, three fixes and three trials each, ends with the expected decision: 183 s and 157 s (hardening, December 30)
 - [x] Every critical and high finding of `docs/agents/qa.md` is fixed in the backend and the documents, see `docs/agents/harden.md`
 - [x] `npm audit` and `pip-audit` reported nothing (QA, December 30, lock files unchanged since)

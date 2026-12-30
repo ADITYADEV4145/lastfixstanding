@@ -125,7 +125,7 @@ find . \( -name .git -o -name .venv -o -name __pycache__ -o -name '.*_cache' \) 
 
 ## Measured results
 
-Trials passed out of 3, evaluator `lastdrop-1.1.0+269bdf385229`, December 30, 2026, after the tightening. The five fixes are test-only and live in `tests/integration/test_lastdrop_reference/`. The baseline ran twice, once with each group of fixes, with the same verdicts.
+Trials passed out of 3, evaluator `lastdrop-1.1.0+269bdf385229`, December 30, 2026, after the tightening. The five fixes are test-only and live in `tests/integration/test_lastdrop_reference/`. The baseline ran twice, once with each group of fixes, with the same verdicts. The product was renamed after this table was made. That changed names inside the hashed files and no rule, and the version became `lastdrop-1.1.0+a56efe12f9fa`.
 
 | Case | Baseline | Process lock | Atomic decrement | Void on conflict | Single transaction | Leased reservation |
 | --- | --- | --- | --- | --- | --- | --- |
