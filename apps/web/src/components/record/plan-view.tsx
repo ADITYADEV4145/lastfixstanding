@@ -32,7 +32,7 @@ export function PlanView({ view, children }: { view: ExperimentView; children?: 
   const { spec, approval } = view;
   const lanes = lanesOf(view).filter((l) => l.hypothesis);
   return (
-    <div className="grid gap-x-14 gap-y-12 lg:grid-cols-[minmax(0,1fr)_22rem]">
+    <div className="grid grid-cols-1 gap-x-14 gap-y-12 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="min-w-0 space-y-12">
         <section aria-labelledby="goal">
           <Heading id="goal">Goal</Heading>
@@ -100,7 +100,7 @@ export function PlanView({ view, children }: { view: ExperimentView; children?: 
           <Heading id="must" note="A fix that breaks any one of these is out, however fast it is.">
             What every fix must satisfy
           </Heading>
-          <ul className="grid gap-x-8 sm:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
             {spec.constraints.map((c) => (
               <li key={c.constraint_id} className="border-t border-rule py-3">
                 <span className="block font-bold">{invariantWords[c.invariant]}</span>

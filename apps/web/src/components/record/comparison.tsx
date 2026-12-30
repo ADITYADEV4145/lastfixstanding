@@ -70,6 +70,8 @@ function Role({ summary, decision }: { summary: CandidateSummary; decision: Deci
 
 function MetricCell({ summary, metric }: { summary: CandidateSummary; metric: MetricId }) {
   const found = metricOf(summary, metric);
+  if (metric === "patch_lines" && summary.candidate_id === "control")
+    return <span className="text-dim">No change to count</span>;
   if (!found || found.value === null) return <span className="text-dim">Not measured</span>;
   return (
     <>
@@ -116,7 +118,7 @@ const Reasons = ({ summary }: { summary: CandidateSummary }) => {
       </ul>
       {rest.length > 0 && (
         <details className="mt-1.5">
-          <summary className="link min-h-6">{plural(rest.length, "more reason")}</summary>
+          <summary className="flex min-h-8 items-center">{plural(rest.length, "more reason")}</summary>
           <ul className="mt-1.5 space-y-1.5">
             {rest.map((r) => (
               <li key={r}>{r}</li>
@@ -344,7 +346,7 @@ export function Comparison({
         </section>
       )}
       {decision && comparison && (
-        <div className="grid gap-12 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-12 lg:grid-cols-2">
           <GapChart
             objective={comparison.objective}
             summaries={summariesOf(decision)}

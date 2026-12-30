@@ -126,7 +126,7 @@ function AddProject({ onAdded }: { onAdded: (project: Project) => void }) {
   };
   return (
     <form onSubmit={submit} className="space-y-4 border border-rule p-4">
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Labelled label="GitHub owner">
           <input {...field("repo_owner")} pattern="[A-Za-z0-9\-]{1,39}" />
         </Labelled>
@@ -323,7 +323,7 @@ function NewExperiment({ projects, onProject }: { projects: Project[]; onProject
 
       <details className="border-y border-rule">
         <summary className="flex min-h-12 items-center font-bold">Limits</summary>
-        <div className="grid gap-4 pt-1 pb-5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 pt-1 pb-5 sm:grid-cols-2">
           {limits.map(({ key, label, min, max, step }) => (
             <Labelled key={key} label={label} hint={`${min} to ${max.toLocaleString("en-US")}`}>
               <input
@@ -361,7 +361,7 @@ export function Workspace() {
   const [known, setKnown] = useState<Project[]>([]);
   if (projects.data && projects.data !== known) setKnown(projects.data);
   return (
-    <div className="grid gap-x-14 gap-y-14 lg:grid-cols-[minmax(0,1fr)_21rem]">
+    <div className="grid grid-cols-1 gap-x-14 gap-y-14 lg:grid-cols-[minmax(0,1fr)_21rem]">
       <div className="min-w-0 space-y-14">
         <section aria-labelledby="experiments">
           <h1 id="experiments" className="figure mb-5 text-[2.5rem]">

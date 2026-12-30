@@ -10,7 +10,7 @@ export const tabs = {
 
 export type Tab = keyof typeof tabs;
 
-export const isTab = (value: string | null): value is Tab => value !== null && value in tabs;
+export const isTab = (value: string | null): value is Tab => value !== null && Object.hasOwn(tabs, value);
 
 export function defaultTab(state: ExperimentState): Tab {
   if (state === "draft" || state === "approval_required" || state === "approved") return "plan";

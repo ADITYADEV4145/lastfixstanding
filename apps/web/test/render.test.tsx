@@ -45,6 +45,13 @@ describe("public page", () => {
     expect(lane(html, "atomic-update")).toContain("19 sold out");
   });
 
+  it("shows the counterexample only when the decision has one", () => {
+    const won = text(renderToStaticMarkup(<Story report={toDemo(samples.win)} />));
+    expect(won).toContain("It found one: orders of two against a stock of three");
+    const tied = text(renderToStaticMarkup(<Story report={toDemo(samples.tie)} />));
+    expect(tied).not.toContain("went looking for a way to break");
+  });
+
   it("says when and where the recording was made", () => {
     const report = toDemo(samples.win);
     expect(text(renderToStaticMarkup(<RecordedBar report={report} />))).toMatch(
@@ -89,6 +96,17 @@ describe("replay", () => {
     const page = text(show("win", "replay", { caseId: "bulk-order-two-workers" }));
     expect(page).toContain("Counterexample: it broke B");
     expect(page).toContain("Searched.");
+  });
+
+  it("does not hide results whose case is not described", () => {
+    const { view, comparison } = samples.win;
+    query = "tab=replay";
+    const cut = { ...comparison, cases: comparison.cases.filter((c) => c.origin !== "heldout") };
+    const html = renderToStaticMarkup(
+      <Record base="/e" view={view} comparison={cut} events={[]} owner />,
+    );
+    expect(text(html)).toContain("9 more results cannot be replayed");
+    expect(text(html)).toContain("heldout-three-left");
   });
 
   it("says that nothing has run before anything has", () => {

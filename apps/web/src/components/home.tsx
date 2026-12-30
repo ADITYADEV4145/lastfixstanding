@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { api } from "@/api/client";
-import type { DemoReport } from "@/api/types";
+import type { DemoReport, WorkloadCase } from "@/api/types";
 import { useLoad } from "@/hooks/use-load";
 import { plural } from "@/lib/format";
 import { lanesOf } from "@/lib/lanes";
-import { headlineCase } from "@/lib/outcomes";
+import { brokenBy, headlineCase } from "@/lib/outcomes";
 import { recordHref } from "@/lib/tabs";
 import { describeScenario, modeWords } from "@/lib/words";
 import { ForkStem } from "./fork-stem";
@@ -18,8 +18,9 @@ import { Code, Loading, Nothing, Problem } from "./states";
 function Intro({ report }: { report: DemoReport | null }) {
   return (
     <div className="mx-auto max-w-[84rem] px-4 pt-10 pb-10 sm:px-8 lg:pt-14">
-      <h1 className="figure text-[clamp(2.75rem,7vw,5.25rem)]">
-        Don&rsquo;t predict the future. Run it.
+      <h1 className="figure text-[clamp(2.6rem,7vw,5.25rem)]">
+        <span className="block lg:inline">Don&rsquo;t predict the future.</span>{" "}
+        <span className="block lg:inline">Run it.</span>
       </h1>
       <p className="mt-5 max-w-[64ch] text-lg leading-relaxed">
         Forkcast takes one bug and one saved computer, forks that computer once for every possible
@@ -40,14 +41,41 @@ function Intro({ report }: { report: DemoReport | null }) {
   );
 }
 
+function Lanes({
+  report,
+  workload,
+  trial,
+}: {
+  report: DemoReport;
+  workload: WorkloadCase;
+  trial: number;
+}) {
+  const results = report.comparison.results.filter(
+    (r) => r.case_id === workload.case_id && r.trial === trial,
+  );
+  return (
+    <div className="@container grid grid-cols-1 border-b border-rule lg:auto-rows-fr">
+      {lanesOf(report.experiment).map((lane, i) => (
+        <LaneResult
+          key={lane.id}
+          lane={lane}
+          result={results.find((r) => r.candidate_id === lane.id) ?? null}
+          workload={workload}
+          headings={i === 0}
+        />
+      ))}
+    </div>
+  );
+}
+
+const replayOf = (caseId: string) => recordHref("/evidence", { tab: "replay", case: caseId });
+
 export function Story({ report }: { report: DemoReport }) {
   const { experiment: view, comparison } = report;
   const lanes = lanesOf(view);
   const start = headlineCase(comparison.cases, comparison.results);
   const workload = comparison.cases.find((c) => c.case_id === start?.caseId);
-  const results = comparison.results.filter(
-    (r) => r.case_id === start?.caseId && r.trial === start.trial,
-  );
+  const broke = brokenBy(view.decision, comparison);
   const { issue } = view.spec;
   const mode = modeWords[view.spec.mode];
   return (
@@ -58,7 +86,7 @@ export function Story({ report }: { report: DemoReport }) {
             {workload.title}
           </h2>
           <p className="mt-2 max-w-[68ch] text-dim">{describeScenario(workload.params)}</p>
-          <div className="mt-6 grid lg:grid-cols-[12rem_5rem_minmax(0,1fr)]">
+          <div className="mt-6 grid grid-cols-1 lg:grid-cols-[12rem_5rem_minmax(0,1fr)]">
             <div className="flex flex-col justify-center gap-5 pb-6 lg:pb-0">
               <div>
                 <p className="text-sm text-dim">The bug</p>
@@ -78,25 +106,12 @@ export function Story({ report }: { report: DemoReport }) {
             <div className="hidden lg:block">
               <ForkStem lanes={lanes} />
             </div>
-            <div className="grid auto-rows-fr border-b border-rule">
-              {lanes.map((lane, i) => (
-                <LaneResult
-                  key={lane.id}
-                  lane={lane}
-                  result={results.find((r) => r.candidate_id === lane.id) ?? null}
-                  workload={workload}
-                  headings={i === 0}
-                />
-              ))}
-            </div>
+            <Lanes report={report} workload={workload} trial={start.trial} />
           </div>
           <p className="mt-4 text-sm text-dim">
-            This is one of {plural(comparison.cases.length, "case")}, trial {start.trial}.{" "}
-            {comparison.results.length} results were recorded in this run.{" "}
-            <Link
-              className="link text-paper"
-              href={recordHref("/evidence", { tab: "replay", case: workload.case_id })}
-            >
+            This is one of {plural(comparison.cases.length, "case")}, trial {start.trial}. The run
+            recorded {plural(comparison.results.length, "result")}.{" "}
+            <Link className="link text-paper" href={replayOf(workload.case_id)}>
               Replay the others
             </Link>
           </p>
@@ -105,6 +120,25 @@ export function Story({ report }: { report: DemoReport }) {
         <Nothing title="This run holds no test results">
           <p>The rest of its record is still open to read.</p>
         </Nothing>
+      )}
+      {broke && (
+        <section aria-labelledby="broke">
+          <h2 id="broke" className="figure text-[2rem]">
+            Then it went looking for a way to break the fixes
+          </h2>
+          <p className="mt-2 max-w-[68ch] text-dim">
+            It found one: {broke.workload.title.toLowerCase()}.{" "}
+            {describeScenario(broke.workload.params)}
+          </p>
+          <div className="mt-6">
+            <Lanes report={report} workload={broke.workload} trial={broke.trial} />
+          </div>
+          <p className="mt-4 text-sm">
+            <Link className="link" href={replayOf(broke.workload.case_id)}>
+              See every check for this case
+            </Link>
+          </p>
+        </section>
       )}
       <div>
         <DecisionBlock view={view} />

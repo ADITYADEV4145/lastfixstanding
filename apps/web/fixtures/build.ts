@@ -28,6 +28,7 @@ const at = (seconds: number) => new Date(START + seconds * 1000).toISOString();
 const hex = (seed: string, length: number) => {
   let out = "";
   let h = 2166136261;
+  for (const letter of seed) h = Math.imul(h ^ letter.charCodeAt(0), 16777619) >>> 0;
   for (let i = 0; out.length < length; i += 1) {
     h = Math.imul(h ^ (seed.charCodeAt(i % seed.length) + i), 16777619) >>> 0;
     out += h.toString(16).padStart(8, "0");
@@ -707,7 +708,7 @@ export const samples = {
       tied_candidates: ["atomic-update", "reserve-row"],
       recommended_patch_id: null,
       explanation:
-        "Both fixes passed every check. Their slow response times are closer than the 10% noise limit and the patches are the same size.",
+        "Both fixes passed every check. Their slow response times are closer than the 10% limit and the patches are the same size.",
       trade_offs: ["The reservation leaves a record of every attempt, which the single statement does not."],
       coverage_limits: limits,
       counterexample_found: false,

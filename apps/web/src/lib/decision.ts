@@ -82,7 +82,7 @@ export function describeObjective(objective: Objective): string {
   const goal = objective.direction === "minimize" ? "lowest" : "highest";
   const second = (objective.secondary ?? []).map((m) => metricWords[m].toLowerCase());
   const even = second.length
-    ? `counts as even, and then ${joinWords(second)} decides`
+    ? `counts as even and is settled by ${joinWords(second)}`
     : "counts as a tie";
   return `Among fixes that pass every check, the ${goal} ${metricWords[
     objective.metric

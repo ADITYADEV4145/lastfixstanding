@@ -1,4 +1,4 @@
-import type { CaseResult, WorkloadCase } from "@/api/types";
+import type { CaseResult, ComparisonView, Decision, WorkloadCase } from "@/api/types";
 
 export type OutcomeKind = "confirmed" | "repeat" | "sold_out" | "declined" | "error" | "silent";
 
@@ -10,8 +10,8 @@ export interface Outcome {
 }
 
 export const outcomeWords: Record<OutcomeKind, string> = {
-  confirmed: "order confirmed",
-  repeat: "same order again",
+  confirmed: "confirmed",
+  repeat: "given the same order",
   sold_out: "sold out",
   declined: "payment declined",
   error: "error",
@@ -117,4 +117,19 @@ export function headlineCase(
   if (best) return { caseId: best.caseId, trial: best.trial };
   const first = results[0];
   return first ? { caseId: first.case_id, trial: first.trial } : null;
+}
+
+/** The first counterexample the decision names, at a trial where it really broke a fix. */
+export function brokenBy(
+  decision: Decision | null | undefined,
+  comparison: ComparisonView,
+): { workload: WorkloadCase; trial: number } | null {
+  for (const id of decision?.counterexample_case_ids ?? []) {
+    const workload = comparison.cases.find((c) => c.case_id === id);
+    const failure = comparison.results.find(
+      (r) => r.case_id === id && r.candidate_id !== "control" && r.verdict === "fail",
+    );
+    if (workload && failure) return { workload, trial: failure.trial };
+  }
+  return null;
 }

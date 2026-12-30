@@ -35,7 +35,7 @@ export function CaseMatrix({
             Case
           </th>
           {lanes.map((lane) => (
-            <th key={lane.id} scope="col" className="w-14 pb-2">
+            <th key={lane.id} scope="col" className="w-11 pb-2">
               <span className="inline-flex" title={lane.title}>
                 <LaneTag tag={lane.tag} tone={lane.tone} small />
               </span>

@@ -35,6 +35,7 @@ export interface Graph {
   edges: GraphEdge[];
   savedSandbox: string | null;
   checkpoint: string | null;
+  height: number;
 }
 
 const working = new Set<CandidateState>(["provisioning", "implementing", "verifying"]);
@@ -161,7 +162,7 @@ export function buildGraph(view: ExperimentView, events: ForkcastEvent[]): Graph
     under: null,
     active: false,
   });
-  return { nodes, edges, savedSandbox, checkpoint };
+  return { nodes, edges, savedSandbox, checkpoint, height: (row - 1) * ROW + NODE_HEIGHT + 18 };
 }
 
 export function underPath(

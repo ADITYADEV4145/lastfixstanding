@@ -121,10 +121,10 @@ describe("diff", () => {
 describe("words and numbers", () => {
   it("says what a scenario does", () => {
     expect(describeScenario(cases.flash.params)).toBe(
-      "20 buyers ask for one at the same moment, 1 in stock. The shop runs as one process. The payment step holds its answers until 20 requests are waiting, so the overlap is deliberate.",
+      "20 buyers arrive at the same moment and each ask for 1 item. 1 is in stock. The shop runs as one process. The payment step holds its answers until 20 requests are waiting, so the overlap is deliberate.",
     );
     expect(describeScenario(cases.memory.params)).toContain("again after giving up on the first answer");
-    expect(describeScenario(cases.searched.params)).toContain("8 buyers ask for 2 each in a shuffled order");
+    expect(describeScenario(cases.searched.params)).toContain("8 buyers arrive in a shuffled order and each ask for 2 items. 3 are in stock.");
   });
 
   it("never prints a missing number as zero", () => {

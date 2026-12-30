@@ -58,7 +58,7 @@ export function Record({
   return (
     <>
       <nav aria-label="Evidence" className="mb-8 border-b border-rule">
-        <ul className="-mb-px flex flex-wrap gap-x-5 sm:gap-x-8">
+        <ul className="-mb-px flex flex-wrap gap-x-4 text-sm sm:gap-x-8 sm:text-base">
           {(Object.keys(tabs) as Tab[]).map((name) => (
             <li key={name}>
               <Link

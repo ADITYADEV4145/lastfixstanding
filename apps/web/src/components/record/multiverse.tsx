@@ -229,7 +229,7 @@ function Inspector({
       {timeline?.error && (
         <p className="mt-3 border-l-4 border-hold bg-panel px-4 py-2">{timeline.error}</p>
       )}
-      <p className="mt-2 mb-4 text-dim">
+      <p className="mt-2 mb-4 max-w-[68ch] text-dim">
         {node.kind === "issue" && (view.spec.issue?.body || view.spec.goal)}
         {node.kind === "saved" &&
           "The shop, its packages and its data, saved once. Every timeline is a fork of this and none of them can change it."}
@@ -306,10 +306,10 @@ export function Multiverse({
         </div>
       )}
       {layout === "map" ? (
-        <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_24rem]">
+        <div className="space-y-8">
           <div
             className="border border-rule"
-            style={{ height: Math.min(720, Math.max(420, graph.nodes.length * 78 + 120)) }}
+            style={{ height: Math.min(720, Math.max(340, graph.height * 1.1 + 70)) }}
           >
             <ReactFlow
               nodes={flow.nodes}

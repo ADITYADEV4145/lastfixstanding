@@ -85,8 +85,8 @@ export const timelineStateWords: Record<CandidateState, string> = {
 };
 
 export const metricWords: Record<MetricId, string> = {
-  p50_latency_ms: "Typical response time (p50)",
-  p95_latency_ms: "Slow response time (p95)",
+  p50_latency_ms: "Median response time",
+  p95_latency_ms: "p95 response time",
   throughput_rps: "Requests per second",
   patch_lines: "Lines changed",
 };
@@ -115,18 +115,22 @@ export const isTerminal = (state: ExperimentState) => terminal.has(state);
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export function describeScenario(p: ScenarioParams): string {
-  const buyers = count(p.buyers, "buyer");
-  const verb = p.buyers === 1 ? "asks" : "ask";
-  const each = p.quantity > 1 ? ` ${p.quantity} each` : "";
+  const alone = p.buyers === 1;
   const arrival = {
-    simultaneous: p.buyers === 1 ? "" : " at the same moment",
-    staggered: ` one after another, ${p.stagger_ms} ms apart`,
-    shuffled: " in a shuffled order",
+    simultaneous: "at the same moment",
+    staggered: `${p.stagger_ms} ms apart`,
+    shuffled: "in a shuffled order",
   }[p.arrival];
+  const wanted = count(p.quantity, "item");
   const stock =
-    p.initial_stock === 0 ? "nothing is in stock" : `${p.initial_stock} in stock`;
+    p.initial_stock === 0
+      ? "Nothing is in stock."
+      : `${p.initial_stock} ${p.initial_stock === 1 ? "is" : "are"} in stock.`;
   const parts = [
-    `${buyers} ${verb} for${each || " one"}${arrival}, ${stock}.`,
+    alone
+      ? `1 buyer asks for ${wanted}.`
+      : `${p.buyers} buyers arrive ${arrival} and each ask for ${wanted}.`,
+    stock,
   ];
   if (p.duplicates_per_request > 1) {
     const when = {

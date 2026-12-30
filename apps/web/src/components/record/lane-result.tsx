@@ -111,13 +111,13 @@ export function LaneResult({
   waiting?: string;
 }) {
   const label = "mb-2 text-sm text-dim";
-  const hidden = headings ? label : `${label} lg:sr-only`;
+  const hidden = headings ? label : `${label} @min-[54rem]:sr-only`;
   const oversold = result ? ledgerOf(result, workload).oversold > 0 : false;
   return (
     <article
       aria-label={`Timeline ${lane.tag}, ${lane.title}`}
       data-lane={lane.id}
-      className={`relative grid gap-x-6 gap-y-5 border-t border-rule py-5 pr-4 pl-5 lg:grid-cols-[minmax(9rem,1fr)_10rem_minmax(14rem,1.5fr)_minmax(11rem,1.1fr)] ${
+      className={`relative grid grid-cols-1 content-start gap-x-5 gap-y-5 border-t border-rule py-5 pr-2 pl-5 @min-[34rem]:grid-cols-2 @min-[54rem]:grid-cols-[minmax(8.5rem,0.8fr)_9.5rem_minmax(15.5rem,1.2fr)_minmax(14.5rem,1fr)] ${
         oversold ? "bg-fail-deep" : ""
       }`}
     >
@@ -144,7 +144,7 @@ export function LaneResult({
           <Verdict result={result} workload={workload} />
         </>
       ) : (
-        <p className="text-dim lg:col-span-3">{waiting}</p>
+        <p className="text-dim @min-[54rem]:col-span-3">{waiting}</p>
       )}
     </article>
   );

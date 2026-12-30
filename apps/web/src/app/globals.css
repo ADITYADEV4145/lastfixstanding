@@ -72,6 +72,29 @@
     cursor: pointer;
   }
 
+  summary {
+    gap: 0.625rem;
+    list-style: none;
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  summary::before {
+    content: "";
+    flex: none;
+    width: 0.45rem;
+    height: 0.45rem;
+    border-right: 2px solid var(--color-dim);
+    border-bottom: 2px solid var(--color-dim);
+    transform: rotate(-45deg);
+  }
+
+  details[open] > summary::before {
+    transform: translateY(-2px) rotate(45deg);
+  }
+
   :focus-visible {
     outline: 2px solid var(--color-paper);
     outline-offset: 2px;

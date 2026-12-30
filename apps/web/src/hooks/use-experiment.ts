@@ -27,9 +27,9 @@ export interface LiveExperiment {
 export function applyEvent(view: ExperimentView, event: ForkcastEvent): ExperimentView {
   const next = event.data?.state;
   if (typeof next !== "string") return view;
-  if (event.type === "experiment.state" && next in experimentStateWords)
+  if (event.type === "experiment.state" && Object.hasOwn(experimentStateWords, next))
     return { ...view, state: next as ExperimentState };
-  if (event.type === "timeline.state" && event.timeline_id && next in timelineStateWords)
+  if (event.type === "timeline.state" && event.timeline_id && Object.hasOwn(timelineStateWords, next))
     return {
       ...view,
       timelines: (view.timelines ?? []).map((t) =>

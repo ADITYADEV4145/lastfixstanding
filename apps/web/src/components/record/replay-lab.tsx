@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { CaseResult, ComparisonView, ExperimentView, InvariantId } from "@/api/types";
-import { formatSeconds, joinWords, shortHash } from "@/lib/format";
+import { formatSeconds, joinWords, plural, shortHash } from "@/lib/format";
 import { type Lane, lanesOf } from "@/lib/lanes";
 import { groupByCase, headlineCase } from "@/lib/outcomes";
 import { describeScenario, invariantWords, originWords, verdictWords } from "@/lib/words";
@@ -170,6 +170,8 @@ export function ReplayLab({
     );
 
   const { workload } = row;
+  const described = new Set(cases.map((c) => c.case_id));
+  const undescribed = results.filter((r) => !described.has(r.case_id));
   const lanes = lanesOf(view);
   const trials = [...new Set([...row.byCandidate.values()].flat().map((r) => r.trial))].sort(
     (a, b) => a - b,
@@ -195,7 +197,7 @@ export function ReplayLab({
   const running = !view.decision && !["cancelled", "failed", "inconclusive"].includes(view.state);
 
   return (
-    <div className="grid gap-x-10 gap-y-8 xl:grid-cols-[21rem_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-x-8 gap-y-8 xl:grid-cols-[19rem_minmax(0,1fr)]">
       <div className="hidden xl:block">
         <CaseMatrix
           rows={rows}
@@ -276,7 +278,7 @@ export function ReplayLab({
 
           <div
             key={`${workload.case_id}-${trial}-${plays}`}
-            className="mt-6 border-b border-rule"
+            className="@container mt-6 border-b border-rule"
           >
             {picked.map(({ lane, result }, i) => (
               <LaneResult
@@ -295,6 +297,15 @@ export function ReplayLab({
               This plays back recorded totals. Marks are grouped by answer, because the order in
               which requests finished was not recorded.
             </p>
+            {undescribed.length > 0 && (
+              <p className="flex items-start gap-2 text-sm">
+                <span className="mt-1">
+                  <VerdictGlyph verdict="unknown" />
+                </span>
+                {plural(undescribed.length, "more result")} cannot be replayed, because this record
+                does not describe the case: {[...new Set(undescribed.map((r) => r.case_id))].join(", ")}.
+              </p>
+            )}
           </div>
         </section>
 
