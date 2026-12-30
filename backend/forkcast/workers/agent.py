@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 
 from ..contracts.interfaces import AgentTask, LifecycleProvider, OnLog
 from ..contracts.models import AgentRun, SandboxRef
@@ -55,7 +55,11 @@ def coding_prompt(task: AgentTask, *, app_dir: str, test_command: Sequence[str])
 
 
 class CliCodingAgent:
-    """Runs one coding CLI inside the candidate sandbox."""
+    """Runs one coding CLI inside the candidate sandbox.
+
+    `resolve` completes the options in the sandbox itself, because a connector that admits
+    candidates only cannot be looked up from anywhere else.
+    """
 
     def __init__(
         self,
@@ -65,7 +69,9 @@ class CliCodingAgent:
         *,
         app_dir: str = "demo/lastdrop",
         test_command: Sequence[str] = (".venv/bin/python", "-m", "pytest", "-q"),
+        resolve: Callable[[SandboxRef], Awaitable[CliOptions]] | None = None,
     ) -> None:
+        self._resolve = resolve
         self.adapter: str = adapter
         self._name = adapter
         self._spec = ADAPTERS[adapter]
@@ -76,8 +82,9 @@ class CliCodingAgent:
         self._test_command = tuple(test_command)
 
     async def implement(self, sandbox: SandboxRef, task: AgentTask, on_log: OnLog) -> AgentRun:
+        options = await self._resolve(sandbox) if self._resolve else self._options
         call = Invocation(
-            options=self._options,
+            options=options,
             editable=tuple(_inside(task.spec.allowed_paths, self._app_dir)),
             test_command=self._test_command,
             max_usd=task.max_model_usd if self.metered else None,
@@ -91,7 +98,7 @@ class CliCodingAgent:
             sandbox,
             self._spec.command(call),
             cwd=f"{sandbox.workdir.rstrip('/')}/{self._app_dir}",
-            env=self._spec.environment(self._options),
+            env=self._spec.environment(options),
             stdin=prompt.encode(),
             timeout_s=task.timeout_s,
             max_output_bytes=2_000_000,

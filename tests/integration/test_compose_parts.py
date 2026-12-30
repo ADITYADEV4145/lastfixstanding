@@ -109,13 +109,28 @@ async def test_a_chosen_agent_is_wired_without_being_run(tmp_path: Path) -> None
         parts = composition.engine._parts
         assert parts.agent and parts.agent.adapter == "claude-code"
         assert parts.plan_model and parts.plan_model.model_id == "some-model"
-        with pytest.raises(EngineError, match="costs money"):
-            await composition.engine.plan(
-                PlanRequest(project_id=await project(composition), goal="Do not oversell")
-            )
+        assert await refusal(composition) == "planning_off"
         assert "value-that-stays-private" not in repr(composition)
     finally:
         await composition.close()
+    for allowed, budget, code in (("0.1", 0.0, "planning_budget"), ("0.3", 0.0, "model_budget")):
+        more = {"FORKCAST_PLANNING_USD": allowed}
+        composition = await compose(Settings.from_env({**env, **more}), env)
+        try:
+            assert await refusal(composition, budget) == code
+        finally:
+            await composition.close()
+
+
+async def refusal(composition: Composition, usd: float = 0.0) -> str:
+    body = PlanRequest(
+        project_id=await project(composition),
+        goal="Do not oversell",
+        budget=Budget(max_model_usd=usd),
+    )
+    with pytest.raises(EngineError) as caught:
+        await composition.engine.plan(body)
+    return caught.value.code
 
 
 async def test_a_variable_for_the_agent_has_to_exist(tmp_path: Path) -> None:

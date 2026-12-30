@@ -243,7 +243,8 @@ class FakeSprites:
         assert request.headers["sprites-api-version"] == "2026-12-01"
         path = request.url.path.removeprefix("/v1")
         raw = request.content
-        body = json.loads(raw) if raw else {}
+        written = path.endswith("/fs/write")
+        body = json.loads(raw) if raw and not written else {}
         self.requests.append((request.method, path, body))
         for item in self.planned:
             method, pattern, answer = item
@@ -262,7 +263,18 @@ class FakeSprites:
         name, _, rest = path.removeprefix("/sprites/").partition("/")
         if name not in self.sprites:
             return refusal(404, "not_found")
+        if written:
+            where = Path(self.local(name, request.url.params["path"]))
+            where.write_bytes(raw)
+            where.chmod(int(request.url.params["mode"], 8))
+            return httpx.Response(200, json={})
         return await self.on_sprite(request.method, name, rest, body)
+
+    def local(self, name: str, text: str) -> str:
+        aliases = {**self.aliases, HOME: str(self.home(name))}
+        for documented, local in aliases.items():
+            text = text.replace(documented, local)
+        return text
 
     def on_grants(self, method: str, path: str, body: Any) -> httpx.Response:
         if method == "GET":
@@ -284,6 +296,8 @@ class FakeSprites:
             if method == "PUT":
                 sprite["labels"] = body["labels"]
             return httpx.Response(200, json=self.view(name))
+        if rest == "policy/network" and method == "GET":
+            return httpx.Response(200, json={"rules": sprite.get("policy", [])})
         if rest == "policy/network":
             sprite["policy"] = body["rules"]
             return httpx.Response(200, json=body)
@@ -337,12 +351,8 @@ class FakeSprites:
             process.send_signal(signal.SIGKILL)
 
     async def exec(self, name: str, body: dict[str, Any]) -> httpx.Response:
-        aliases = {**self.aliases, HOME: str(self.home(name))}
-
         def here(text: str) -> str:
-            for documented, local in aliases.items():
-                text = text.replace(documented, local)
-            return text
+            return self.local(name, text)
 
         folder = here(body.get("dir") or HOME)
         Path(folder).mkdir(parents=True, exist_ok=True)

@@ -22,6 +22,35 @@ The issue text is not given to the coding agent.
 1. Nothing is asked when there is no model (`no_plan_model`), or when the model costs money and the request allows none (`model_budget`).
 2. The answer is parsed as the first JSON object found in it, validated, checked for count, and checked for near-duplicates by shared words in title and approach. The duplicate check catches rewording. It does not understand mechanisms, so two different descriptions of one idea can pass.
 3. A bad answer goes back with the problems listed, at most twice. After that the plan fails with `plan_invalid`. There are no built-in hypotheses to fall back on.
+4. Planning happens before the owner approves anything, so the operator allows its cost apart with `FORKCAST_PLANNING_USD`. Where it runs depends on the agent: the built-in one asks from the hub, the other programs in a Sprite of their own, see `docs/CONNECTORS.md`.
+
+## The built-in agent, `forkcast-loop`
+
+It is about 900 lines in `workers/chat.py` and `workers/loop.py`. The controller talks to the model, and the model's tool calls are carried out in the candidate through `lifecycle.exec`, `get_file` and `put_file`. So no sandbox needs the model, a closed network is enough for every one of them, and each request can be counted.
+
+| Tool | What it may do |
+| --- | --- |
+| `list_files`, `read_file` | text files of the application, without `.venv` and `.git` |
+| `write_file`, `edit_file` | only paths that the approved plan allows, with the evaluator's own path rules, up to 60 kB |
+| `run_tests` | the plan's test command, in the candidate. It also runs by itself after an answer that changed a file |
+| `finish` | ends the work, but not while the tests fail |
+
+There is no shell. A refused call goes back to the model as text and counts as part of that answer.
+
+| Limit | Value |
+| --- | --- |
+| requests for each fix | `FORKCAST_LOOP_REQUESTS`, repeated ones included |
+| requests a minute and in 24 hours | `FORKCAST_MODEL_RPM` and `FORKCAST_MODEL_RPD`, kept in a file, so that a restart does not forget them. A plan that could need more than is left is refused before it starts |
+| money | the candidate's share. Before each request its worst case, with `FORKCAST_MODEL_PRICE`, has to fit |
+| time | the agent's limit less 15 s, so that a run that is cut off still has its log |
+
+A busy provider (429, 408, 5xx, no answer) is asked again after the pause it names, or 2, 4, 8 and 16 seconds, for at most 90 seconds at a time. A limit for the day, missing credit or a refused sign-in ends the fix at once with the reason. If the requests run out after a change whose tests pass, the patch is kept and measured. If the tests fail, it is not.
+
+Earlier messages are never edited, and the provider's own fields go back unchanged. Claude and Gemini sign their reasoning and refuse a changed history.
+
+`AgentRun.cost_usd` holds only what the provider reported. An estimate from the configured price is in the notes.
+
+Two kinds of endpoint are spoken: chat completions with tools (OpenRouter, OpenAI, Gemini's compatible route) and Anthropic's Messages. Sources, read December 30, 2026: <https://openrouter.ai/docs/api_reference/errors-and-debugging.md>, <https://openrouter.ai/docs/cookbook/administration/usage-accounting.md>, <https://openrouter.ai/docs/guides/routing/provider-selection.md>, <https://ai.google.dev/gemini-api/docs/openai>, <https://ai.google.dev/gemini-api/docs/generate-content/thought-signatures>, <https://platform.claude.com/docs/en/api/rate-limits>. **It has not talked to a real model yet**, only to a scripted endpoint.
 
 ## Coding agent commands
 
@@ -56,9 +85,9 @@ Sources, read December 30, 2026:
 
 ## Model budget
 
-`Budget.max_model_usd` is split into equal shares, one for planning and one for each candidate the plan allows (`planner.model_share`). The engine puts a candidate's share into `AgentTask.max_model_usd`. For Claude Code it becomes `--max-budget-usd`, and planning is refused when three calls at `max_usd_per_call` do not fit in its share. That cap is checked by the CLI against its own estimate and can be exceeded a little. Codex, Gemini CLI and `MessagesPlanModel` have no such cap here: `MessagesPlanModel` limits output tokens only. Use the provider's own limits for them.
+`Budget.max_model_usd` is split into equal shares, one for planning and one for each candidate the plan allows (`planner.model_share`). The engine puts a candidate's share into `AgentTask.max_model_usd`. For Claude Code it becomes `--max-budget-usd`, and planning is refused when three calls at `max_usd_per_call` do not fit in its share. That cap is checked by the CLI against its own estimate and can be exceeded a little. The built-in agent checks each request before it is sent. Codex, Gemini CLI and `MessagesPlanModel` have no such cap here: `MessagesPlanModel` limits output tokens only. Use the provider's own limits for them.
 
-An adapter whose `metered` is true will not run on a plan with a zero model budget. Set `CliOptions(metered=False)` only for a flat-rate plan.
+An adapter whose `metered` is true will not run on a plan with a zero model budget. `FORKCAST_MODEL_METERED=false` is for a flat-rate plan or a free model, and then only names in `FORKCAST_FREE_MODELS` are accepted.
 
 ## From sandbox to patch
 

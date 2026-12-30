@@ -88,7 +88,9 @@ class SpritesRuntimeFactory:
         lanes = range(self.settings.lanes)
         lane = next((n for n in lanes if (sandbox.name, n) not in self._busy), None)
         if lane is None:
-            raise self.settings.infrastructure_error(f"all {len(lanes)} lanes are in use")
+            raise self.settings.infrastructure_error(
+                f"all {len(lanes)} lanes of {sandbox.name} are in use"
+            )
         self._busy.add((sandbox.name, lane))
         return SpritesRuntime(self, sandbox, authoriser_url, digest, lane)
 
@@ -146,7 +148,9 @@ class SpritesRuntime:
 
     async def kill_and_restart(self) -> None:
         if self._server is None or self._server.done():
-            raise self._settings.infrastructure_error("the application was not running")
+            raise self._settings.infrastructure_error(
+                f"the application on {self._ref.name} was not running"
+            )
         await self._kill()
         await self._launch()
 
@@ -204,9 +208,13 @@ class SpritesRuntime:
         if server.done() or code != 0:
             tail = (await self._lifecycle.exec(self._ref, ["tail", "-c", "2000", log])).stdout
         if code == 5 or b"address already in use" in tail.lower():
-            raise self._settings.infrastructure_error(f"another program holds port {self._port}")
+            raise self._settings.infrastructure_error(
+                f"another program holds port {self._port} on {self._ref.name}"
+            )
         if code == 6:
-            raise self._settings.infrastructure_error("the application's port cannot be checked")
+            raise self._settings.infrastructure_error(
+                f"the application's port on {self._ref.name} cannot be checked"
+            )
         if server.done() or code != 0:
             detail = redact(tail.decode(errors="replace").strip(), 400)
             raise self._settings.application_error(f"the application did not start: {detail}")
@@ -223,7 +231,8 @@ class SpritesRuntime:
                     pass
                 await asyncio.sleep(0.2)
         raise self._settings.infrastructure_error(
-            f"the application runs but {self.base_url} does not answer, check the service grant"
+            f"the application runs on {self._ref.name} but {self.base_url} does not answer the "
+            "hub. Its service or the grant is missing, `doctor --live` tells which"
         )
 
     async def _kill(self) -> None:
@@ -236,7 +245,9 @@ class SpritesRuntime:
         finally:
             server.cancel()
         if not gone:
-            raise self._settings.infrastructure_error("the application could not be killed")
+            raise self._settings.infrastructure_error(
+                f"the application on {self._ref.name} could not be killed"
+            )
 
     async def _kit(self, *arguments: str, timeout_s: float = 45) -> ExecResult:
         return await self._lifecycle.exec(
@@ -251,7 +262,7 @@ class SpritesRuntime:
     def _checked(self, done: ExecResult, what: str) -> bytes:
         if done.exit_code != 0 or done.truncated:
             detail = redact(done.stderr.decode(errors="replace").strip(), 300)
-            text = f"could not {what} (exit {done.exit_code}): {detail}"
+            text = f"could not {what} on {self._ref.name} (exit {done.exit_code}): {detail}"
             raise self._settings.infrastructure_error(text)
         return done.stdout
 

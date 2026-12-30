@@ -26,27 +26,27 @@ from forkcast.workers.adapters import CliOptions
 from forkcast.workers.agent import CliCodingAgent
 
 engine = build_engine(
-    data_dir,                       # forkcast.db, artifacts/ and public/demo.json live here
+    data_dir,  # forkcast.db, artifacts/ and public/demo.json live here
     EngineParts(
-        lifecycle=lifecycle,        # LifecycleProvider; its mode is the engine's mode
-        templates=templates,        # TemplateBuilder
-        evaluator=evaluator,        # Evaluator
+        lifecycle=lifecycle,  # LifecycleProvider; its mode is the engine's mode
+        templates=templates,  # TemplateBuilder
+        evaluator=evaluator,  # Evaluator
         profile=lastdrop_profile(fixture_digest=..., lockfile_digest=...),
-        plan_model=None,            # CliPlanModel(adapter, CliOptions(...), max_usd_per_call=...)
-                                    # or MessagesPlanModel(base_url, model, headers=...)
-        agent=None,                 # CliCodingAgent(adapter, lifecycle, CliOptions(...))
-        issues=None,                # IssueSource
-        memory=None,                # FailureMemory; None means LocalFailureMemory
-        capabilities=None,          # async () -> list[Capability]
-        requirements=None,          # async (Project) -> list[ApprovedRequirement]
-        exporter=None,              # async (ExperimentView, [(ArtifactRef, bytes)]) -> receipts
+        plan_model=None,  # CliPlanModel(adapter, CliOptions(...), max_usd_per_call=...)
+        # or MessagesPlanModel(base_url, model, headers=...)
+        agent=None,  # CliCodingAgent(adapter, lifecycle, CliOptions(...))
+        issues=None,  # IssueSource
+        memory=None,  # FailureMemory; None means LocalFailureMemory
+        capabilities=None,  # async () -> list[Capability]
+        requirements=None,  # async (Project) -> list[ApprovedRequirement]
+        exporter=None,  # async (ExperimentView, [(ArtifactRef, bytes)]) -> receipts
         config=EngineConfig(),
     ),
-    store=None,                     # Store(path), when another part shares the database
+    store=None,  # Store(path), when another part shares the database
 )
-await engine.start()                # settles interrupted work; `run` answers 503 before this
+await engine.start()  # settles interrupted work; `run` answers 503 before this
 app = create_app(engine, auth, web_dir=...)
-await engine.close()                # stops runs, cleans up, releases the database
+await engine.close()  # stops runs, cleans up, releases the database
 ```
 
 `create_app` has no lifespan hook, so the entry point has to call `start` and `close` on the server's own event loop.

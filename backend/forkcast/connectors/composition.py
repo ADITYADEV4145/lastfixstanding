@@ -10,6 +10,7 @@ import httpx
 
 from ..contracts.interfaces import FailureMemory, IssueSource
 from ..contracts.models import Capability, ConnectionState, ConnectorEvidence, ExecutionMode
+from ..settings import REPO_ROOT
 from .box import BoxExporter, BoxFolder
 from .deepgram import Transcriber
 from .gateway import ConnectorFinder, GatewayClient, Provider
@@ -26,7 +27,7 @@ INDEX_PATH_MISSING = "Set FORKCAST_PINECONE_INDEX_PATH. See docs/CONNECTORS.md."
 class ConnectorConfig:
     """Names, ids and routes. There is no secret here, because the gateway adds credentials."""
 
-    state_dir: Path = Path("var/connectors")
+    state_dir: Path = REPO_ROOT / "var" / "sprites" / "connectors"
     sprite_env: str = "sprite-env"
     github_repo: str | None = None
     local_issue: Path | None = None
@@ -38,12 +39,15 @@ class ConnectorConfig:
     pinecone_detail: str = NOT_SET_UP
     deepgram: bool = False
     model_kind: ModelKind | None = None
+    # True when the connector admits `fcx-cand-` only, so that this Sprite is meant to be refused.
+    model_for_candidates: bool = False
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> ConnectorConfig:
         """Reads these variables. All are optional, and an empty one counts as not set.
 
-        FORKCAST_CONNECTOR_STATE_DIR     where the requirements review is kept
+        FORKCAST_CONNECTOR_STATE_DIR     where the requirements review is kept,
+                                         by default beside the database of sprites mode
         FORKCAST_SPRITE_ENV              the `sprite-env` program, if not on the PATH
         FORKCAST_GITHUB_REPO             the one approved repository, `owner/name`
         FORKCAST_LOCAL_ISSUE             a Markdown issue, for use outside Sprites only
@@ -59,7 +63,7 @@ class ConnectorConfig:
         FORKCAST_PINECONE_EMBED_PATH     default `embed`
         FORKCAST_PINECONE_MIN_SCORE      default `0`
         FORKCAST_DEEPGRAM                `on` to allow transcription
-        FORKCAST_MODEL_KIND              `claude`, `codex` or `gemini`
+        FORKCAST_MODEL_KIND              `claude`, `codex`, `gemini`, `openai` or `openrouter`
         """
         source = os.environ if env is None else env
 
@@ -68,7 +72,7 @@ class ConnectorConfig:
 
         kind = get("MODEL_KIND")
         if kind is not None and kind not in KINDS:
-            raise ValueError("FORKCAST_MODEL_KIND has to be claude, codex or gemini")
+            raise ValueError(f"FORKCAST_MODEL_KIND has to be one of {', '.join(KINDS)}")
         local = get("LOCAL_ISSUE")
         index, index_path = get("PINECONE_INDEX"), get("PINECONE_INDEX_PATH")
         pinecone = None
@@ -84,7 +88,10 @@ class ConnectorConfig:
                 min_score=float(get("PINECONE_MIN_SCORE") or usual.min_score),
             )
         return cls(
-            state_dir=Path(get("CONNECTOR_STATE_DIR") or "var/connectors"),
+            state_dir=Path(
+                get("CONNECTOR_STATE_DIR")
+                or Path(get("DATA_DIR") or REPO_ROOT / "var") / "sprites" / "connectors"
+            ),
             sprite_env=get("SPRITE_ENV") or "sprite-env",
             github_repo=get("GITHUB_REPO"),
             local_issue=Path(local) if local else None,
@@ -188,6 +195,9 @@ def build_connectors(
         if config.model_kind is None:
             return Capability(name="model", state=ConnectionState.NOT_CONFIGURED, detail=NOT_SET_UP)
         found = await model.discover(config.model_kind)
+        if config.model_for_candidates and found.match == "restricted":
+            detail = "Closed to this Sprite, as intended. Candidates find it for themselves."
+            return Capability(name="model", state=ConnectionState.NOT_CONFIGURED, detail=detail)
         return Capability(
             name="model", state=found.state, detail=f"{config.model_kind}: {found.detail}"[:300]
         )

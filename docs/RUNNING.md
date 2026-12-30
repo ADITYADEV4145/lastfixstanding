@@ -93,31 +93,39 @@ export FORKCAST_MODE=local
 export FORKCAST_CODING_AGENT=claude-code
 export FORKCAST_MODEL=the-model-you-want
 export FORKCAST_AGENT_ENV=NAME_OF_THE_KEY_VARIABLE
+export FORKCAST_PLANNING_USD=0.30
 export FORKCAST_MAX_MODEL_USD=1
 uv run python -m forkcast doctor
 ```
 
+The built-in agent works here too, and its model never touches your files except through its own few tools. Load one of the files in `infrastructure/models/` and name the variable that holds the key in `FORKCAST_AGENT_ENV`. The tests it runs are still written by a model and run as you.
+
 - The agent's program has to be installed. It starts with an empty home folder, so a saved sign-in is not found.
 - `FORKCAST_AGENT_ENV` holds names, not values. Those variables are handed to the planner's and the agent's program, and to nothing else. Behind a proxy, add its variables here too.
 - `FORKCAST_MAX_MODEL_USD` is the most that any plan may ask for. It is 0 until you set it, and a plan needs its own limit as well: `--model-usd` in the terminal, or the field on the page.
-- With a flat-rate plan set `FORKCAST_MODEL_METERED=false`.
+- With a flat-rate plan or a free model set `FORKCAST_MODEL_METERED=false` and list the model in `FORKCAST_FREE_MODELS`. Any other model is refused then.
 - The planner uses the agent's program unless you set `FORKCAST_PLANNER`. One planning call may cost `FORKCAST_PLANNER_CALL_USD`, and three calls have to fit into the plan's share for planning.
 
 ## The hub on Fly.io
 
-Not done yet, so this is the intended order, not a record. `docs/SPRITES_RUNBOOK.md` has the account side.
+`docs/LIVE_RUN.md` has every step with its cost and what to do when it fails. It has not been done yet. In short:
 
-1. Run `infrastructure/smoke.py`, then `infrastructure/sprites_admin.py setup`. Both print their plan first and need `--yes`.
-2. The setup copies the commit and installs the packages. It does **not** copy the pages, because the build is not in git. Build them, then put `apps/web/out` in the same place on the Sprite.
-3. Make a passphrase on your own machine and keep it there. Only the hash goes to the hub.
-4. Give the setup this start command. It runs in the checkout on the Sprite and already has `FORKCAST_MODE` and the token file:
+```
+export FLY_ORG=YOUR-ORG
+uv run python infrastructure/sprites_admin.py setup --repo OWNER/NAME --model NAME --yes
+uv run python infrastructure/sprites_admin.py on-hub doctor --live --yes
+uv run python infrastructure/sprites_admin.py on-hub calibrate --yes
+```
 
-   ```
-   FORKCAST_OWNER_PASSPHRASE_SHA256=HASH FORKCAST_MAX_SANDBOXES=2 exec .venv/bin/python -m forkcast serve
-   ```
+After that everything happens in the browser. A run on the hub takes two sandboxes and 2400 seconds unless the plan says otherwise.
 
-   Sprites mode listens on `0.0.0.0:8080` and marks its cookie as secure. Add the coding agent and the model budget when they are decided.
-5. On the Sprite, run `.venv/bin/python -m forkcast doctor --mode sprites`.
+| Command | What it does |
+| --- | --- |
+| `doctor --live` | on the hub: tries token and connectors, and stops before anything costs credit |
+| `doctor --live --yes` | the same, then the model, a fork, the network rules, the authoriser, one case and its database. It stops at the first failure and says what to do |
+| `python -m forkcast.compose.calibrate --yes` | measures the unchanged shop once and projects a full run. No model |
+
+**Planning costs something before anyone approves anything.** It asks the model, and with a program such as Claude Code it also makes a Sprite. So it is off until the operator sets `FORKCAST_PLANNING_USD`, the most that one plan may cost. Use 0 for a free model. `doctor` shows it as `planning budget`. This is separate from `FORKCAST_MAX_MODEL_USD`, which is the ceiling for the whole experiment.
 
 ### A hub that only shows a recorded run
 
@@ -155,6 +163,8 @@ It writes the recorded patches to a folder and prints the command for the evalua
 | "The evaluator or setup changed since approval" | plan and approve again |
 | "GitHub is not connected. The only issue here is number 1" | import issue 1 |
 | The baseline is inconclusive, or many "infrastructure" results | the machine is overloaded. Close other work or use `--trials 1` |
+| "This may take N model requests, and M are left" | the limit for 24 hours is too low for this plan. Take one fix, wait, or lower `FORKCAST_LOOP_REQUESTS` |
+| "AgentRun.adapter ... does not list" | the contract does not know the built-in agent yet, so its runs could not be saved |
 | The run ended at its time limit | raise the seconds in the plan. `FORKCAST_MAX_RUN_SECONDS` is the ceiling |
 
 Stopping the server with Ctrl-C or SIGTERM ends a running experiment, removes its sandboxes and records why. If the process is killed instead, the next start does the same clean-up.

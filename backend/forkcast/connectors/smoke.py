@@ -216,10 +216,8 @@ async def _check(args: argparse.Namespace, say: Say) -> None:
         kind = args.kind or config.model_kind
         if kind is None:
             raise _missing("--kind or FORKCAST_MODEL_KIND")
-        endpoint = await parts.model.model_endpoint(kind)
-        say(f"{endpoint.kind} through {endpoint.connector}, needs {', '.join(endpoint.env)}")
-        if not endpoint.confirmed:
-            say("Fly.io's pages do not confirm this base URL. Watch the first call.")
+        found = await parts.model.find(kind)
+        say(f"{kind} through the connector {found.name}")
         await parts.model.test(kind)
 
 

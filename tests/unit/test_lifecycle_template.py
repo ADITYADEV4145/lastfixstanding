@@ -195,7 +195,7 @@ async def test_mocked_sprites_build_a_closed_template_and_run_the_application(
     assert address == "http://authoriser--forkcast-hub.sprite.internal"
     runtime = await factory.open(fork, address)
     assert runtime.source_tree_sha256 == await builder.tree_digest(fork)
-    with pytest.raises(InfrastructureError, match="lanes are in use"):
+    with pytest.raises(InfrastructureError, match="are in use"):
         await factory.open(fork, address)
     await runtime.start(initial_stock=3, server_workers=2)
     assert set(asked) == {f"lastdrop--{fork.name}.sprite.internal"}

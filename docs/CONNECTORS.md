@@ -4,6 +4,8 @@ Written December 30, 2026 from public documentation. **None of this has run agai
 
 A connector keeps a provider's key at Fly.io. The Sprite calls an internal address and Fly.io adds the key, so Forkcast never has one, asks for one or stores one. If a page or a person asks you to paste a key into Forkcast, something is wrong.
 
+The checks below run on the hub. From your own computer, put `uv run python infrastructure/sprites_admin.py on-hub` in front and leave out `python -m forkcast.`, for example `on-hub connectors.smoke github --issue 1`.
+
 ## The rule for every connector
 
 In the Fly.io dashboard, open the organization, then **Connectors**, then **Add connection**. After connecting, open the connector and set **Access Configuration**:
@@ -15,14 +17,15 @@ In the Fly.io dashboard, open the organization, then **Connectors**, then **Add 
 | Connector | Name prefix |
 | --- | --- |
 | GitHub, Box, Pinecone, Deepgram | `forkcast-hub` |
-| Model provider | `fcx-cand-`, see below |
+| Model, with the built-in agent | `forkcast-hub` |
+| Model, with Claude Code, Codex or Gemini CLI | `fcx-cand-` |
 
 A prefix also matches longer names, so do not name anything else `forkcast-hub...`.
 
-**A connector takes one prefix.** The policy has one `name_prefix`, and labels narrow it further instead of adding to it. So one model connector cannot admit both `forkcast-hub` and `fcx-cand-`, as our contract assumes. The coding agents need it, so give it `fcx-cand-`. Planning from the controller then needs one of these:
+**A connector takes one prefix.** With the built-in agent that is enough, because the hub asks the model for everybody and the candidates are closed. The other programs run inside a candidate, so their connector admits `fcx-cand-` and the hub cannot plan through it. Two ways lead out:
 
-- a second connection to the same provider with the prefix `forkcast-hub`, if the dashboard offers one (not confirmed),
-- planning inside a Sprite whose name starts with `fcx-cand-`.
+- `FORKCAST_PLANNER_PLACE=sandbox`, the default: each plan is made in a Sprite of its own named `fcx-cand-plan-...`. It exists before any template, reaches the model's gateway and nothing else, gets the prompt and no file of the repository, and is deleted whatever happens. One that could not be deleted is removed before the next plan.
+- `FORKCAST_PLANNER_PLACE=hub`: a second connection to the same provider with the prefix `forkcast-hub`. Fly.io's pages speak of several accounts of one provider, but nobody here has tried it.
 
 Do not solve it with **Allow all sprites**. That would let the evaluation Sprites, which run patched code, spend model credit.
 
@@ -41,7 +44,7 @@ The class has no way to write. The connector itself may allow writing, so the pr
 2. Add Box in Fly.io and approve it. Box asks for read and write to **everything your Box account can reach**, not one folder. A separate free Box account with only this folder is the safest choice.
 3. Set the prefix to `forkcast-hub`.
 4. Set `FORKCAST_BOX_FOLDER_ID` and `FORKCAST_BOX_REQUIREMENTS_FILE_ID`. Both are the numbers in the item's Box address. The root folder is refused.
-5. Check reading: `python -m forkcast.connectors.smoke box`. Then writing: add `--yes`. That makes one new folder with one small file and reads it back.
+5. Check reading: `python -m forkcast.connectors.smoke box`, on the hub. Then writing: add `--yes`. That makes one new folder with one small file and reads it back.
 6. Review the requirements: `python -m forkcast.connectors.review show`, then `approve --digest DIGEST --by YOUR_NAME`.
 
 Until step 6, plans are made without the file and the interface says so. If the file changes later, planning stops until it is reviewed again.
@@ -83,17 +86,58 @@ Every failure is also kept locally. If Pinecone does not answer within 15 second
 
 Off unless `FORKCAST_DEEPGRAM=on`. It takes one PCM WAV clip of at most a minute and 8 MB. **Saving the key and each connection test in Fly.io's dashboard transcribes an 18-second sample that Deepgram bills.** So does each transcription. There is no screen for it. A transcript is only text and still needs an ordinary plan and approval.
 
-## Model for the coding agent
+## Model
 
-Pick one, set `FORKCAST_MODEL_KIND` to `claude`, `codex` or `gemini`, and check with `python -m forkcast.connectors.smoke model`. That lists models and uses no tokens. It works on the controller only if the connector admits the controller.
+One command chooses everything: `sprites_admin.py setup --model NAME`. The names are the files in `infrastructure/models/`, and each file is the complete set of variables with its limits explained.
 
-| Kind | Connector | What the CLI is given | Cost |
+| Name | Program | Connector | Prefix |
 | --- | --- | --- | --- |
-| `claude` | Claude with linked billing, else an Anthropic key | `ANTHROPIC_BASE_URL`, and a placeholder `ANTHROPIC_API_KEY` | Anthropic bills your Claude organization. Needs prepaid credit. Set the cap on Claude's approval page |
-| `codex` | Codex on a ChatGPT plan, else an OpenAI key | a `sprites` provider through `--config`, and a placeholder `OPENAI_API_KEY` | your ChatGPT plan's limits, or your OpenAI project |
-| `gemini` | Gemini | `GOOGLE_GEMINI_BASE_URL`, and a placeholder `GEMINI_API_KEY` | your Google project |
+| `openrouter-free` | built in | OpenRouter, own free key | `forkcast-hub` |
+| `gemini-free` | built in | Gemini, own free key | `forkcast-hub` |
+| `claude` | built in | Anthropic key, or Claude with linked billing | `forkcast-hub` |
+| `claude-code` | Claude Code | the same | `fcx-cand-` |
+| `codex-plan` | Codex | Codex, signed in with ChatGPT | `fcx-cand-` |
 
-If only candidates are admitted, run `lookup_command(...)` inside one and give its output to `endpoint_from_lookup(...)`.
+`FORKCAST_MODEL_KIND=openai` works with the built-in agent and with Codex too, and has no ready file.
+
+### Which one to take
+
+Read on December 30, 2026. Some pages were stored copies from November and December.
+
+| | Cost | Documented limits | For one run | Risk of a stop halfway |
+| --- | --- | --- | --- | --- |
+| Claude Haiku 5.5, built-in agent | [$0.10 and $0.50](https://platform.claude.com/docs/en/about-claude/pricing) for a million tokens read and written. Estimated 5 to 10 cents a run, at most the 50 cents of its plan | [4,000 requests a minute](https://platform.claude.com/docs/en/api/rate-limits) on the Start tier. New organizations may start lower | at most 54 requests | low |
+| OpenRouter, a `:free` model | nothing | [20 a minute, 50 a day](https://openrouter.ai/docs/api_reference/limits.md), 1,000 a day once 10 credits were ever bought | at most 34 requests, so one full run a day | middle. Free providers are often busy, and a free model can disappear |
+| Gemini 3.5 Flash-Lite, free key | nothing, and [Google uses the prompts](https://ai.google.dev/gemini-api/docs/pricing) to improve its products | Google [publishes no numbers](https://ai.google.dev/gemini-api/docs/rate-limits.md.txt) and shows them in AI Studio. [Others report](https://www.scriptbyai.com/gemini-api-free-tier-limits/) 10 to 15 a minute and 500 a day | at most 44 | middle. A small model, so the patches may be weaker |
+| Gemini 3.8 Flash, free key | the same | reported 5 a minute and 20 a day | needs `FORKCAST_LOOP_REQUESTS=7` and leaves no second run | high |
+| Codex on ChatGPT Plus | the plan | [an estimated 15 to 180 messages in five hours](https://learn.chatgpt.com/docs/pricing.md), by model, and weekly limits | not countable from here | middle. No page confirms the connector's route |
+| Claude Code with Console credit | Sonnet 5.6, [$2 and $10](https://platform.claude.com/docs/en/about-claude/pricing). Estimated $1 to $3 | as above | its own choice, up to 60 turns a fix | low |
+
+**Recommendation.** Use the built-in agent. With a few dollars of prepaid Claude credit, take `claude`: nothing about it is likely to stop a run. If it has to be free, take `openrouter-free` and keep `gemini-free` ready, since a change is one command.
+
+How many requests a fix needs is an estimate. The shop has five Python files, about 9,000 characters, and all of them are in the first question, so an answer that writes the files, one repair and a closing word are three to eight requests. The limit is 15 to 25, by choice. In our scripted test two were enough, which only shows the machinery.
+
+### What keeps a free model free
+
+- With `FORKCAST_MODEL_METERED=false`, a model that is not in `FORKCAST_FREE_MODELS` is refused at start, the planner's too. So is a missing name.
+- For OpenRouter, a name without `:free` is refused, and each request forbids every provider with a price above zero. If an answer still reports a cost, everything stops.
+- Claude Code gets the same name for its small background tasks, which otherwise go to a Claude model.
+- For Gemini nothing on our side can tell a free project from one with billing. Use a project without a billing account.
+- A key with a spending limit of zero at the provider is one more lock.
+
+### OpenRouter and the other programs
+
+| Program | With OpenRouter |
+| --- | --- |
+| Claude Code | possible through its Anthropic address, `FORKCAST_MODEL_KIND=openrouter`. OpenRouter [guarantees it for Anthropic's own models only](https://openrouter.ai/docs/cookbook/coding-agents/claude-code-integration.md) |
+| Codex | possible as a [provider of its own](https://openrouter.ai/docs/cookbook/coding-agents/codex-cli.md). With models that are not OpenAI's it warns about missing details |
+| Gemini CLI | not possible |
+
+Both make requests nobody here can count, so they do not fit into 50 a day. Fly.io's pages do not say whether its OpenRouter connector passes on the two routes they need.
+
+### Check it
+
+`on-hub connectors.smoke model` lists models and uses no tokens. `on-hub doctor --live --yes` asks the model one question and wants a tool call back, because the built-in agent works with nothing else.
 
 ## WorkOS
 
@@ -130,9 +174,11 @@ Not built. It is a sign-in service that would be added to the API directly, not 
 | Whether Box serves its other routes under `2.0` for every account type | `FORKCAST_BOX_API_PATH`, `FORKCAST_BOX_UPLOAD_PATH` |
 | Where `access_reason` stands, and what the program's exit code is when nothing is connected | Reads the reason in both places, trusts the exit code only for `connected` |
 | Whether the provider part of the address is exactly `github`, `box`, `pinecone`, `deepgram` | It has to contain that word, or the lookup is refused |
-| Base address and route for Codex on a ChatGPT plan and for Gemini | Used as given, `confirmed` is false on the endpoint, and there is no free test for the first |
-| Whether one provider can be connected twice, with two prefixes | See the rule above |
+| Base address and route for Codex on a ChatGPT plan and for Gemini CLI | Used as given, `confirmed` is false on the endpoint, and there is no free test for the first |
+| Whether Fly.io's list of connectors has Gemini. Its pages that could be read do not name it, but public entries describe using it | `doctor --live` says `none` for a connector that does not exist. A Custom API connector would then need `FORKCAST_MODEL_PATH` |
+| The chat routes below the OpenRouter and Gemini addresses | `v1/chat/completions` and `v1beta/openai/chat/completions`, or `FORKCAST_MODEL_PATH` |
+| Whether one provider can be connected twice, with two prefixes. The lookup's page mentions several matching accounts | Not needed with the built-in agent |
 | Whether a Sprite with deny-all network rules still reaches the gateway | See the same line in `docs/SPRITES_RUNBOOK.md` |
 | Free limits of Pinecone's Starter plan | Look at Pinecone's pricing page before heavy use |
 
-Several of Fly.io's repositories on GitHub could not be read, because the reading service had reached its limit for that site.
+Several repositories on GitHub, among them public entries that use a Gemini connector, could not be read, because the reading service had reached its limit for that site.

@@ -3,33 +3,29 @@
 from __future__ import annotations
 
 import asyncio
-import logging
 import os
-import shutil
 import subprocess
 import sys
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from urllib.parse import urlsplit
 
-from ..connectors import ConnectorConfig, ConnectorError, build_connectors
-from ..connectors.model import ModelKind
+from ..connectors import ConnectorConfig, build_connectors
 from ..contracts.interfaces import (
-    CodingAgent,
     EngineError,
     Evaluator,
     FailureMemory,
     IssueSource,
     LifecycleProvider,
-    PlanModel,
     TemplateBuilder,
 )
 from ..contracts.models import (
+    TERMINAL_EXPERIMENT_STATES,
     Capability,
     ConnectionState,
     ConnectorEvidence,
     ExecutionMode,
+    ExperimentState,
     ExperimentView,
     PlanRequest,
 )
@@ -55,23 +51,16 @@ from ..orchestrator.engine import (
     RequirementProvider,
 )
 from ..orchestrator.store import Store
-from ..planner.models import CliPlanModel, MessagesPlanModel
+from ..planner.planner import MAX_REPAIRS
 from ..planner.profile import lastdrop_profile
 from ..rehearsal import Fixes, IssueFile, RehearsalAgent, RehearsalPlanModel
 from ..settings import REPO_ROOT, Mode, Settings
-from ..workers.adapters import ADAPTERS, CliOptions
-from ..workers.agent import CliCodingAgent
+from ..workers.chat import RequestLog
+from .awake import Awake
+from .minds import Minds, SetupError, local_minds, model_hosts, sandbox_rules, sprites_minds
 
-log = logging.getLogger("forkcast.compose")
-MODEL_KINDS: Mapping[str, ModelKind] = {
-    "claude-code": "claude",
-    "codex": "codex",
-    "gemini-cli": "gemini",
-}
-
-
-class SetupError(Exception):
-    """Something this mode needs is missing. The message is safe to show."""
+# A plan usually takes one request. The rest is for a repair and a busy provider.
+PLANNING_REQUESTS = 4
 
 
 Closer = Callable[[], Awaitable[None]]
@@ -99,9 +88,21 @@ class Composition:
 class LimitedEngine(ForkcastEngine):
     """Refuses a plan that asks for more than the operator of this installation allows."""
 
-    def __init__(self, store: Store, data_dir: Path, parts: EngineParts, limits: Settings) -> None:
+    def __init__(
+        self,
+        store: Store,
+        data_dir: Path,
+        parts: EngineParts,
+        limits: Settings,
+        *,
+        requests: RequestLog | None = None,
+        awake: Awake | None = None,
+    ) -> None:
         super().__init__(store, data_dir, parts)
         self._limits = limits
+        self._requests = requests
+        self._awake = awake
+        self._plan_model = parts.plan_model
 
     async def plan(self, body: PlanRequest) -> ExperimentView:
         budget, limits = body.budget, self._limits
@@ -119,16 +120,62 @@ class LimitedEngine(ForkcastEngine):
                 "The operator can change FORKCAST_MAX_SANDBOXES.",
                 422,
             )
+        if limits.planner != "none" and self._plan_model is not None:
+            self._check_planning()
+            self._check_requests(PLANNING_REQUESTS, budget.max_candidates)
+        if self._awake is not None:
+            await self._awake.hold()
         return await super().plan(body)
 
+    async def run(self, experiment_id: str, idempotency_key: str) -> ExperimentView:
+        before = await self.get(experiment_id)
+        if before.state is ExperimentState.APPROVED and self._requests is not None:
+            self._check_requests(0, len(before.spec.hypotheses))
+        view = await super().run(experiment_id, idempotency_key)
+        if self._awake is not None:
+            self._awake.follow(lambda: self._busy(experiment_id))
+        return view
 
-@dataclass(frozen=True, slots=True)
-class _Route:
-    """How a coding agent's program reaches its model. `env` may hold a key, so it has no repr."""
+    async def close(self) -> None:
+        if self._awake is not None:
+            await self._awake.close()
+        await super().close()
 
-    base_url: str | None = None
-    env: Mapping[str, str] = field(default_factory=dict, repr=False)
-    extra_args: tuple[str, ...] = ()
+    async def _busy(self, experiment_id: str) -> bool:
+        return (await self.get(experiment_id)).state not in TERMINAL_EXPERIMENT_STATES
+
+    def _check_planning(self) -> None:
+        """The model is asked before anyone approved anything, so the operator allows it apart."""
+        allowed = self._limits.planning_usd
+        if allowed is None:
+            raise EngineError(
+                "planning_off",
+                "Making a plan asks a model before you approve anything. "
+                "The operator has to allow that with FORKCAST_PLANNING_USD.",
+                409,
+            )
+        if not getattr(self._plan_model, "metered", True):
+            return
+        most = (getattr(self._plan_model, "max_usd_per_call", None) or 0.0) * (MAX_REPAIRS + 1)
+        if allowed <= 0 or most > allowed + 1e-9:
+            raise EngineError(
+                "planning_budget",
+                f"Making this plan may cost up to ${most:.2f}, and ${allowed:g} is allowed. "
+                "The operator can change FORKCAST_PLANNING_USD.",
+                422,
+            )
+
+    def _check_requests(self, planning: int, candidates: int) -> None:
+        left = self._requests.left_today if self._requests else None
+        needed = planning + candidates * self._limits.loop_requests
+        if left is not None and needed > left:
+            raise EngineError(
+                "request_limit",
+                f"This may take {needed} model requests, and {left} are left of the "
+                f"{self._limits.model_rpd} for 24 hours. Use fewer fixes, lower "
+                "FORKCAST_LOOP_REQUESTS, or wait.",
+                409,
+            )
 
 
 @dataclass(slots=True)
@@ -139,7 +186,8 @@ class _Place:
     templates: TemplateBuilder
     evaluator: Evaluator
     capabilities: CapabilityProvider
-    route: _Route | None = None
+    minds: Minds
+    awake: Awake | None = None
     issues: IssueSource | None = None
     memory: FailureMemory | None = None
     requirements: RequirementProvider | None = None
@@ -173,7 +221,7 @@ def open_records(settings: Settings) -> ForkcastEngine:
 
 def _engine(settings: Settings, store: Store, place: _Place, commit: str) -> ForkcastEngine:
     fixture = HarnessAssets().fixture()
-    planner, agent = _minds(settings, place)
+    minds = place.minds
     parts = EngineParts(
         lifecycle=place.lifecycle,
         templates=place.templates,
@@ -184,8 +232,8 @@ def _engine(settings: Settings, store: Store, place: _Place, commit: str) -> For
             lockfile_digest=lockfile_digest(REPO_ROOT, commit),
             trials=settings.trials,
         ),
-        plan_model=planner,
-        agent=agent,
+        plan_model=minds.planner,
+        agent=minds.agent,
         issues=place.issues,
         memory=place.memory,
         capabilities=place.capabilities,
@@ -195,7 +243,9 @@ def _engine(settings: Settings, store: Store, place: _Place, commit: str) -> For
             wall_clock_cap_s=settings.max_run_seconds, worker_cap_s=settings.max_agent_seconds
         ),
     )
-    return LimitedEngine(store, settings.data_dir, parts, settings)
+    return LimitedEngine(
+        store, settings.data_dir, parts, settings, requests=minds.requests, awake=place.awake
+    )
 
 
 def _local(settings: Settings, env: Mapping[str, str]) -> _Place:
@@ -212,7 +262,9 @@ def _local(settings: Settings, env: Mapping[str, str]) -> _Place:
         templates=local_templates(lifecycle, env=env),
         evaluator=evaluator,
         capabilities=_local_capabilities(settings),
-        route=_Route(settings.model_base_url, {name: env[name] for name in settings.agent_env}),
+        minds=_rehearsal(settings, lifecycle)
+        if settings.mode is Mode.REHEARSAL
+        else local_minds(settings, lifecycle, env),
         issues=IssueFile(settings.issue_file),
         closers=[evaluator.close],
     )
@@ -221,15 +273,19 @@ def _local(settings: Settings, env: Mapping[str, str]) -> _Place:
 async def _sprites(settings: Settings, env: Mapping[str, str], store: Store) -> _Place:
     try:
         config = SpritesApiConfig.from_env(env)
-        wanted = replace(
-            ConnectorConfig.from_env(env),
-            state_dir=settings.data_dir / "connectors",
-            model_kind=MODEL_KINDS.get(settings.coding_agent),
-        )
-    except (OSError, ValueError) as exc:
+        wanted = ConnectorConfig.from_env(env)
+    except ValueError as exc:
         raise SetupError(f"The settings for Sprites are not usable: {exc}") from exc
-    if config.token is None and "FORKCAST_SPRITES_BASE_URL" not in env:
+    if config.token is None and not env.get("FORKCAST_SPRITES_BASE_URL"):
         raise SetupError("Sprites mode needs FORKCAST_SPRITES_TOKEN_FILE. See docs/RUNNING.md.")
+    if not env.get("FORKCAST_CONNECTOR_STATE_DIR"):
+        wanted = replace(wanted, state_dir=settings.data_dir / "connectors")
+    in_candidates = bool(model_hosts(settings))
+    wanted = replace(
+        wanted,
+        model_kind=settings.provider,
+        model_for_candidates=in_candidates and settings.planner_place == "sandbox",
+    )
 
     def record(evidence: ConnectorEvidence) -> None:
         with store.tx() as tx:
@@ -239,18 +295,10 @@ async def _sprites(settings: Settings, env: Mapping[str, str], store: Store) -> 
     connected = build_connectors(
         wanted, record=record, local_memory=LocalFailureMemory(store, mode), mode=mode
     )
-    route = None
-    if wanted.model_kind is not None:
-        try:
-            endpoint = await connected.model.model_endpoint(wanted.model_kind)
-            route = _Route(endpoint.base_url, endpoint.env, endpoint.extra_args)
-        except ConnectorError as exc:
-            # The public page has to work even when no experiment can.
-            log.warning("no coding agent: %s", exc.message)
-    host = urlsplit(route.base_url or "").hostname if route else None
-
     api = SpritesApi(config)
-    lifecycle = SpritesLifecycle(api, settings.data_dir / "sprites-ledger.json")
+    lifecycle = SpritesLifecycle(
+        api, settings.data_dir / "sprites-ledger.json", sandbox_rules(settings)
+    )
     evaluator = sprites_evaluator(lifecycle)
 
     async def capabilities() -> list[Capability]:
@@ -263,10 +311,13 @@ async def _sprites(settings: Settings, env: Mapping[str, str], store: Store) -> 
 
     return _Place(
         lifecycle=lifecycle,
-        templates=sprites_templates(lifecycle, model_hosts=[host] if host else []),
+        templates=sprites_templates(
+            lifecycle, model_hosts=model_hosts(settings), internal_hosts=settings.internal_hosts
+        ),
         evaluator=evaluator,
         capabilities=capabilities,
-        route=route,
+        minds=sprites_minds(settings, lifecycle, connected.model, record),
+        awake=Awake(wanted.sprite_env),
         issues=connected.issues,
         memory=connected.memory,
         requirements=connected.requirements,
@@ -275,38 +326,9 @@ async def _sprites(settings: Settings, env: Mapping[str, str], store: Store) -> 
     )
 
 
-def _minds(settings: Settings, place: _Place) -> tuple[PlanModel | None, CodingAgent | None]:
-    """The planner and the coding agent. What was not chosen stays None and is never imitated."""
-    if settings.mode is Mode.REHEARSAL:
-        fixes = Fixes(settings.rehearsal_set)
-        return RehearsalPlanModel(fixes), RehearsalAgent(place.lifecycle, fixes)
-    route = place.route
-    if route is None:
-        return None, None
-    wanted = settings.planner_model or settings.model
-    planner: PlanModel | None = None
-    agent: CodingAgent | None = None
-    if settings.coding_agent != "none":
-        name = settings.coding_agent
-        options = CliOptions(
-            model=settings.model,
-            # On Sprites the connector's own settings already hold the address.
-            base_url=route.base_url if settings.mode is Mode.LOCAL else None,
-            # A local sandbox has a short PATH, so the program is named by its full path there.
-            executable=shutil.which(ADAPTERS[name].executable)
-            if settings.mode is Mode.LOCAL
-            else None,
-            env=dict(route.env),
-            extra_args=route.extra_args,
-            metered=settings.model_metered,
-        )
-        agent = CliCodingAgent(name, place.lifecycle, options)
-        if settings.planner == "cli":
-            limit = settings.planner_call_usd if settings.model_metered else None
-            planner = CliPlanModel(name, replace(options, model=wanted), max_usd_per_call=limit)
-    if settings.planner == "messages" and route.base_url and wanted:
-        planner = MessagesPlanModel(route.base_url, wanted)
-    return planner, agent
+def _rehearsal(settings: Settings, lifecycle: LifecycleProvider) -> Minds:
+    fixes = Fixes(settings.rehearsal_set)
+    return Minds(RehearsalPlanModel(fixes), RehearsalAgent(lifecycle, fixes))
 
 
 def _local_capabilities(settings: Settings) -> CapabilityProvider:
@@ -334,6 +356,9 @@ def _local_capabilities(settings: Settings) -> CapabilityProvider:
 def _search_path(env: Mapping[str, str]) -> str:
     """A coding agent's program often starts another one, such as node, from the user's path."""
     return os.pathsep.join([str(Path(sys.executable).parent), env.get("PATH", os.defpath)])
+
+
+__all__ = ["Composition", "SetupError", "compose", "head_commit", "open_records"]
 
 
 def head_commit(repo: Path = REPO_ROOT) -> str:
