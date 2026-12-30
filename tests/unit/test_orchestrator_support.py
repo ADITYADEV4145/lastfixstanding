@@ -27,6 +27,7 @@ from forkcast.contracts.interfaces import (
     PreparedTemplate,
     SandboxNotFound,
 )
+from forkcast.lifecycle.names import sandbox_name
 from forkcast.orchestrator.build import build_engine
 from forkcast.orchestrator.config import EngineConfig
 from forkcast.orchestrator.engine import EngineParts, ForkcastEngine
@@ -181,7 +182,7 @@ class FakeTemplates:
         self.errors: list[Exception] = []
 
     async def prepare(self, spec: m.ExperimentSpec) -> PreparedTemplate:
-        name = f"forkcast-{spec.experiment_id.replace('_', '-')}-template"
+        name = sandbox_name("template", spec.experiment_id)
         box = await self.lifecycle.create(
             name=name, experiment_id=spec.experiment_id, labels=["forkcast-template"]
         )
@@ -199,7 +200,8 @@ class FakeTemplates:
             done = await self.lifecycle.exec(box, ["git", *args])
             if done.exit_code != 0:
                 raise LifecycleError(done.stderr.decode())
-        checkpoint = await self.lifecycle.checkpoint(box, "clean")
+        saved = await self.lifecycle.checkpoint(box, "clean")
+        checkpoint = saved.model_copy(update={"tree_sha256": tree_of(root)})
         return PreparedTemplate(box, checkpoint, tree_of(root), self.fixture_digest)
 
     async def tree_digest(self, ref: m.SandboxRef) -> str:

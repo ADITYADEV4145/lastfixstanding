@@ -116,6 +116,10 @@ class LocalFailureMemory:
             if r.verified and (self._mode is None or r.mode is self._mode)
         ]
 
+    async def list_records(self, project_id: str) -> list[FailureRecord]:
+        """Everything remembered for a project, newest first."""
+        return self._records(project_id)[::-1]
+
     async def search(self, project_id: str, text: str, limit: int = 5) -> list[FailureMatch]:
         words = _words(text)
         wanted = {t.name for t in TRAITS if t.words & words}

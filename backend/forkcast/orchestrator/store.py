@@ -20,6 +20,7 @@ from ..contracts.models import (
     CandidateState,
     CaseOrigin,
     CaseResult,
+    CheckpointRef,
     ConnectorEvidence,
     Contract,
     Decision,
@@ -29,6 +30,7 @@ from ..contracts.models import (
     ExperimentSpec,
     ExperimentState,
     ExperimentView,
+    FailureMatch,
     FailureRecord,
     IssueRef,
     PatchArtifact,
@@ -42,6 +44,18 @@ from ..security.redact import redact
 from .migrations import MIGRATIONS
 
 T = TypeVar("T", bound=Contract)
+# What a view may show of the facts. The rest is for the engine itself.
+SHOWN_FACTS = frozenset(
+    {
+        "parallelism",
+        "peak_live_sandboxes",
+        "template_git_head",
+        "template_tree_before",
+        "template_tree_after",
+        "failures_remembered",
+    }
+)
+SHOWN_FACT_PREFIX = "evaluated_tree:"
 SandboxState = Literal["planned", "live", "destroyed", "orphaned"]
 
 
@@ -74,6 +88,10 @@ class SandboxRow:
 def brief(text: str, limit: int) -> str:
     """Redacted and cut at the end. `redact` alone keeps the end, which suits logs."""
     return redact(text, len(text) + 1)[:limit]
+
+
+def _with_reason(message: str, reason: str | None) -> str:
+    return f"{message}: {reason}" if reason else message
 
 
 def scrub(value: Any) -> Any:
@@ -174,7 +192,6 @@ class Tx:
         to: ExperimentState,
         message: str = "",
         *,
-        data: dict[str, Any] | None = None,
         error: str | None = None,
     ) -> None:
         current, _ = self._state(experiment_id)
@@ -185,14 +202,11 @@ class Tx:
             "UPDATE experiments SET state = ?, error = COALESCE(?, error) WHERE experiment_id = ?",
             (to.value, clean, experiment_id),
         )
-        payload = {"from": current.value, "to": to.value, **(data or {})}
-        if clean:
-            payload["error"] = clean
         self.event(
             experiment_id,
             EventType.EXPERIMENT_STATE,
-            message or f"The experiment is now {to.value.replace('_', ' ')}",
-            data=payload,
+            _with_reason(message or f"The experiment is now {to.value.replace('_', ' ')}", clean),
+            data={"state": to.value, "previous": current.value},
         )
 
     def set_checkpoint(self, experiment_id: str, checkpoint_id: str) -> None:
@@ -274,19 +288,14 @@ class Tx:
     def _timeline_event(
         self, timeline: Timeline, before: CandidateState | None, message: str
     ) -> None:
-        data: dict[str, Any] = {
-            "to": timeline.state.value,
-            "role": timeline.role.value,
-            "parent_id": timeline.parent_id,
-        }
+        data = {"state": timeline.state.value}
         if before is not None:
-            data["from"] = before.value
-        if timeline.error:
-            data["error"] = timeline.error
+            data["previous"] = before.value
+        text = message or f"{timeline.candidate_id} is now {timeline.state.value.replace('_', ' ')}"
         self.event(
             timeline.experiment_id,
             EventType.TIMELINE_STATE,
-            message or f"{timeline.candidate_id} is now {timeline.state.value.replace('_', ' ')}",
+            _with_reason(text, timeline.error),
             data=data,
             timeline_id=timeline.timeline_id,
             candidate_id=timeline.candidate_id,
@@ -555,6 +564,7 @@ class Store:
             if not rows:
                 raise NotFound(f"no experiment {experiment_id}")
             row = rows[0]
+            facts = self.facts(experiment_id)
             approvals = self._bodies(
                 Approval, "SELECT body FROM approvals WHERE experiment_id = ?", experiment_id
             )
@@ -577,6 +587,19 @@ class Store:
                 ],
                 decision=self.decision(experiment_id),
                 artifacts=self.artifacts(experiment_id),
+                template=SandboxRef.model_validate(facts["template"])
+                if "template" in facts
+                else None,
+                checkpoint=CheckpointRef.model_validate(facts["checkpoint"])
+                if "checkpoint" in facts
+                else None,
+                connector_evidence=self.evidence(experiment_id),
+                memory_matches=[FailureMatch.model_validate(m) for m in facts.get("memory", [])],
+                facts={
+                    name: value
+                    for name, value in sorted(facts.items())
+                    if name in SHOWN_FACTS or name.startswith(SHOWN_FACT_PREFIX)
+                },
                 last_event_seq=row["last_seq"],
                 error=row["error"],
             )

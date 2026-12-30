@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -10,19 +10,21 @@ from pydantic import ValidationError
 
 from ..contracts.models import (
     ComparisonView,
-    ConnectorEvidence,
     DemoReport,
     Event,
     ExecutionMode,
     ExperimentState,
     ExperimentView,
-    FailureMatch,
+    PatchText,
     utcnow,
 )
+from ..security.hashing import sha256_bytes
 from ..security.redact import redact
 from .files import write_atomic
 
 log = logging.getLogger("forkcast.artifacts")
+MAX_PATCH_TEXT = 200_000
+NO_LIMIT = 1_000_000_000
 PUBLISHABLE = frozenset({ExperimentState.COMPLETED, ExperimentState.INCONCLUSIVE})
 _PRIVATE_PATH = re.compile(r"/(?:home|root|Users|tmp|var|private)/[^\s\"'`,;:)\]}]*")
 
@@ -33,12 +35,23 @@ class NotPublishable(Exception):
 
 def _clean(value: Any) -> Any:
     if isinstance(value, str):
-        return _PRIVATE_PATH.sub("[path]", redact(value))
+        return _PRIVATE_PATH.sub("[path]", redact(value, NO_LIMIT))
     if isinstance(value, dict):
         return {k: _clean(v) for k, v in value.items()}
     if isinstance(value, list):
         return [_clean(v) for v in value]
     return value
+
+
+def _patch_text(body: bytes | None, sha256: str) -> str | None:
+    """None for a patch that is missing, not text or too long to show whole."""
+    if body is None or sha256_bytes(body) != sha256:
+        return None
+    try:
+        text: str = _clean(body.decode())
+    except UnicodeDecodeError:
+        return None
+    return text if len(text) <= MAX_PATCH_TEXT else None
 
 
 def build_demo_report(
@@ -47,24 +60,36 @@ def build_demo_report(
     events: Sequence[Event],
     *,
     source_commit: str,
-    evidence: Sequence[ConnectorEvidence] = (),
-    memory: Sequence[FailureMatch] = (),
+    patches: Mapping[str, bytes],
 ) -> DemoReport:
-    """Copy a finished experiment for anonymous readers. Nothing is written."""
+    """Copy a finished experiment for anonymous readers. Nothing is written.
+
+    `patches` are the stored patch files by name. Their text is shown redacted, so it can differ
+    from the bytes that `sha256` names when a patch held something private.
+    """
     if view.state not in PUBLISHABLE:
         raise NotPublishable("only a completed or inconclusive experiment can be published")
     public_evidence = [
         e if e.provider == "github" else e.model_copy(update={"resource_id": None})
-        for e in evidence
+        for e in view.connector_evidence
+    ]
+    texts = [
+        PatchText(
+            patch_id=p.patch_id,
+            candidate_id=p.candidate_id,
+            sha256=p.sha256,
+            text=text,
+        )
+        for p in view.patches
+        if (text := _patch_text(patches.get(f"{p.candidate_id}.patch"), p.sha256)) is not None
     ]
     report = DemoReport(
         recorded_at=utcnow(),
         source_commit=source_commit,
-        experiment=view,
+        experiment=view.model_copy(update={"connector_evidence": public_evidence}),
         comparison=comparison,
         events=list(events),
-        connector_evidence=public_evidence,
-        memory_matches=list(memory),
+        patch_texts=texts,
     )
     return DemoReport.model_validate(_clean(report.model_dump(mode="json")))
 

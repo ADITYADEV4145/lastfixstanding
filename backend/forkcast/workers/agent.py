@@ -5,7 +5,6 @@ from collections.abc import Sequence
 
 from ..contracts.interfaces import AgentTask, LifecycleProvider, OnLog
 from ..contracts.models import AgentRun, SandboxRef
-from ..planner.planner import model_share
 from ..planner.prompt import Envelope
 from ..security.redact import redact
 from .adapters import ADAPTERS, AdapterName, CliOptions, Invocation
@@ -77,14 +76,11 @@ class CliCodingAgent:
         self._test_command = tuple(test_command)
 
     async def implement(self, sandbox: SandboxRef, task: AgentTask, on_log: OnLog) -> AgentRun:
-        budget = task.spec.budget
         call = Invocation(
             options=self._options,
             editable=tuple(_inside(task.spec.allowed_paths, self._app_dir)),
             test_command=self._test_command,
-            max_usd=model_share(budget.max_model_usd, budget.max_candidates)
-            if self.metered
-            else None,
+            max_usd=task.max_model_usd if self.metered else None,
         )
         if call.planning:
             raise ValueError("no allowed path lies inside the application directory")

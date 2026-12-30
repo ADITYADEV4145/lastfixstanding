@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import secrets
 import time
+from collections import Counter
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -44,6 +44,8 @@ from ..contracts.models import (
     WorkloadCase,
     utcnow,
 )
+from ..lifecycle.names import sandbox_name
+from ..planner.planner import model_share
 from ..security.hashing import sha256_bytes
 from ..security.redact import redact
 from .config import EngineConfig
@@ -88,7 +90,10 @@ class _Candidate:
 
 @dataclass(slots=True)
 class _Subject:
-    """What an evaluation fork holds: the baseline, or the baseline plus one accepted patch."""
+    """What an evaluation fork holds: the baseline, or the baseline plus one accepted patch.
+
+    `fork` is an evaluation fork that is still open after a phase, for the next one to go on with.
+    """
 
     candidate_id: str
     timeline_id: str
@@ -96,6 +101,7 @@ class _Subject:
     results: list[CaseResult] = field(default_factory=list)
     infrastructure: str | None = None
     refused: str | None = None
+    fork: SandboxRef | None = None
 
     @property
     def measurable(self) -> bool:
@@ -110,9 +116,9 @@ class _Subject:
         )
 
 
-def _measured(result: CaseResult) -> bool:
-    """False when the application never ran, so there was no source to hash."""
-    return result.verdict is not Verdict.INFRA_ERROR
+def _claims_nothing(result: CaseResult) -> bool:
+    """True when the application's source was never opened and the result admits it."""
+    return result.source_tree_sha256 is None and result.verdict not in (Verdict.PASS, Verdict.FAIL)
 
 
 def _reason(exc: BaseException) -> str:
@@ -145,6 +151,7 @@ class ExperimentRun:
         self._evaluations = asyncio.Semaphore(spec.budget.max_live_sandboxes if parallel else 1)
         self._template: PreparedTemplate | None = None
         self._base = ""
+        self._forks: Counter[str] = Counter()
         self._stop: StopReason | None = None
         self._stopping = asyncio.Event()
         self._finishing = False
@@ -267,23 +274,28 @@ class ExperimentRun:
         box = {
             "sandbox_name": template.sandbox.name,
             "sandbox_id": template.sandbox.sandbox_id,
+            "checkpoint_id": template.checkpoint.checkpoint_id,
+            "tree_sha256": template.source_tree_sha256,
         }
         with self._store.tx() as tx:
             tx.set_checkpoint(self.experiment_id, template.checkpoint.checkpoint_id)
-            tx.set_fact(self.experiment_id, "template", box)
+            tx.set_fact(self.experiment_id, "template", template.sandbox.model_dump(mode="json"))
+            tx.set_fact(
+                self.experiment_id, "checkpoint", template.checkpoint.model_dump(mode="json")
+            )
             tx.set_fact(self.experiment_id, "template_git_head", self._base)
             tx.set_fact(self.experiment_id, "template_tree_before", template.source_tree_sha256)
             tx.event(
                 self.experiment_id,
                 EventType.TEMPLATE_READY,
                 "The clean template is ready",
-                data={**box, "tree_sha256": template.source_tree_sha256},
+                data=box,
             )
             tx.event(
                 self.experiment_id,
                 EventType.CHECKPOINT_CREATED,
                 "Checkpoint created",
-                data={"checkpoint_id": template.checkpoint.checkpoint_id, **box},
+                data=box,
             )
             tx.move(self.experiment_id, ExperimentState.CHECKPOINTED)
 
@@ -292,26 +304,32 @@ class ExperimentRun:
             lambda: self._p.templates.tree_digest(template.sandbox), self._p.config
         )
 
+    async def _open_fork(self, role: str, timeline_id: str) -> SandboxRef:
+        await self.slots.acquire()
+        self._forks[role] += 1
+        name = sandbox_name(role, self.experiment_id, str(self._forks[role]))
+        try:
+            return await self._start_fork(name, role, timeline_id)
+        except Exception:
+            await self._close_fork(name, None)
+            raise
+
+    async def _close_fork(self, name: str, ref: SandboxRef | None) -> None:
+        if await self._janitor.destroy(name, ref, self.experiment_id):
+            await self.slots.release()
+        else:
+            await self.slots.forfeit()
+
     @asynccontextmanager
     async def _fork(self, role: str, timeline_id: str) -> AsyncIterator[SandboxRef]:
-        assert self._template is not None  # noqa: S101
-        await self.slots.acquire()
-        name = f"forkcast-{self.experiment_id.replace('_', '-')}-{role[:4]}-{secrets.token_hex(3)}"
-        ref: SandboxRef | None = None
-        leave_to_sweep = False
+        """After a cancellation the fork is left to the sweep, which nothing can interrupt."""
+        ref = await self._open_fork(role, timeline_id)
         try:
-            ref = await self._start_fork(name, role, timeline_id)
-            name = ref.name
             yield ref
-        except asyncio.CancelledError:
-            leave_to_sweep = True
+        except Exception:
+            await self._close_fork(ref.name, ref)
             raise
-        finally:
-            if not leave_to_sweep:
-                if await self._janitor.destroy(name, ref, self.experiment_id):
-                    await self.slots.release()
-                else:
-                    await self.slots.forfeit()
+        await self._close_fork(ref.name, ref)
 
     async def _start_fork(self, name: str, role: str, timeline_id: str) -> SandboxRef:
         template = self._template
@@ -510,7 +528,13 @@ class ExperimentRun:
                     candidate_id=name,
                 )
 
-        task = AgentTask(self._spec, candidate.hypothesis, timeout_s=max(1, int(limit)))
+        budget = self._spec.budget
+        task = AgentTask(
+            self._spec,
+            candidate.hypothesis,
+            timeout_s=max(1, int(limit)),
+            max_model_usd=model_share(budget.max_model_usd, budget.max_candidates),
+        )
         started = time.monotonic()
         with self.overlap.working():
             try:
@@ -575,7 +599,8 @@ class ExperimentRun:
         control = _Subject(CONTROL, self._control.timeline_id)
         subjects = []
         with self._store.tx() as tx:
-            tx.move(self.experiment_id, ExperimentState.EVALUATING, data=self.overlap.report())
+            tx.set_fact(self.experiment_id, "parallelism", self.overlap.report())
+            tx.move(self.experiment_id, ExperimentState.EVALUATING)
             for candidate in accepted:
                 timeline = self._new_timeline(
                     TimelineRole.EVALUATION,
@@ -598,6 +623,8 @@ class ExperimentRun:
         if explored:
             self._announce_counterexamples(subjects, after_fixed, explored)
 
+        for subject in (control, *subjects):
+            await self._put_away(subject)
         finalists = [s for s in subjects if s.standing]
         if finalists:
             heldout = self._p.evaluator.heldout_cases()
@@ -606,7 +633,7 @@ class ExperimentRun:
             with self._store.tx() as tx:
                 for case in heldout:
                     tx.add_case(self.experiment_id, case)
-            await self._phase([control, *finalists], heldout)
+            await self._phase([control, *finalists], heldout, last=True)
         return control, subjects
 
     def _require_baseline(self, control: _Subject) -> None:
@@ -615,29 +642,52 @@ class ExperimentRun:
         if not any(r.verdict in (Verdict.PASS, Verdict.FAIL) for r in control.results):
             raise Inconclusive("the baseline gave no usable result, so nothing can be compared")
 
-    async def _phase(self, subjects: Sequence[_Subject], cases: Sequence[WorkloadCase]) -> None:
+    async def _phase(
+        self, subjects: Sequence[_Subject], cases: Sequence[WorkloadCase], *, last: bool = False
+    ) -> None:
+        """Measure every subject. Those with an open fork go first, because others wait for it."""
+        todo = sorted((s for s in subjects if s.measurable), key=lambda s: s.fork is None)
+        waiting = {s.candidate_id for s in todo if s.fork is None}
         async with asyncio.TaskGroup() as group:
-            for subject in subjects:
-                if subject.measurable:
-                    group.create_task(self._measure(subject, cases))
+            for subject in todo:
+                group.create_task(self._measure(subject, cases, waiting, last))
 
-    async def _measure(self, subject: _Subject, cases: Sequence[WorkloadCase]) -> None:
-        """Run cases on a new fork of the checkpoint, so nothing carries over between phases."""
+    async def _measure(
+        self, subject: _Subject, cases: Sequence[WorkloadCase], waiting: set[str], last: bool
+    ) -> None:
+        """Run cases on a fork of the checkpoint. Every trial starts from the clean fixture.
+
+        The fork stays open for the next phase only if nobody needs its slot.
+        """
         try:
             async with self._evaluations:
-                self._start_measuring(subject)
-                role = "evaluation" if subject.candidate else "control"
-                async with self._fork(role, subject.timeline_id) as ref:
-                    if subject.candidate:
-                        await self._apply(subject.candidate, ref)
-                    self._now_verifying(subject)
-                    await self._run_cases(subject, ref, cases)
+                ref = subject.fork or await self._bench(subject)
+                waiting.discard(subject.candidate_id)
+                await self._run_cases(subject, ref, cases)
         except PatchProblem as exc:
             subject.refused = _reason(exc)
         except Exception as exc:
             subject.infrastructure = _reason(exc)
             if not isinstance(exc, LifecycleError | NoCapacity):
                 log.warning("evaluation of %s failed", subject.candidate_id, exc_info=exc)
+        waiting.discard(subject.candidate_id)
+        if last or not subject.measurable or self.slots.free < len(waiting):
+            await self._put_away(subject)
+
+    async def _bench(self, subject: _Subject) -> SandboxRef:
+        """A new fork holding exactly what is to be measured."""
+        self._start_measuring(subject)
+        role = "evaluation" if subject.candidate else "control"
+        ref = subject.fork = await self._open_fork(role, subject.timeline_id)
+        if subject.candidate:
+            await self._apply(subject.candidate, ref)
+        self._now_verifying(subject)
+        return ref
+
+    async def _put_away(self, subject: _Subject) -> None:
+        ref, subject.fork = subject.fork, None
+        if ref is not None:
+            await self._close_fork(ref.name, ref)
 
     def _state_of(self, timeline_id: str) -> CandidateState:
         return next(
@@ -661,6 +711,9 @@ class ExperimentRun:
         digest = candidate.evaluated_digest = await with_retries(
             lambda: self._p.templates.tree_digest(ref), self._p.config
         )
+        validation = candidate.patch.validation if candidate.patch else None
+        if validation and validation.applied_tree_sha256 not in (None, digest):
+            raise LifecycleError("the fork does not hold the source that was validated")
         with self._store.tx() as tx:
             key = f"evaluated_tree:{candidate.hypothesis.candidate_id}"
             tx.set_fact(self.experiment_id, key, {"git_tree": tree, "tree_sha256": digest})
@@ -710,14 +763,10 @@ class ExperimentRun:
     def _check_result(
         self, subject: _Subject, result: CaseResult, known: dict[str, CaseOrigin]
     ) -> None:
-        # Both digests were taken by the controller side: one by the evaluator from the validated
-        # patch, one by the template builder in the fork. They need not use the same format.
-        trees: set[str | None] = set()
-        if subject.candidate and subject.candidate.patch and subject.candidate.patch.validation:
-            validated = subject.candidate.patch.validation.applied_tree_sha256
-            trees = {validated, subject.candidate.evaluated_digest} if validated else set()
-        else:
-            trees = {r.source_tree_sha256 for r in subject.results if _measured(r)}
+        assert self._template is not None  # noqa: S101
+        tree = self._template.source_tree_sha256
+        if subject.candidate:
+            tree = subject.candidate.evaluated_digest
         wrong = [
             name
             for name, ok in (
@@ -728,10 +777,7 @@ class ExperimentRun:
                 ("mode", result.mode is self._spec.mode),
                 ("fixture", result.fixture_digest == self._spec.fixture_digest),
                 ("evaluator version", result.evaluator_version == self._spec.evaluator_version),
-                (
-                    "source tree",
-                    not trees or not _measured(result) or result.source_tree_sha256 in trees,
-                ),
+                ("source tree", result.source_tree_sha256 == tree or _claims_nothing(result)),
             )
             if not ok
         ]
@@ -760,12 +806,7 @@ class ExperimentRun:
                     self.experiment_id,
                     EventType.COUNTEREXAMPLE_PROPOSED,
                     case.title,
-                    data={
-                        "case_id": case.case_id,
-                        "origin": case.origin.value,
-                        "rationale": case.rationale,
-                        "source_failure_id": case.source_failure_id,
-                    },
+                    data={"case_id": case.case_id, "origin": case.origin.value},
                 )
         await self._phase(subjects, cases)
         self._require_baseline(subjects[0])
@@ -793,24 +834,26 @@ class ExperimentRun:
     def _announce_counterexamples(
         self, subjects: Sequence[_Subject], after_fixed: set[str], cases: Sequence[WorkloadCase]
     ) -> None:
-        ids = {c.case_id for c in cases}
         with self._store.tx() as tx:
-            for subject in subjects:
-                if subject.candidate_id not in after_fixed:
-                    continue
-                broken = {
-                    r.case_id
-                    for r in subject.results
-                    if r.case_id in ids and r.verdict is Verdict.FAIL
-                }
-                for case_id in sorted(broken):
+            for case in cases:
+                broken = [
+                    s.candidate_id
+                    for s in subjects
+                    if s.candidate_id in after_fixed
+                    and any(
+                        r.case_id == case.case_id and r.verdict is Verdict.FAIL for r in s.results
+                    )
+                ]
+                if broken:
                     tx.event(
                         self.experiment_id,
                         EventType.COUNTEREXAMPLE_DISCOVERED,
-                        f"{subject.candidate_id} passed every fixed case and fails {case_id}",
-                        timeline_id=subject.timeline_id,
-                        candidate_id=subject.candidate_id,
-                        data={"case_id": case_id},
+                        f"{', '.join(broken)} passed every fixed case and failed {case.case_id}",
+                        data={
+                            "case_id": case.case_id,
+                            "origin": case.origin.value,
+                            "candidate_ids": broken,
+                        },
                     )
 
     async def _decide(
@@ -888,15 +931,19 @@ class ExperimentRun:
                 timelines = [subject.timeline_id]
                 if subject.candidate:
                     timelines.append(subject.candidate.timeline_id)
+                reasons = "; ".join(summary.rejection_reasons) if summary else ""
+                error: str | None = None
                 if subject.infrastructure:
                     to, error = CandidateState.ERROR, subject.infrastructure
+                elif summary and summary.gate_verdict is Verdict.INFRA_ERROR:
+                    to, error = CandidateState.ERROR, reasons or "it could not be measured"
+                elif subject.candidate is None:
+                    to = CandidateState.MEASURED
                 elif summary and summary.qualified:
-                    to, error = CandidateState.QUALIFIED, None
+                    to = CandidateState.QUALIFIED
                 else:
-                    reasons = summary.rejection_reasons if summary else []
-                    broken = summary and summary.gate_verdict is Verdict.INFRA_ERROR
-                    to = CandidateState.ERROR if broken else CandidateState.REJECTED
-                    error = subject.refused or "; ".join(reasons) or "it did not qualify"
+                    to = CandidateState.REJECTED
+                    error = subject.refused or reasons or "it did not qualify"
                 for timeline_id in timelines:
                     tx.update_timeline(timeline_id, to=to, error=error)
                 if subject.candidate and to is not CandidateState.ERROR:

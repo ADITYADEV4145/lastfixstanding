@@ -8,8 +8,9 @@ from forkcast.artifacts.demo import NotPublishable, read_demo_report, write_demo
 from forkcast.artifacts.files import ArtifactError, ArtifactFiles
 from forkcast.contracts import models as m
 from forkcast.contracts.interfaces import EngineError
+from forkcast.security.hashing import sha256_bytes
 from pydantic import ValidationError
-from test_orchestrator_support import Lab
+from test_orchestrator_support import FakeAgent, Lab, writes
 
 
 def test_files_are_checked_on_the_way_back(tmp_path: Path) -> None:
@@ -79,8 +80,33 @@ async def test_publishing_is_explicit_and_sanitised(tmp_path: Path) -> None:
     for private in ("/root/", "/home/", "example.com", "a=b", "private-file-9"):
         assert private not in text
     assert report.experiment.decision == view.decision
+    assert [e.provider for e in report.experiment.connector_evidence] == ["box"]
     assert len(report.events) == lab.engine.store.last_seq(experiment_id)
     assert report.experiment.spec.mode is m.ExecutionMode.FAKE
+
+
+async def test_the_public_report_shows_the_patches_it_lists(tmp_path: Path) -> None:
+    private = "# atomic, see /home/someone/notes and token ghp_" + "a" * 30 + "\n"
+    lab = Lab(tmp_path, agent=FakeAgent(writes("# mutex\n"), writes(private)))
+    view = await lab.finished()
+    report = await lab.engine.demo_report(view.spec.experiment_id, "b" * 40)
+    assert report.experiment.patches == view.patches
+    texts = {t.candidate_id: t for t in report.patch_texts}
+    assert {t.patch_id for t in report.patch_texts} == {p.patch_id for p in view.patches}
+    plain, hidden = texts["conditional-stock-update"], texts["in-process-mutex"]
+    assert sha256_bytes(plain.text.encode()) == plain.sha256
+    assert "+# atomic, see [path] and token [redacted]" in hidden.text
+    assert hidden.sha256 == next(p.sha256 for p in view.patches if p.patch_id == hidden.patch_id)
+
+
+async def test_a_long_patch_is_shown_whole_or_not_at_all(tmp_path: Path) -> None:
+    lines = "".join(f"# atomic {n}\n" for n in range(4_000))
+    lab = Lab(tmp_path, agent=FakeAgent(writes(lines), writes(lines * 5)))
+    view = await lab.finished()
+    report = await lab.engine.demo_report(view.spec.experiment_id, "b" * 40)
+    assert [t.candidate_id for t in report.patch_texts] == ["conditional-stock-update"]
+    assert report.patch_texts[0].text.startswith("diff --git")
+    assert report.patch_texts[0].text.endswith("+# atomic 3999\n")
 
 
 async def test_unfinished_experiments_cannot_be_published(tmp_path: Path) -> None:

@@ -57,10 +57,10 @@ def executable(tmp_path: Path) -> str:
     return str(path)
 
 
-async def a_task(tmp_path: Path, **budget: Any) -> AgentTask:
+async def a_task(tmp_path: Path, *, share: float = 0.0) -> AgentTask:
     lab = Lab(tmp_path / "plan", plan_model=FakePlanModel(plan_json()))
-    spec = (await lab.planned(**budget)).spec
-    return AgentTask(spec, spec.hypotheses[0], timeout_s=10)
+    spec = (await lab.planned()).spec
+    return AgentTask(spec, spec.hypotheses[0], timeout_s=10, max_model_usd=share)
 
 
 async def a_box(tmp_path: Path) -> tuple[FakeLifecycle, m.SandboxRef]:
@@ -72,7 +72,7 @@ async def a_box(tmp_path: Path) -> tuple[FakeLifecycle, m.SandboxRef]:
 
 async def test_the_cli_runs_in_the_sandbox_and_is_reported_plainly(tmp_path: Path) -> None:
     lifecycle, ref = await a_box(tmp_path)
-    task = await a_task(tmp_path, max_model_usd=0.9)
+    task = await a_task(tmp_path, share=0.3)
     lines: list[str] = []
 
     async def on_log(line: str) -> None:
@@ -90,7 +90,7 @@ async def test_the_cli_runs_in_the_sandbox_and_is_reported_plainly(tmp_path: Pat
     home = Path(ref.workdir) / "demo/lastdrop"
     assert (home / "app/main.py").read_text() == "# atomic\n"
     argv = json.loads((home / "argv.json").read_text())
-    assert argv[argv.index("--max-budget-usd") + 1] == "0.3000", "an equal share of the budget"
+    assert argv[argv.index("--max-budget-usd") + 1] == "0.3000"
     assert "--dangerously-skip-permissions" not in argv
     prompt = (home / "prompt.txt").read_text()
     assert not any(task.hypothesis.title in a for a in argv), "the task travels on stdin only"
