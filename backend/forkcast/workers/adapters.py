@@ -12,7 +12,10 @@ AdapterName = Literal["claude-code", "codex", "gemini-cli"]
 
 @dataclass(frozen=True, slots=True)
 class CliOptions:
-    """What the operator decides. `env` may hold gateway settings but is never logged."""
+    """What the operator decides. `env` may hold gateway settings but is never logged.
+
+    `sandbox` replaces Codex's own sandbox while coding, for hosts where it cannot start.
+    """
 
     model: str | None = None
     base_url: str | None = None
@@ -20,6 +23,7 @@ class CliOptions:
     env: Mapping[str, str] = field(default_factory=dict)
     extra_args: tuple[str, ...] = ()
     metered: bool = True
+    sandbox: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,7 +118,7 @@ def _codex_arguments(call: Invocation) -> list[str]:
         "--ephemeral",
         "--skip-git-repo-check",
         "--sandbox",
-        "read-only" if call.planning else "workspace-write",
+        "read-only" if call.planning else call.options.sandbox or "workspace-write",
         "--config",
         'approval_policy="never"',
     ]

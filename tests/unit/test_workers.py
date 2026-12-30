@@ -172,7 +172,10 @@ def test_codex_command() -> None:
     assert argv[:3] == ["codex", "exec", "--json"] and argv[-1] == "-"
     assert argv[argv.index("--sandbox") + 1] == "workspace-write"
     assert 'openai_base_url="http://gateway.test"' in argv
-    planning = ADAPTERS["codex"].command(Invocation(options=CliOptions()))
+    open_host = CliOptions(sandbox="danger-full-access")
+    argv = ADAPTERS["codex"].command(Invocation(options=open_host, editable=("app/**",)))
+    assert argv[argv.index("--sandbox") + 1] == "danger-full-access"
+    planning = ADAPTERS["codex"].command(Invocation(options=open_host))
     assert planning[planning.index("--sandbox") + 1] == "read-only"
 
 

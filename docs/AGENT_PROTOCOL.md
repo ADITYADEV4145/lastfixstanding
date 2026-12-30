@@ -25,7 +25,7 @@ The issue text is not given to the coding agent.
 
 ## Coding agent commands
 
-The task goes in on stdin. The command runs through `lifecycle.exec` with the application directory as its working directory, one timeout and a 2 MB output cap. Flags were checked against the documentation below and, for Claude Code, against `claude --help` of 2.1.358. **None of these commands has been run against a real model yet.**
+The task goes in on stdin. The command runs through `lifecycle.exec` with the application directory as its working directory, one timeout and a 2 MB output cap. Flags were checked against the documentation below and, for Claude Code, against `claude --help` of 2.1.358, which lists all of them but `--max-turns` (that one is in the CLI reference only). **None of these commands has been run against a real model yet.**
 
 | | `claude-code` | `codex` | `gemini-cli` |
 | --- | --- | --- | --- |
@@ -49,7 +49,7 @@ Sources, read December 30, 2026:
 
 - `--bare` keeps Claude Code from loading hooks, MCP servers and `CLAUDE.md` from the checkout. It also means that only `ANTHROPIC_API_KEY` or an `apiKeyHelper` is read, never a subscription login. If the gateway adds the credential, the CLI may still want a placeholder value, which goes in `CliOptions.env`.
 - Bash rules in Claude Code match text and are not a security boundary. The sandbox and its network policy are.
-- Codex's `workspace-write` uses kernel features that a Sprite may not offer. If it does not start there, add another `--sandbox` value through `CliOptions.extra_args`.
+- Codex's `workspace-write` uses kernel features that a Sprite may not offer. If it does not start there, set `CliOptions.sandbox`.
 - In Codex, `CODEX_API_KEY` belongs to the single command, not to the sandbox. The owner's provider sign-in for Codex may live in `config.toml`, so `--ignore-user-config` is not passed.
 - Gemini CLI's page says that unpaid and Google One users were moved to another CLI in June 2026. Check that the owner's key still works before choosing it.
 - With `yolo`, Gemini CLI has no tool limits of its own. Only the sandbox limits it.
