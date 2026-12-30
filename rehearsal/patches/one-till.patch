@@ -1,0 +1,30 @@
+diff --git a/demo/lastdrop/app/main.py b/demo/lastdrop/app/main.py
+index 73ebe2e47089c0db58bbcd42da8c84c8b403c0f9..a8216ce9208a50a106a333d852c23ae3aa5ff34b 100644
+--- a/demo/lastdrop/app/main.py
++++ b/demo/lastdrop/app/main.py
+@@ -1,4 +1,5 @@
+ import sqlite3
++import threading
+ from typing import Annotated
+ 
+ from fastapi import FastAPI
+@@ -8,6 +9,7 @@ from pydantic import BaseModel, Field
+ from app import authoriser_client, store
+ 
+ app = FastAPI(title="LastDrop")
++till = threading.Lock()
+ 
+ 
+ class Purchase(BaseModel):
+@@ -55,6 +57,11 @@ def read_order(order_id: str) -> JSONResponse:
+ 
+ @app.post("/purchase")
+ def purchase(body: Purchase) -> JSONResponse:
++    with till:
++        return sell(body)
++
++
++def sell(body: Purchase) -> JSONResponse:
+     conn = store.connect()
+     try:
+         item = store.get_item(conn, body.item_id)

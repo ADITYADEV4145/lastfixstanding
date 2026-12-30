@@ -1,0 +1,189 @@
+diff --git a/demo/lastdrop/app/main.py b/demo/lastdrop/app/main.py
+index 73ebe2e47089c0db58bbcd42da8c84c8b403c0f9..c8681b44a6be077a9498471bb43b7cd7b98e4729 100644
+--- a/demo/lastdrop/app/main.py
++++ b/demo/lastdrop/app/main.py
+@@ -1,4 +1,8 @@
+ import sqlite3
++import threading
++import time
++from collections.abc import AsyncIterator
++from contextlib import asynccontextmanager
+ from typing import Annotated
+ 
+ from fastapi import FastAPI
+@@ -7,7 +11,28 @@ from pydantic import BaseModel, Field
+ 
+ from app import authoriser_client, store
+ 
+-app = FastAPI(title="LastDrop")
++
++def return_forgotten_stock() -> None:
++    """Holds left by a purchase that never finished, for instance because the process died."""
++    while True:
++        time.sleep(0.5)
++        try:
++            conn = store.connect()
++            try:
++                store.release_expired(conn)
++            finally:
++                conn.close()
++        except sqlite3.OperationalError:
++            continue
++
++
++@asynccontextmanager
++async def lifespan(_: FastAPI) -> AsyncIterator[None]:
++    threading.Thread(target=return_forgotten_stock, daemon=True).start()
++    yield
++
++
++app = FastAPI(title="LastDrop", lifespan=lifespan)
+ 
+ 
+ class Purchase(BaseModel):
+@@ -65,18 +90,26 @@ def purchase(body: Purchase) -> JSONResponse:
+         if existing is not None:
+             return order_json(existing)
+ 
+-        if item["stock"] < body.quantity:
++        if not store.hold(conn, body.item_id, body.request_id, body.quantity):
+             return error(409, "sold_out")
+ 
+         try:
+-            authoriser_client.authorise(body.request_id, item["price_cents"] * body.quantity)
++            charge_id = authoriser_client.authorise(
++                body.request_id, item["price_cents"] * body.quantity
++            )
+         except authoriser_client.Declined:
++            store.release(conn, body.request_id)
+             return error(402, "declined")
+         except authoriser_client.AuthoriserUnavailable:
++            store.release(conn, body.request_id)
+             return error(503, "authoriser_unavailable")
+ 
+-        order = store.add_order(conn, body.item_id, body.buyer_id, body.request_id, body.quantity)
+-        store.reduce_stock(conn, body.item_id, body.quantity)
+-        return order_json(order, 201)
++        order, created = store.confirm(
++            conn, body.item_id, body.buyer_id, body.request_id, body.quantity
++        )
++        if order is None:
++            authoriser_client.void(charge_id)
++            return error(409, "sold_out")
++        return order_json(order, 201 if created else 200)
+     finally:
+         conn.close()
+diff --git a/demo/lastdrop/app/store.py b/demo/lastdrop/app/store.py
+index 96099eb4c8e4e0d78903b11476a3ddf0dd3ad904..baaf53ae00642455490093bc19adb22438240fe3 100644
+--- a/demo/lastdrop/app/store.py
++++ b/demo/lastdrop/app/store.py
+@@ -1,5 +1,6 @@
+ import os
+ import sqlite3
++import time
+ from datetime import UTC, datetime
+ from uuid import uuid4
+ 
+@@ -19,8 +20,18 @@ CREATE TABLE IF NOT EXISTS orders (
+     status TEXT NOT NULL,
+     created_at TEXT NOT NULL
+ );
++CREATE UNIQUE INDEX IF NOT EXISTS one_order_per_request ON orders(request_id);
++CREATE TABLE IF NOT EXISTS holds (
++    request_id TEXT PRIMARY KEY,
++    item_id TEXT NOT NULL,
++    quantity INTEGER NOT NULL,
++    expires_at REAL NOT NULL
++);
+ """
+ 
++# Longer than the authoriser may take to answer, so a hold outlives any payment still open.
++HOLD_SECONDS = 3
++
+ 
+ def connect() -> sqlite3.Connection:
+     conn = sqlite3.connect(os.environ.get("LASTDROP_DB", "lastdrop.db"), timeout=5)
+@@ -40,20 +51,71 @@ def find_order_by_request(conn: sqlite3.Connection, request_id: str) -> sqlite3.
+     return conn.execute("SELECT * FROM orders WHERE request_id = ?", (request_id,)).fetchone()
+ 
+ 
+-def add_order(
+-    conn: sqlite3.Connection, item_id: str, buyer_id: str, request_id: str, quantity: int
+-) -> sqlite3.Row:
+-    order_id = uuid4().hex
++def _take(conn: sqlite3.Connection, item_id: str, quantity: int) -> bool:
++    taken = conn.execute(
++        "UPDATE items SET stock = stock - ? WHERE item_id = ? AND stock >= ?",
++        (quantity, item_id, quantity),
++    )
++    return taken.rowcount == 1
++
++
++def _drop_hold(conn: sqlite3.Connection, request_id: str) -> None:
++    """Gives the held stock back. Does nothing when the hold is already gone."""
++    conn.execute(
++        "UPDATE items SET stock = stock + h.quantity FROM holds h"
++        " WHERE h.request_id = ? AND items.item_id = h.item_id",
++        (request_id,),
++    )
++    conn.execute("DELETE FROM holds WHERE request_id = ?", (request_id,))
++
++
++def hold(conn: sqlite3.Connection, item_id: str, request_id: str, quantity: int) -> bool:
++    """Sets stock aside for one request. Copies of that request share the same hold."""
++    until = time.time() + HOLD_SECONDS
+     with conn:
+-        conn.execute(
+-            "INSERT INTO orders VALUES (?, ?, ?, ?, ?, 'confirmed', ?)",
+-            (order_id, item_id, buyer_id, request_id, quantity, datetime.now(UTC).isoformat()),
++        conn.execute("BEGIN IMMEDIATE")
++        renewed = conn.execute(
++            "UPDATE holds SET expires_at = ? WHERE request_id = ?", (until, request_id)
+         )
+-    order = get_order(conn, order_id)
+-    assert order is not None
+-    return order
++        if renewed.rowcount == 1:
++            return True
++        if not _take(conn, item_id, quantity):
++            return False
++        conn.execute("INSERT INTO holds VALUES (?, ?, ?, ?)", (request_id, item_id, quantity, until))
++    return True
+ 
+ 
+-def reduce_stock(conn: sqlite3.Connection, item_id: str, quantity: int) -> None:
++def release(conn: sqlite3.Connection, request_id: str) -> None:
+     with conn:
+-        conn.execute("UPDATE items SET stock = stock - ? WHERE item_id = ?", (quantity, item_id))
++        conn.execute("BEGIN IMMEDIATE")
++        _drop_hold(conn, request_id)
++
++
++def release_expired(conn: sqlite3.Connection) -> None:
++    with conn:
++        conn.execute("BEGIN IMMEDIATE")
++        expired = "SELECT request_id FROM holds WHERE expires_at < ?"
++        for row in conn.execute(expired, (time.time(),)).fetchall():
++            _drop_hold(conn, row["request_id"])
++
++
++def confirm(
++    conn: sqlite3.Connection, item_id: str, buyer_id: str, request_id: str, quantity: int
++) -> tuple[sqlite3.Row | None, bool]:
++    """Turns the hold into an order. Returns the order and whether this call created it."""
++    with conn:
++        conn.execute("BEGIN IMMEDIATE")
++        existing = find_order_by_request(conn, request_id)
++        if existing is not None:
++            _drop_hold(conn, request_id)
++            return existing, False
++        held = conn.execute("DELETE FROM holds WHERE request_id = ?", (request_id,)).rowcount == 1
++        if not held and not _take(conn, item_id, quantity):
++            return None, False
++        order_id = uuid4().hex
++        now = datetime.now(UTC).isoformat()
++        conn.execute(
++            "INSERT INTO orders VALUES (?, ?, ?, ?, ?, 'confirmed', ?)",
++            (order_id, item_id, buyer_id, request_id, quantity, now),
++        )
++        return get_order(conn, order_id), True

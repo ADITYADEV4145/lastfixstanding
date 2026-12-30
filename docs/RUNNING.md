@@ -1,0 +1,160 @@
+# Running Forkcast
+
+All commands start in the root of a git checkout. Forkcast tests a commit, so a folder without git does not work.
+
+## Before you start
+
+| Need | For |
+| --- | --- |
+| Git and [uv](https://docs.astral.sh/uv/) | everything. uv installs Python 3.12 if it is missing |
+| Node 22.12 or newer | building the pages |
+| access to PyPI | the first run installs the shop's locked packages |
+| Linux | the only system this was tested on. macOS may work, Windows will not |
+
+```
+uv sync
+(cd apps/web && npm ci && npm run build)
+uv run python -m forkcast doctor --mode rehearsal
+```
+
+`doctor` prints `ok`, `missing` or `not tested` for each thing a mode needs. It contacts nothing, so it never says that a service works. It returns 1 when something needed is missing.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `serve` | the API and the pages on `127.0.0.1:8080` |
+| `doctor` | lists what the mode needs |
+| `hash-passphrase` | makes a strong passphrase and shows it once with its hash. `--stdin` hashes one you type |
+| `run` | one experiment in the terminal |
+| `export-demo ID --yes` | publishes the sanitised report of a finished experiment |
+| `import-demo FILE` | shows a report that was exported on another machine |
+| `replay ID` | copies the patches out and prints the command that measures them again |
+
+All of them are used as `uv run python -m forkcast COMMAND` and take `--mode`, except `hash-passphrase`. Settings are environment variables, listed in `.env.example`. To keep them in a file:
+
+```
+cp .env.example .env
+uv run --env-file .env python -m forkcast serve
+```
+
+A wrong setting stops the program with the name of the variable. The value is not printed. Each mode has its own folder below the data folder, for example `var/rehearsal`, so rehearsals never mix with real runs.
+
+## Rehearsal
+
+A complete experiment with no model and no cloud. The fixes were written by hand and everything else is real. `rehearsal/README.md` says what is a stand-in.
+
+### In the browser
+
+```
+uv run python -m forkcast hash-passphrase
+export FORKCAST_OWNER_PASSPHRASE_SHA256=...
+uv run python -m forkcast serve --mode rehearsal
+```
+
+`scripts/dev.sh` does these steps and the web build for you, with a new passphrase each time.
+
+1. Open `http://127.0.0.1:8080/workspace` and sign in with the passphrase.
+2. Add a project. Any owner and name will do, for example `local` and `forkcast`. The commit has to exist in this checkout, so use the output of `git rev-parse HEAD`.
+3. Import issue 1. It is the synthetic one from `rehearsal/issue.md`, and there is no other.
+4. Make a plan, read it and approve it. The default is two fixes. With three you also see the one that fails with two processes.
+5. Start it. Two fixes with one trial each take about a minute and a half on a four-core machine, three fixes with three trials about five minutes.
+
+Options for `serve` and `run`: `--trials 1` is faster and less certain. `--no-winner` uses three fixes that all fail.
+
+### In the terminal
+
+```
+uv run python -m forkcast run --mode rehearsal --candidates 3
+```
+
+It prints the plan with its hash and asks for a yes. Without a terminal it stops there and prints the option that approves exactly this plan:
+
+```
+uv run python -m forkcast run --mode rehearsal --approve HASH
+```
+
+A hash that belongs to no waiting plan starts nothing. Ctrl-C stops the run and removes its sandboxes.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | finished, also when nobody won |
+| 1 | the experiment failed |
+| 2 | refused, for example a wrong setting or hash |
+| 3 | the plan was shown and not approved |
+| 130 | stopped |
+
+## Local mode with a coding agent
+
+**Local mode isolates nothing.** The coding agent runs as you, in a folder on your machine, and could read your files. Use it with an agent you already trust like this. It has not been tried with a real agent yet.
+
+```
+export FORKCAST_MODE=local
+export FORKCAST_CODING_AGENT=claude-code
+export FORKCAST_MODEL=the-model-you-want
+export FORKCAST_AGENT_ENV=NAME_OF_THE_KEY_VARIABLE
+export FORKCAST_MAX_MODEL_USD=1
+uv run python -m forkcast doctor
+```
+
+- The agent's program has to be installed. It starts with an empty home folder, so a saved sign-in is not found.
+- `FORKCAST_AGENT_ENV` holds names, not values. Those variables are handed to the planner's and the agent's program, and to nothing else. Behind a proxy, add its variables here too.
+- `FORKCAST_MAX_MODEL_USD` is the most that any plan may ask for. It is 0 until you set it, and a plan needs its own limit as well: `--model-usd` in the terminal, or the field on the page.
+- With a flat-rate plan set `FORKCAST_MODEL_METERED=false`.
+- The planner uses the agent's program unless you set `FORKCAST_PLANNER`. One planning call may cost `FORKCAST_PLANNER_CALL_USD`, and three calls have to fit into the plan's share for planning.
+
+## The hub on Fly.io
+
+Not done yet, so this is the intended order, not a record. `docs/SPRITES_RUNBOOK.md` has the account side.
+
+1. Run `infrastructure/smoke.py`, then `infrastructure/sprites_admin.py setup`. Both print their plan first and need `--yes`.
+2. The setup copies the commit and installs the packages. It does **not** copy the pages, because the build is not in git. Build them, then put `apps/web/out` in the same place on the Sprite.
+3. Make a passphrase on your own machine and keep it there. Only the hash goes to the hub.
+4. Give the setup this start command. It runs in the checkout on the Sprite and already has `FORKCAST_MODE` and the token file:
+
+   ```
+   FORKCAST_OWNER_PASSPHRASE_SHA256=HASH FORKCAST_MAX_SANDBOXES=2 exec .venv/bin/python -m forkcast serve
+   ```
+
+   Sprites mode listens on `0.0.0.0:8080` and marks its cookie as secure. Add the coding agent and the model budget when they are decided.
+5. On the Sprite, run `.venv/bin/python -m forkcast doctor --mode sprites`.
+
+### A hub that only shows a recorded run
+
+It needs no token, no passphrase and no model. Nobody can sign in, and visitors read one report.
+
+```
+uv run python -m forkcast export-demo EXPERIMENT_ID --yes        # where the experiment ran
+uv run python -m forkcast import-demo demo.json                  # on the hub
+uv run python -m forkcast serve --mode local --host 0.0.0.0
+```
+
+The exported file is `var/<mode>/public/demo.json`. Stop the server before exporting, because the database belongs to one process at a time. Without `--yes`, `export-demo` only says what it would publish. A rehearsal is refused unless you add `--allow-rehearsal`, and its page still says that the patches were written by hand.
+
+## Measuring again
+
+```
+uv run python -m forkcast replay EXPERIMENT_ID --mode rehearsal
+```
+
+It writes the recorded patches to a folder and prints the command for the evaluator. That measures the same patches again on this machine. No model is asked.
+
+## When something fails
+
+| What you see | What to do |
+| --- | --- |
+| "These settings are not right" | fix the variables it names. An empty variable counts as not set |
+| "Nobody can sign in" at start | set `FORKCAST_OWNER_PASSPHRASE_SHA256` |
+| Sign-in works but the next page is signed out | the browser refused the secure cookie over plain http. Use the default host, or set `FORKCAST_SECURE_COOKIES=false` for a test on your own network |
+| "The data folder cannot be used" | another Forkcast has the database open. Stop it first |
+| Only the API answers | build the pages, or point `FORKCAST_WEB_DIR` to them |
+| "address already in use" | choose another port with `--port` |
+| "could not install the locked packages" | no way to PyPI. Behind a proxy, `HTTPS_PROXY` and `SSL_CERT_FILE` are passed on to the installer |
+| "the commit is not a full SHA", or git cannot read it | the project's commit is not in this checkout. Fetch it or use another one |
+| "the lockfile is not the one in the plan" | the project's commit has other shop packages than the current commit. Check that commit out |
+| "The evaluator or setup changed since approval" | plan and approve again |
+| "GitHub is not connected. The only issue here is number 1" | import issue 1 |
+| The baseline is inconclusive, or many "infrastructure" results | the machine is overloaded. Close other work or use `--trials 1` |
+| The run ended at its time limit | raise the seconds in the plan. `FORKCAST_MAX_RUN_SECONDS` is the ceiling |
+
+Stopping the server with Ctrl-C or SIGTERM ends a running experiment, removes its sandboxes and records why. If the process is killed instead, the next start does the same clean-up.
