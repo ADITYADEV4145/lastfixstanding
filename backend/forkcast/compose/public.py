@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shlex
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -128,4 +129,4 @@ async def replay(settings: Settings, experiment_id: str) -> int:
 
 def _command(trials: int, files: list[str]) -> str:
     words = ["uv", "run", "python", "-m", "forkcast.evaluation", "--trials", str(trials)]
-    return " ".join([*words, *(["--patch", *files] if files else [])])
+    return shlex.join([*words, *(["--patch", *files] if files else [])])
