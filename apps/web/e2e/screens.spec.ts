@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { NAME, TAGLINE } from "../src/lib/brand.ts";
+import { samples as base } from "./servers.ts";
 
-const base = "http://127.0.0.1:8771";
 const sizes = [
   { name: "desktop", width: 1440, height: 900 },
   { name: "mobile", width: 390, height: 844 },

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
+import { production as base } from "./servers.ts";
 
-const base = "http://127.0.0.1:8772";
 
 test("a visitor cannot start anything", async ({ page }) => {
   await page.goto(base);

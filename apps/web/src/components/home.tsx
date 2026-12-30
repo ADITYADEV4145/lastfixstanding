@@ -8,9 +8,10 @@ import { formatMoment, lowerFirst, plural, shortHash } from "@/lib/format";
 import { type Lane, lanesOf } from "@/lib/lanes";
 import { brokenBy, headlineCase } from "@/lib/outcomes";
 import { isRehearsal, writerOf } from "@/lib/provenance";
-import { recordHref } from "@/lib/tabs";
+import { patchHref, recordHref } from "@/lib/tabs";
 import { NAME, TAGLINE } from "@/lib/brand";
 import { caseName, describeScenario, modeWords, scenarioFacts, spell } from "@/lib/words";
+import { BreakItSection } from "./break-it";
 import { DecisionBlock } from "./record/comparison";
 import { LaneResult } from "./record/lane-result";
 import { SpeedChart } from "./record/speed-chart";
@@ -42,6 +43,8 @@ function Lanes({
           result={results.find((r) => r.candidate_id === lane.id) ?? null}
           workload={workload}
           headings={i === 0}
+          test={replayOf(workload.case_id)}
+          patch={patchHref("/evidence", lane.id)}
         />
       ))}
     </div>
@@ -141,7 +144,7 @@ function WhoDidWhat({ report }: { report: DemoReport }) {
   );
 }
 
-export function Story({ report }: { report: DemoReport }) {
+export function Story({ report, children }: { report: DemoReport; children?: React.ReactNode }) {
   const { experiment: view, comparison } = report;
   const lanes = lanesOf(view);
   const start = headlineCase(comparison.cases, comparison.results);
@@ -229,15 +232,16 @@ export function Story({ report }: { report: DemoReport }) {
             <p className="mt-2 text-dim">
               {winner.author}. {winner.patch?.lines_added} lines added,{" "}
               {winner.patch?.lines_removed} removed.{" "}
-              <Link href="/evidence?tab=comparison#patches" className="link link-alone text-paper">
+              <Link href={patchHref("/evidence", winner.id)} className="link link-alone text-paper">
                 Read the whole patch
               </Link>
             </p>
           </div>
         ) : (
-          <SpeedChart comparison={comparison} lanes={lanes} decision={view.decision ?? null} />
+          <SpeedChart comparison={comparison} lanes={lanes} decision={view.decision ?? null} href={replayOf} />
         )}
       </div>
+      {children}
       <WhoDidWhat report={report} />
     </div>
   );
@@ -262,7 +266,9 @@ export function Home() {
     return (
       <>
         <RunBar view={data.experiment} recordedAt={data.recorded_at} />
-        <Story report={data} />
+        <Story report={data}>
+          <BreakItSection />
+        </Story>
       </>
     );
   if (loading)
@@ -283,6 +289,9 @@ export function Home() {
           </Nothing>
         )}
         {error && error.status !== 404 && <Problem error={error} retry={reload} />}
+      </div>
+      <div className="pb-24">
+        <BreakItSection />
       </div>
     </>
   );

@@ -75,3 +75,14 @@ export function Facts({ rows }: { rows: [string, React.ReactNode][] }) {
 export const Code = ({ children }: { children: React.ReactNode }) => (
   <code className="font-mono text-note [overflow-wrap:anywhere]">{children}</code>
 );
+
+export const Command = ({ children }: { children: string }) => (
+  <pre
+    tabIndex={0}
+    role="region"
+    aria-label="Command"
+    className="mt-2 overflow-x-auto border border-rule bg-ink p-3 font-mono text-note"
+  >
+    {children}
+  </pre>
+);

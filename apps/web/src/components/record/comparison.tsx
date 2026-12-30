@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, type ApiError, artifactPath, toApiError } from "@/api/client";
 import type {
@@ -90,14 +91,30 @@ function Role({ summary, decision }: { summary: CandidateSummary; decision: Deci
   return <span>{summary.qualified ? "Qualified" : "Out"}</span>;
 }
 
-function MetricCell({ summary, metric, trials }: { summary: CandidateSummary; metric: MetricId; trials: number }) {
+function MetricCell({
+  summary,
+  metric,
+  trials,
+  href,
+}: {
+  summary: CandidateSummary;
+  metric: MetricId;
+  trials: number;
+  href?: string;
+}) {
   const found = metricOf(summary, metric);
   if (metric === "patch_lines" && summary.candidate_id === "control")
     return <span className="text-dim">No change to count</span>;
   if (!found || found.value === null) return <span className="text-dim">Not measured</span>;
   return (
     <>
-      <span className="figure block text-head-s">{formatNumber(found.value, found.unit)}</span>
+      {href ? (
+        <Link href={href} className="figure block w-fit text-head-s hover:underline hover:decoration-2 hover:underline-offset-4">
+          {formatNumber(found.value, found.unit)}
+        </Link>
+      ) : (
+        <span className="figure block text-head-s">{formatNumber(found.value, found.unit)}</span>
+      )}
       {metric !== "patch_lines" && (
         <span className="block text-note text-dim">
           {trials > 1 ? `all ${trials} trials together` : "one trial"}, {plural(found.samples, "request")}
@@ -122,7 +139,10 @@ function Tally({ summary }: { summary: CandidateSummary }) {
     <ul>
       {rows.map(([verdict, words]) => (
         <li key={verdict} className="flex items-center gap-2">
-          <VerdictGlyph verdict={verdict} size={12} /> {words}
+          <VerdictGlyph verdict={verdict} size={12} />{" "}
+          <a href="#every-case" className="link">
+            {words}
+          </a>
         </li>
       ))}
       {rows.length === 0 && <li className="text-dim">None ran</li>}
@@ -134,10 +154,12 @@ function Reasons({
   summary,
   view,
   comparison,
+  testHref,
 }: {
   summary: CandidateSummary;
   view: ExperimentView;
   comparison: ComparisonView;
+  testHref: (caseId: string) => string;
 }) {
   const failures = failuresOf(summary.candidate_id, comparison);
   const known = new Set(comparison.cases.map((c) => c.case_id));
@@ -145,7 +167,10 @@ function Reasons({
   if (failures.length + other.length === 0) return <span className="text-dim">Nothing</span>;
   const row = (f: (typeof failures)[number]) => (
     <li key={f.caseId}>
-      <span className="font-bold">{f.name}.</span> {sentence(f.what)}
+      <Link href={testHref(f.caseId)} className="font-bold hover:underline">
+        {f.name}
+      </Link>
+      . {sentence(f.what)}
       {f.failed < f.ran && `, in ${f.failed} of ${f.ran} trials`}.
     </li>
   );
@@ -170,12 +195,19 @@ function SideBySide({
   decision,
   comparison,
   lanes,
+  testHref,
+  patchOf,
 }: {
   view: ExperimentView;
   decision: Decision;
   comparison: ComparisonView;
   lanes: Lane[];
+  testHref: (caseId: string) => string;
+  patchOf: (fix: string) => string;
 }) {
+  const timed = comparison.cases.find((c) => c.latency_eligible);
+  const behind = (metric: MetricId, fix: string) =>
+    metric === "patch_lines" ? patchOf(fix) : timed && testHref(timed.case_id);
   const summaries = summariesOf(decision);
   const lane = (s: CandidateSummary) => lanes.find((l) => l.id === s.candidate_id);
   const rows: { name: string; cell: (s: CandidateSummary) => React.ReactNode }[] = [
@@ -189,9 +221,11 @@ function SideBySide({
     { name: "Tests", cell: (s) => <Tally summary={s} /> },
     ...metricsInOrder(comparison.objective, summaries).map((metric) => ({
       name: metricWords[metric],
-      cell: (s: CandidateSummary) => <MetricCell summary={s} metric={metric} trials={view.spec.trials ?? 3} />,
+      cell: (s: CandidateSummary) => (
+        <MetricCell summary={s} metric={metric} trials={view.spec.trials ?? 3} href={behind(metric, s.candidate_id)} />
+      ),
     })),
-    { name: "What went wrong", cell: (s) => <Reasons summary={s} view={view} comparison={comparison} /> },
+    { name: "What went wrong", cell: (s) => <Reasons summary={s} view={view} comparison={comparison} testHref={testHref} /> },
   ];
   const name = (s: CandidateSummary) => {
     const l = lane(s);
@@ -359,6 +393,9 @@ export function Comparison({
   owner,
   canExport,
   onCase,
+  testHref,
+  patchOf,
+  fix,
   patchTexts,
 }: {
   view: ExperimentView;
@@ -367,6 +404,10 @@ export function Comparison({
   owner: boolean;
   canExport: boolean;
   onCase: (caseId: string) => void;
+  testHref: (caseId: string) => string;
+  patchOf: (fix: string) => string;
+  /** The fix whose patch the address asks for. */
+  fix: string | null;
 }) {
   const lanes = lanesOf(view);
   const decision = view.decision ?? null;
@@ -391,13 +432,20 @@ export function Comparison({
           <Heading id="side" note={describeObjective(comparison.objective, view.spec.trials ?? 3)}>
             Side by side
           </Heading>
-          <SideBySide view={view} decision={decision} comparison={comparison} lanes={lanes} />
+          <SideBySide
+            view={view}
+            decision={decision}
+            comparison={comparison}
+            lanes={lanes}
+            testHref={testHref}
+            patchOf={patchOf}
+          />
         </section>
       )}
       {decision && comparison && (
         <div className="grid grid-cols-1 gap-x-14 gap-y-10 lg:grid-cols-2">
           <div className="space-y-10">
-            <SpeedChart comparison={comparison} lanes={lanes} decision={decision} />
+            <SpeedChart comparison={comparison} lanes={lanes} decision={decision} href={testHref} />
             {comparable && (!comparison.objective.metric?.includes("latency") || !speedOf(comparison, lanes)) && (
               <GapChart
                 objective={comparison.objective}
@@ -413,7 +461,7 @@ export function Comparison({
         </div>
       )}
       {comparison && comparison.results.length > 0 && (
-        <section aria-labelledby="every-case">
+        <section aria-labelledby="every-case" className="[&_h2]:scroll-mt-16">
           <Heading id="every-case" note="Trials passed, out of trials that ran. Choose a test to open it.">
             Every test
           </Heading>
@@ -431,12 +479,13 @@ export function Comparison({
           Patches
         </Heading>
         <PatchViewer
+          key={fix}
           lanes={lanes}
           texts={patchTexts}
           artifacts={view.artifacts ?? []}
           experimentId={view.spec.experiment_id ?? ""}
           owner={owner}
-          first={decision?.recommended_candidate ?? null}
+          first={fix ?? decision?.recommended_candidate ?? null}
         />
       </section>
       <section aria-labelledby="files">

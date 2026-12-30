@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { port } from "./e2e/servers.ts";
 
 const server = (web: string, port: number, more = "") => ({
   command: `node fixtures/export.ts /tmp/lastfix-ui-${port}.json && cd ../.. && uv run python tests/e2e/ui_server.py --samples /tmp/lastfix-ui-${port}.json --web apps/web/${web} --port ${port} ${more}`,
@@ -12,5 +13,5 @@ export default defineConfig({
   forbidOnly: true,
   reporter: "list",
   use: { ...devices["Desktop Chrome"], launchOptions: { executablePath: process.env.CHROMIUM_PATH, args: ["--no-sandbox"] } },
-  webServer: [server("out-fixtures", 8771), server("out", 8772, "--break-stream-at 40")],
+  webServer: [server("out-fixtures", port), server("out", port + 1, "--break-stream-at 40")],
 });

@@ -50,7 +50,7 @@ export function outcomeOf(code: string): OutcomeKind {
 }
 
 /** Requests the evaluator sent but did not count under any status are shown as unanswered. */
-export function outcomesOf(result: CaseResult): Outcome[] {
+export function outcomesOf(result: Pick<CaseResult, "status_counts" | "requests_total">): Outcome[] {
   const found = new Map<OutcomeKind, Outcome>();
   const add = (kind: OutcomeKind, count: number, code?: string) => {
     if (count <= 0) return;
@@ -80,7 +80,10 @@ export interface Ledger {
 }
 
 /** Units come from the database the evaluator read, never from what the shop answered. */
-export function ledgerOf(result: CaseResult, workload: WorkloadCase | undefined): Ledger {
+export function ledgerOf(
+  result: Pick<CaseResult, "orders_committed" | "final_stock" | "charges_captured">,
+  workload: WorkloadCase | undefined,
+): Ledger {
   const initial = workload?.params.initial_stock ?? null;
   const orders = result.orders_committed ?? null;
   const quantity = workload?.params.quantity ?? null;

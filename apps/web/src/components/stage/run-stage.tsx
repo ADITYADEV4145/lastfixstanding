@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useRef } from "react";
 import type { DemoReport } from "@/api/types";
 import { useReplay } from "@/hooks/use-replay";
@@ -16,7 +17,7 @@ import {
   stopsOf,
 } from "@/lib/replay";
 import { runOf } from "@/lib/run";
-import { recordHref } from "@/lib/tabs";
+import { patchHref, recordHref } from "@/lib/tabs";
 import { modeWords } from "@/lib/words";
 import { LaneTag } from "../glyphs";
 import { Board } from "../lines/board";
@@ -35,15 +36,15 @@ function Icon({ name }: { name: "play" | "pause" }) {
 const testHref = (caseId: string) => recordHref("/evidence", { tab: "replay", case: caseId });
 
 /** How many the unfixed shop sold of how few, or null when it did not oversell. */
-function oversaleOf({ comparison }: DemoReport): { initial: number; sold: number } | null {
+function oversaleOf({ comparison }: DemoReport): { caseId: string; initial: number; sold: number } | null {
   const start = headlineCase(comparison.cases, comparison.results);
   const workload = comparison.cases.find((c) => c.case_id === start?.caseId);
   const result = comparison.results.find(
     (r) => r.candidate_id === "control" && r.case_id === start?.caseId && r.trial === start?.trial,
   );
   const ledger = result ? ledgerOf(result, workload) : null;
-  return ledger?.oversold && ledger.initial !== null && ledger.sold !== null
-    ? { initial: ledger.initial, sold: ledger.sold }
+  return start && ledger?.oversold && ledger.initial !== null && ledger.sold !== null
+    ? { caseId: start.caseId, initial: ledger.initial, sold: ledger.sold }
     : null;
 }
 
@@ -126,6 +127,7 @@ export function RunStage({ report }: { report: DemoReport }) {
     const first = frames.findIndex((f) => f.scene.chapter === chapter);
     player.jump(stops.find((s) => s >= first) ?? first);
   };
+  const oversale = oversaleOf(report);
   const clock = into === null ? "Before the run" : `${formatElapsed(into)} into the run`;
 
   return (
@@ -177,6 +179,11 @@ export function RunStage({ report }: { report: DemoReport }) {
             </button>
           </>
         )}
+        {!frame && (
+          <a href="#break" className="button sm:hidden">
+            Break it yourself
+          </a>
+        )}
         {frame ? (
           <>
             <ol className="hidden min-w-0 flex-1 gap-1 pl-3 lg:flex">
@@ -221,7 +228,14 @@ export function RunStage({ report }: { report: DemoReport }) {
               {total !== null && `The run took ${formatSeconds(Math.round(total))}. `}
               The replay cuts out the waiting.
             </p>
-            {oversaleOf(report) && <p>The frame is the stock. Everything red was sold and did not exist.</p>}
+            {oversale && (
+              <p>
+                The frame is the stock. Everything red was sold and did not exist.{" "}
+                <Link href={testHref(oversale.caseId)} className="link">
+                  See this test
+                </Link>
+              </p>
+            )}
           </div>
         )}
       </div>
@@ -237,7 +251,7 @@ export function RunStage({ report }: { report: DemoReport }) {
         </ul>
       )}
 
-      <Board run={run} view={view} href={testHref} />
+      <Board run={run} view={view} href={testHref} patch={(fix) => patchHref("/evidence", fix)} />
     </section>
   );
 }
