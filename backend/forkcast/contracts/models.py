@@ -242,10 +242,10 @@ class WorkloadCase(Contract):
 class Budget(Contract):
     max_candidates: Annotated[int, Field(ge=1, le=3)] = 2
     max_refinement_rounds: Annotated[int, Field(ge=0, le=1)] = 0
-    max_live_sandboxes: Annotated[int, Field(ge=1, le=8)] = 3
-    max_concurrent_workers: Annotated[int, Field(ge=1, le=3)] = 2
+    max_live_sandboxes: Annotated[int, Field(ge=1, le=8)] = 2
+    max_concurrent_workers: Annotated[int, Field(ge=1, le=3)] = 1
     per_worker_seconds: Annotated[int, Field(ge=30, le=580)] = 300
-    wall_clock_seconds: Annotated[int, Field(ge=60, le=3_600)] = 900
+    wall_clock_seconds: Annotated[int, Field(ge=60, le=3_600)] = 2_400
     max_model_usd: Annotated[float, Field(ge=0, le=20)] = 0.0
 
 
@@ -637,6 +637,7 @@ class PatchText(Contract):
     candidate_id: str
     sha256: Sha256
     text: Annotated[str, Field(max_length=200_000)]
+    redacted: bool = False
 
 
 class DemoReport(Contract):

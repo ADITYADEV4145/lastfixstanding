@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import shutil
 import subprocess
@@ -10,7 +11,10 @@ import sys
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from urllib.parse import urlsplit
 
+from ..connectors import ConnectorConfig, ConnectorError, build_connectors
+from ..connectors.model import ModelKind
 from ..contracts.interfaces import (
     CodingAgent,
     EngineError,
@@ -21,9 +25,27 @@ from ..contracts.interfaces import (
     PlanModel,
     TemplateBuilder,
 )
-from ..contracts.models import Capability, ConnectionState, ExperimentView, PlanRequest
-from ..evaluation import HarnessAssets, LastDropEvaluator
-from ..lifecycle import LocalLifecycle, RepositoryTemplateBuilder, lockfile_digest
+from ..contracts.models import (
+    Capability,
+    ConnectionState,
+    ConnectorEvidence,
+    ExecutionMode,
+    ExperimentView,
+    PlanRequest,
+)
+from ..evaluation import HarnessAssets
+from ..lifecycle import (
+    LocalLifecycle,
+    SpritesApi,
+    SpritesApiConfig,
+    SpritesLifecycle,
+    local_evaluator,
+    local_templates,
+    lockfile_digest,
+    sprites_evaluator,
+    sprites_templates,
+)
+from ..memory.local import LocalFailureMemory
 from ..orchestrator.config import EngineConfig
 from ..orchestrator.engine import (
     CapabilityProvider,
@@ -40,18 +62,12 @@ from ..settings import REPO_ROOT, Mode, Settings
 from ..workers.adapters import ADAPTERS, CliOptions
 from ..workers.agent import CliCodingAgent
 
-# What a package download may need from the surroundings of this process. None of it reaches the
-# application or a coding agent.
-INSTALL_VARIABLES = (
-    "HTTP_PROXY",
-    "HTTPS_PROXY",
-    "NO_PROXY",
-    "SSL_CERT_FILE",
-    "SSL_CERT_DIR",
-    "UV_NATIVE_TLS",
-    "UV_SYSTEM_CERTS",
-    "UV_DEFAULT_INDEX",
-)
+log = logging.getLogger("forkcast.compose")
+MODEL_KINDS: Mapping[str, ModelKind] = {
+    "claude-code": "claude",
+    "codex": "codex",
+    "gemini-cli": "gemini",
+}
 
 
 class SetupError(Exception):
@@ -190,26 +206,72 @@ def _local(settings: Settings, env: Mapping[str, str]) -> _Place:
         max_sandboxes=settings.max_sandboxes,
         search_path=_search_path(env) if settings.coding_agent != "none" else None,
     )
-    install = {k: env[k] for k in INSTALL_VARIABLES if env.get(k)}
-    # The cache that `uv sync` has just filled, so most packages are not downloaded again.
-    install["UV_CACHE_DIR"] = env.get("UV_CACHE_DIR") or str(Path.home() / ".cache" / "uv")
-    evaluator = LastDropEvaluator()
+    evaluator = local_evaluator()
     return _Place(
         lifecycle=lifecycle,
-        templates=RepositoryTemplateBuilder(
-            lifecycle, REPO_ROOT, fixture_digest=evaluator.fixture_digest, install_env=install
-        ),
+        templates=local_templates(lifecycle, env=env),
         evaluator=evaluator,
         capabilities=_local_capabilities(settings),
         route=_Route(settings.model_base_url, {name: env[name] for name in settings.agent_env}),
         issues=IssueFile(settings.issue_file),
+        closers=[evaluator.close],
     )
 
 
 async def _sprites(settings: Settings, env: Mapping[str, str], store: Store) -> _Place:
-    raise SetupError(
-        "Sprites mode is not put together yet. Nothing was created and nothing was contacted. "
-        "docs/agents/compose.md says what is left."
+    try:
+        config = SpritesApiConfig.from_env(env)
+        wanted = replace(
+            ConnectorConfig.from_env(env),
+            state_dir=settings.data_dir / "connectors",
+            model_kind=MODEL_KINDS.get(settings.coding_agent),
+        )
+    except (OSError, ValueError) as exc:
+        raise SetupError(f"The settings for Sprites are not usable: {exc}") from exc
+    if config.token is None and "FORKCAST_SPRITES_BASE_URL" not in env:
+        raise SetupError("Sprites mode needs FORKCAST_SPRITES_TOKEN_FILE. See docs/RUNNING.md.")
+
+    def record(evidence: ConnectorEvidence) -> None:
+        with store.tx() as tx:
+            tx.save_evidence(evidence, None)
+
+    mode = ExecutionMode.SPRITES
+    connected = build_connectors(
+        wanted, record=record, local_memory=LocalFailureMemory(store, mode), mode=mode
+    )
+    route = None
+    if wanted.model_kind is not None:
+        try:
+            endpoint = await connected.model.model_endpoint(wanted.model_kind)
+            route = _Route(endpoint.base_url, endpoint.env, endpoint.extra_args)
+        except ConnectorError as exc:
+            # The public page has to work even when no experiment can.
+            log.warning("no coding agent: %s", exc.message)
+    host = urlsplit(route.base_url or "").hostname if route else None
+
+    api = SpritesApi(config)
+    lifecycle = SpritesLifecycle(api, settings.data_dir / "sprites-ledger.json")
+    evaluator = sprites_evaluator(lifecycle)
+
+    async def capabilities() -> list[Capability]:
+        sprites = Capability(
+            name="sprites",
+            state=ConnectionState.NOT_CONFIGURED,
+            detail="A token is set. It is tested when an experiment starts.",
+        )
+        return [sprites, *await connected.capabilities()]
+
+    return _Place(
+        lifecycle=lifecycle,
+        templates=sprites_templates(lifecycle, model_hosts=[host] if host else []),
+        evaluator=evaluator,
+        capabilities=capabilities,
+        route=route,
+        issues=connected.issues,
+        memory=connected.memory,
+        requirements=connected.requirements,
+        exporter=connected.exporter,
+        closers=[evaluator.close, api.close],
     )
 
 
@@ -228,12 +290,13 @@ def _minds(settings: Settings, place: _Place) -> tuple[PlanModel | None, CodingA
         name = settings.coding_agent
         options = CliOptions(
             model=settings.model,
-            base_url=route.base_url,
+            # On Sprites the connector's own settings already hold the address.
+            base_url=route.base_url if settings.mode is Mode.LOCAL else None,
             # A local sandbox has a short PATH, so the program is named by its full path there.
             executable=shutil.which(ADAPTERS[name].executable)
             if settings.mode is Mode.LOCAL
             else None,
-            env=route.env,
+            env=dict(route.env),
             extra_args=route.extra_args,
             metered=settings.model_metered,
         )

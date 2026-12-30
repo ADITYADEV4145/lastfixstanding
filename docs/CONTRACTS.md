@@ -100,7 +100,7 @@ Data in events, beyond the message:
 
 ## Names
 
-The controller is `forkcast-hub`. Everything an experiment creates starts with its role, so that a connector policy can admit candidates and nobody else: `fcx-tmpl-<experiment>`, `fcx-ctrl-<experiment>-<n>`, `fcx-cand-<experiment>-<n>`, `fcx-eval-<experiment>-<n>`. The controller's token is limited to the prefix `fcx-`. The model connector admits `fcx-cand-` and `forkcast-hub`. No other connector admits any sandbox.
+The controller is `forkcast-hub`. Everything an experiment creates starts with its role, so that a connector policy can admit candidates and nobody else: `fcx-tmpl-<experiment>`, `fcx-ctrl-<experiment>-<n>`, `fcx-cand-<experiment>-<n>`, `fcx-eval-<experiment>-<n>`. The controller's token is limited to the prefix `fcx-`. The model connector admits `fcx-cand-` only, because a connector policy holds one name prefix; planning therefore runs in a short-lived `fcx-cand-` sandbox before the template exists, or through a second connection if the owner makes one. No other connector admits any sandbox.
 
 The control timeline ends as `measured`, never as `rejected`: a baseline that shows its known defect did its job.
 

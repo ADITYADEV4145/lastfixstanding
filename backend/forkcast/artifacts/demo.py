@@ -12,6 +12,7 @@ from ..contracts.models import (
     ComparisonView,
     DemoReport,
     Event,
+    EventType,
     ExecutionMode,
     ExperimentState,
     ExperimentView,
@@ -54,6 +55,12 @@ def _patch_text(body: bytes | None, sha256: str) -> str | None:
     return text if len(text) <= MAX_PATCH_TEXT else None
 
 
+def _public_event(event: Event) -> Event:
+    if event.type is EventType.CONNECTOR_COMPLETED and event.data.get("provider") != "github":
+        return event.model_copy(update={"data": {**event.data, "resource_id": None}})
+    return event
+
+
 def build_demo_report(
     view: ExperimentView,
     comparison: ComparisonView,
@@ -79,6 +86,7 @@ def build_demo_report(
             candidate_id=p.candidate_id,
             sha256=p.sha256,
             text=text,
+            redacted=sha256_bytes(text.encode()) != p.sha256,
         )
         for p in view.patches
         if (text := _patch_text(patches.get(f"{p.candidate_id}.patch"), p.sha256)) is not None
@@ -88,7 +96,7 @@ def build_demo_report(
         source_commit=source_commit,
         experiment=view.model_copy(update={"connector_evidence": public_evidence}),
         comparison=comparison,
-        events=list(events),
+        events=[_public_event(e) for e in events],
         patch_texts=texts,
     )
     return DemoReport.model_validate(_clean(report.model_dump(mode="json")))

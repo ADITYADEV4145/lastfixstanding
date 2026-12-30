@@ -502,12 +502,12 @@ async def test_overlap_is_measured_not_assumed(tmp_path: Path) -> None:
         (root / APP / "main.py").write_text("# atomic\n")
 
     together = Lab(tmp_path / "a", agent=FakeAgent(slow, slow))
-    view = await together.finished(max_live_sandboxes=3)
+    view = await together.finished(max_live_sandboxes=3, max_concurrent_workers=2)
     parallel = together.engine.store.facts(view.spec.experiment_id)["parallelism"]
     assert parallel["peak_parallel_workers"] == 2 and parallel["overlap_seconds"] > 0
 
     serial = Lab(tmp_path / "b", agent=FakeAgent(slow, slow))
-    view = await serial.finished(max_live_sandboxes=2)
+    view = await serial.finished(max_live_sandboxes=2, max_concurrent_workers=2)
     assert serial.engine.store.facts(view.spec.experiment_id)["parallelism"] == {
         "peak_parallel_workers": 1,
         "overlap_seconds": 0.0,

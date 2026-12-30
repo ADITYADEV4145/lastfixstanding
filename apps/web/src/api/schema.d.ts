@@ -464,12 +464,12 @@ export interface components {
             max_candidates: number;
             /**
              * Max Concurrent Workers
-             * @default 2
+             * @default 1
              */
             max_concurrent_workers: number;
             /**
              * Max Live Sandboxes
-             * @default 3
+             * @default 2
              */
             max_live_sandboxes: number;
             /**
@@ -489,7 +489,7 @@ export interface components {
             per_worker_seconds: number;
             /**
              * Wall Clock Seconds
-             * @default 900
+             * @default 2400
              */
             wall_clock_seconds: number;
         };
@@ -1143,6 +1143,11 @@ export interface components {
             candidate_id: string;
             /** Patch Id */
             patch_id: string;
+            /**
+             * Redacted
+             * @default false
+             */
+            redacted: boolean;
             /** Sha256 */
             sha256: string;
             /** Text */

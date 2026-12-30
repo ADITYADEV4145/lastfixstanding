@@ -11,14 +11,14 @@
           "type": "integer"
         },
         "max_concurrent_workers": {
-          "default": 2,
+          "default": 1,
           "maximum": 3,
           "minimum": 1,
           "title": "Max Concurrent Workers",
           "type": "integer"
         },
         "max_live_sandboxes": {
-          "default": 3,
+          "default": 2,
           "maximum": 8,
           "minimum": 1,
           "title": "Max Live Sandboxes",
@@ -46,7 +46,7 @@
           "type": "integer"
         },
         "wall_clock_seconds": {
-          "default": 900,
+          "default": 2400,
           "maximum": 3600,
           "minimum": 60,
           "title": "Wall Clock Seconds",
