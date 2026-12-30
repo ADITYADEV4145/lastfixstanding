@@ -125,6 +125,7 @@ for (const sample of ["single", "win", "three", "mixed", "inconclusive"])
       await expect(page.locator("[data-lines=wide]")).toBeVisible();
       await page.waitForTimeout(500);
       const clashes = await page.evaluate(() => {
+        for (const e of document.querySelectorAll("[data-lines] .sr-only")) e.remove();
         const texts = [...document.querySelectorAll("[data-lines] p:not(.sr-only), [data-lines] li .font-bold")]
           .filter((e) => e.textContent?.trim() && getComputedStyle(e).visibility === "visible")
           .map((e) => {

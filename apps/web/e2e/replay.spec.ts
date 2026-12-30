@@ -68,7 +68,7 @@ test("it plays by itself to the end in about a minute, and the clock shows the t
   await expect(scene(page)).toHaveAttribute("data-scene", "broke", { timeout: 70_000 });
   await expect(page.getByText("Lost 4 of 5").first()).toBeVisible();
   await expect(scene(page)).toHaveAttribute("data-scene", "decision", { timeout: 30_000 });
-  await expect(page.getByText("5:55 into the run")).toBeVisible({ timeout: 5_000 });
+  await expect(page.getByText("5:55 into the run").first()).toBeVisible({ timeout: 5_000 });
   const seconds = (Date.now() - started) / 1000;
   expect(seconds).toBeGreaterThan(40);
   expect(seconds).toBeLessThan(90);

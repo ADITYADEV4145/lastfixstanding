@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createClient } from "@/api/client";
 import type { CaseResult, Objective } from "@/api/types";
+import { allowanceOf } from "@/components/record/plan-view";
 import { headlineOf } from "@/lib/decision";
 import { parseDiff } from "@/lib/diff";
 import { formatBytes, formatNumber, formatSeconds, formatSpan, opening, plainText, shortName, tidy } from "@/lib/format";
@@ -435,5 +436,16 @@ describe("client", () => {
     await expect(offline.session()).rejects.toMatchObject({ offline: true });
     const strange = createClient(async () => new Response("<html>", { status: 502 }));
     await expect(strange.session()).rejects.toMatchObject({ status: 502, code: "http" });
+  });
+});
+
+describe("what approval allows", () => {
+  it("promises a coding agent only when one will run", () => {
+    const { approval } = samples;
+    const rehearsed = { ...approval.view, spec: { ...approval.view.spec, planner_model: "rehearsal" } };
+    const real = { ...approval.view, spec: { ...approval.view.spec, planner_model: "some-model" } };
+    expect(allowanceOf(real).join(" ")).toContain("Let a coding agent write");
+    expect(allowanceOf(rehearsed).join(" ")).toContain("No coding agent runs");
+    expect(allowanceOf(rehearsed).join(" ")).not.toContain("Let a coding agent");
   });
 });
