@@ -289,7 +289,7 @@ class _Work:
         parts = [envelope.rule, "", "The files now: " + ", ".join(names)]
         room = SHOWN_AT_START
         for name in names:
-            if not name.endswith(".py"):
+            if not name.endswith(".py") and name != "README.md":
                 continue
             text = await self._bench.read(name)
             if text.strip() and len(text) <= room:

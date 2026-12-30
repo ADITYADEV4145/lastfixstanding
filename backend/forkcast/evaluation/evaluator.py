@@ -66,7 +66,7 @@ class LastDropEvaluator:
         self._lanes = lanes or (2 if isinstance(self._runtimes, LocalRuntimeFactory) else 1)
         self._fixture = self._assets.fixture()
         self._quiet = Quiet()
-        self.version = f"lastdrop-1.0.0+{self._assets.evaluator_digest()[:12]}"
+        self.version = f"lastdrop-1.1.0+{self._assets.evaluator_digest()[:12]}"
 
     async def close(self) -> None:
         """Ends the authoriser. Call it once no evaluation is running."""

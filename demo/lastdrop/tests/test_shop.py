@@ -17,9 +17,15 @@ def shop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient
         yield client
 
 
-def buy(shop: TestClient, request_id: str, buyer: str = "ana", quantity: int = 1):
+def buy(
+    shop: TestClient,
+    request_id: str,
+    buyer: str = "ana",
+    quantity: int = 1,
+    item: str = "last-drop",
+):
     body = {
-        "item_id": "last-drop",
+        "item_id": item,
         "buyer_id": buyer,
         "request_id": request_id,
         "quantity": quantity,
@@ -27,8 +33,8 @@ def buy(shop: TestClient, request_id: str, buyer: str = "ana", quantity: int = 1
     return shop.post("/purchase", json=body)
 
 
-def stock(shop: TestClient) -> int:
-    return shop.get("/items/last-drop").json()["stock"]
+def stock(shop: TestClient, item: str = "last-drop") -> int:
+    return shop.get(f"/items/{item}").json()["stock"]
 
 
 def test_health_and_lookup(shop: TestClient) -> None:
@@ -75,5 +81,23 @@ def test_no_sale_without_authorisation(
     assert stock(shop) == 1
 
 
-def test_invalid_input(shop: TestClient) -> None:
-    assert buy(shop, "r1", quantity=0).status_code == 422
+@pytest.mark.parametrize(
+    ("change", "status"),
+    [({"quantity": 0}, 422), ({"quantity": -1}, 422), ({"item": "no-such-item"}, 404)],
+)
+def test_invalid_input_changes_nothing(
+    shop: TestClient, change: dict[str, object], status: int
+) -> None:
+    assert buy(shop, "r1", **change).status_code == status
+    assert (stock(shop), stock(shop, "canvas-tote")) == (1, 12)
+
+
+def test_each_item_has_its_own_price_and_stock(
+    shop: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    charged = []
+    monkeypatch.setattr(authoriser_client, "authorise", lambda _, cents: charged.append(cents))
+    order = buy(shop, "r1", quantity=2, item="canvas-tote").json()
+    assert (order["item_id"], order["buyer_id"], order["quantity"]) == ("canvas-tote", "ana", 2)
+    assert charged == [3600]
+    assert (stock(shop), stock(shop, "canvas-tote")) == (1, 10)

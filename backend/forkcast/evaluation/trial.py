@@ -8,13 +8,20 @@ from dataclasses import dataclass, field
 import httpx
 
 from ..contracts.interfaces import TargetRuntime
-from ..contracts.models import InvariantId, InvariantResult, StoreState, Verdict, WorkloadCase
+from ..contracts.models import (
+    InvariantId,
+    InvariantResult,
+    StoreOrder,
+    StoreState,
+    Verdict,
+    WorkloadCase,
+)
 from .assets import Fixture
 from .authoriser import AuthoriserChannel, Ledger
 from .errors import ApplicationStartError, StoreContractError
-from .invariants import Observation, check, same_verdict
-from .replay import Answer, Replay, Replayer, loses_answers
-from .workload import HarnessTiming, Trace
+from .invariants import Observation, Wish, check, describes, same_verdict
+from .replay import DISCONNECTED, Answer, Replay, Replayer, loses_answers
+from .workload import INVALID, OTHER_QUANTITY, HarnessTiming, Trace
 
 ClientFactory = Callable[[TargetRuntime], httpx.AsyncClient]
 
@@ -28,6 +35,7 @@ _HOLDS = {
     "harness": "ended by the evaluator",
 }
 _DRAIN_LIMIT_S = 10
+INVALID_TIMEOUT_MS = 5_000
 _POLL_S = 0.02
 # Reading the store of a Sprite is a call to its API, so long waits ask less and less often.
 _SLOWEST_POLL_S = 0.25
@@ -77,7 +85,9 @@ class Trial:
         self._client = client
         self._replayer = Replayer(client, trace, fixture, timing.client_timeout_ms)
         self._late_answers: list[Answer] = []
-        self._requests = {b.request_id: (b.buyer_id, trace.quantity) for b in trace.buyers}
+        self._requests = {
+            b.request_id: Wish(b.buyer_id, fixture.item_id, trace.quantity) for b in trace.buyers
+        }
 
     async def run(self) -> TrialOutcome:
         problems = await self._preflight()
@@ -96,6 +106,10 @@ class Trial:
             f"{ledger.voids} voided, "
             f"{ledger.abandoned} cut off, hold {_HOLDS[ledger.opened_by]}"
         ]
+        if ledger.refused:
+            evidence.append(
+                f"authoriser: {ledger.refused} calls refused, because there were so many"
+            )
         if all(r.verdict is Verdict.PASS for r in check(seen, self._case.invariants)):
             try:
                 state_after, notes = await self._probe(state, problems)
@@ -116,6 +130,7 @@ class Trial:
 
     def _observe(self, state: StoreState, replay: Replay, problems: Sequence[str]) -> Observation:
         return Observation(
+            fixture=self._fixture,
             state=state,
             answers=[*replay.answers, *self._late_answers],
             requests=self._requests,
@@ -138,7 +153,35 @@ class Trial:
         }
         if await self._get(f"/items/{self._fixture.item_id}") != expected:
             problems.append("GET /items no longer answers as agreed")
+        for path in ("/items/no-such-item", "/orders/no-such-order"):
+            if (status := await self._status(path)) != 404:
+                problems.append(f"GET {path} answered {status}, not 404")
+        problems += await self._send_invalid()
         return problems
+
+    async def _send_invalid(self) -> list[str]:
+        """What these leave behind shows later, as an order, a charge or stock without a request."""
+        problems = []
+        for number, wrong in enumerate(INVALID):
+            for _ in range(2):
+                answer = await self._replayer.send(
+                    "b-invalid",
+                    f"{self._trace.probe_request_id}-{number}",
+                    wrong.quantity,
+                    INVALID_TIMEOUT_MS,
+                    item_id="no-such-item" if wrong.unknown_item else None,
+                )
+                if answer.outcome != DISCONNECTED:
+                    break
+            if answer.status != wrong.status:
+                problems.append(f"{wrong.what} was answered {answer.outcome}, not {wrong.status}")
+        return problems
+
+    async def _status(self, path: str) -> int | None:
+        try:
+            return (await self._client.get(path, timeout=5)).status_code
+        except httpx.HTTPError:
+            return None
 
     async def _get(self, path: str) -> object:
         try:
@@ -196,43 +239,56 @@ class Trial:
             pause = min(pause * 1.5, _SLOWEST_POLL_S)
 
     def _consistent(self, state: StoreState) -> bool:
-        seen = Observation(state=state, answers=[], requests=self._requests)
+        seen = Observation(self._fixture, state, answers=[], requests=self._requests)
         return all(r.verdict is Verdict.PASS for r in check(seen, _STATE_CHECKS))
 
     def _beyond_repair(self, state: StoreState) -> bool:
         """A confirmed order is final, so waiting cannot undo one too many."""
-        seen = Observation(state=state, answers=[], requests=self._requests)
+        seen = Observation(self._fixture, state, answers=[], requests=self._requests)
         return any(r.verdict is Verdict.FAIL for r in check(seen, _FINAL_CHECKS))
 
     async def _probe(self, state: StoreState, problems: list[str]) -> tuple[StoreState, list[str]]:
-        """Two quiet follow-ups with a certain right answer.
+        """Quiet follow-ups with a certain right answer.
 
-        Without them an application could pass every check by never selling anything.
+        Without them an application could pass every check by never selling anything, or by
+        knowing only one item and one price.
         """
         await self._channel.clear_faults()
         notes: list[str] = []
         order = next((o for o in state.orders if o.status == "confirmed"), None)
         if order is not None:
             again = await self._replayer.send(order.buyer_id, order.request_id, order.quantity)
-            body = again.body or {}
-            if again.status != 200 or body.get("order_id") != order.order_id:
+            wish = self._requests[order.request_id]
+            if again.status != 200 or not _describes(again.body, order, wish):
                 problems.append(
                     f"repeating a finished request answered {again.outcome}, not 200 and its order"
                 )
             looked_up = await self._get(f"/orders/{order.order_id}")
-            if not isinstance(looked_up, dict) or looked_up.get("request_id") != order.request_id:
+            if not _describes(looked_up, order, wish):
                 problems.append("GET /orders does not return a confirmed order")
-        if state.stock < 1:
-            return state, notes
 
-        buyer_id, request_id = "b-late-buyer", self._trace.probe_request_id
-        self._requests = {**self._requests, request_id: (buyer_id, 1)}
-        late = await self._replayer.send(buyer_id, request_id, 1)
-        self._late_answers.append(late)
-        if late.status != 201:
-            problems.append(
-                f"with {state.stock} in stock and nobody else buying, a buyer got {late.outcome}"
-            )
-        notes.append(f"with {state.stock} left, one more buyer asked and got {late.outcome}")
+        other = self._fixture.others[0]
+        bought = await self._follow_up("other", other.item_id, OTHER_QUANTITY)
+        if bought.status != 201:
+            problems.append(f"one buyer of {OTHER_QUANTITY} {other.name} got {bought.outcome}")
+        notes.append(f"one more buyer asked for {OTHER_QUANTITY} {other.name}: {bought.outcome}")
+        if state.stock > 0:
+            late = await self._follow_up("late", self._fixture.item_id, 1)
+            if late.status != 201:
+                problems.append(
+                    f"with {state.stock} left and nobody else buying, a buyer got {late.outcome}"
+                )
+            notes.append(f"with {state.stock} left, one more buyer asked and got {late.outcome}")
         after, _ = await self._settle()
         return after, notes
+
+    async def _follow_up(self, name: str, item_id: str, quantity: int) -> Answer:
+        buyer_id, request_id = f"b-{name}-buyer", f"{self._trace.probe_request_id}-{name}"
+        self._requests[request_id] = Wish(buyer_id, item_id, quantity)
+        answer = await self._replayer.send(buyer_id, request_id, quantity, item_id=item_id)
+        self._late_answers.append(answer)
+        return answer
+
+
+def _describes(body: object, order: StoreOrder, wish: Wish) -> bool:
+    return isinstance(body, dict) and describes(body, order.order_id, order.request_id, wish)

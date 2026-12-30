@@ -13,8 +13,19 @@ APP_SUBDIR = "demo/lastdrop"
 
 
 @dataclass(frozen=True, slots=True)
+class Item:
+    item_id: str
+    name: str
+    price_cents: int
+    stock: int
+
+
+@dataclass(frozen=True, slots=True)
 class Fixture:
-    """What a clean shop contains. The stock is the only part a case may choose."""
+    """What a clean shop contains. The stock of the scarce item is all that a case may choose.
+
+    `others` are items that no buyer of a workload wants. The follow-ups after it buy some.
+    """
 
     fixture_id: str
     item_id: str
@@ -22,6 +33,11 @@ class Fixture:
     price_cents: int
     tables: dict[str, list[str]]
     digest: str
+    others: tuple[Item, ...] = ()
+
+    def price(self, item_id: str) -> int:
+        prices = {self.item_id: self.price_cents} | {i.item_id: i.price_cents for i in self.others}
+        return prices[item_id]
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +56,7 @@ class HarnessAssets:
             fixture_id=raw["fixture_id"],
             tables=raw["tables"],
             digest=sha256_bytes(canonical_json(raw)),
+            others=tuple(Item(**item) for item in raw["other_items"]),
             **raw["item"],
         )
 
