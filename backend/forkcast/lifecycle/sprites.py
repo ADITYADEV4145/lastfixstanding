@@ -1,0 +1,484 @@
+from __future__ import annotations
+
+import asyncio
+import base64
+import logging
+import re
+import secrets
+from collections.abc import Awaitable, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path, PurePosixPath
+from typing import Any
+
+from ..contracts.interfaces import (
+    ExecResult,
+    LifecycleError,
+    OwnershipViolation,
+    SandboxNotFound,
+)
+from ..contracts.models import CheckpointRef, ExecutionMode, SandboxRef
+from .client import MAX_EXEC_OUTPUT, MAX_EXEC_SECONDS, Json, SpritesApi, check_argv
+from .errors import InvalidPath, ProviderBusy, StreamInterrupted
+from .ledger import OwnershipLedger
+from .names import experiment_prefix, in_namespace, sandbox_name
+
+log = logging.getLogger("forkcast.lifecycle")
+
+CONTROLLER_LABEL = "forkcast-controller"
+SANDBOX_LABEL = "forkcast-sandbox"
+RUN_MARKER = "FORKCAST_RUN"
+CHUNK = 8_000
+CHUNKS_PER_CALL = 48
+MAX_UPLOAD = 16_000_000
+
+# All four scripts are constants. Anything that varies arrives as a positional argument.
+_CHECK_PATH = """
+home=$(realpath -e -- "$1") || exit 44
+path=$home/$2
+parent=${path%/*}
+"""
+_WRITE = (
+    _CHECK_PATH
+    + """
+trap 'rm -f -- "$3" "$3.raw"' EXIT
+probe=$parent
+while [ ! -e "$probe" ] && [ ! -L "$probe" ]; do probe=${probe%/*}; done
+[ "$(realpath -e -- "$probe")" = "$probe" ] || exit 45
+mkdir -p -- "$parent" || exit 46
+[ ! -d "$path" ] || exit 46
+base64 -d <"$3" >"$3.raw" && chmod "$4" "$3.raw" && mv -fT -- "$3.raw" "$path" || exit 46
+"""
+)
+_READ = (
+    _CHECK_PATH
+    + """
+[ "$(realpath -e -- "$path")" = "$path" ] || exit 45
+[ -f "$path" ] || exit 45
+[ "$(stat -c %s -- "$path")" -le "$3" ] || exit 47
+exec cat -- "$path"
+"""
+)
+_WITH_STDIN = 'f=$1; shift; exec 3<"$f"; rm -f -- "$f"; exec "$@" <&3 3<&-'
+_KILL_MARKED = """
+for pass in 1 2 3; do
+  left=0
+  for entry in /proc/[0-9]*/environ; do
+    if tr '\\0' '\\n' 2>/dev/null <"$entry" | grep -qxF -- "$1"; then
+      pid=${entry#/proc/}
+      kill -KILL "${pid%/environ}" 2>/dev/null
+      left=1
+    fi
+  done
+  [ $left = 0 ] && exit 0
+  sleep 0.2
+done
+exit 1
+"""
+
+
+@dataclass(frozen=True, slots=True)
+class SpritesSettings:
+    home: str = "/home/sprite"
+    sandbox_label: str = SANDBOX_LABEL
+    controller_label: str = CONTROLLER_LABEL
+    config: Mapping[str, Any] = field(default_factory=lambda: {"max_cpus": 4, "max_ram_gb": 4})
+    services: Mapping[str, Mapping[str, Any]] = field(
+        default_factory=lambda: {"lastdrop": {"endpoint": {"port": 8000, "protocol": "http"}}}
+    )
+    # Needs an organization admin's token, because a restricted one may not change labels.
+    relabel_forks: bool = False
+    delete_wait_s: float = 30.0
+    poll_s: float = 1.0
+
+
+class SpritesLifecycle:
+    """Sandboxes on Fly.io Sprites 2.
+
+    A command is cancelled by cancelling the task that awaits `exec`. The remote side is then
+    killed through its exec session and by a sweep for the marker every descendant inherits. If
+    the sweep cannot confirm that, the Sprite is stopped, because that ends every process in it.
+    """
+
+    mode = ExecutionMode.SPRITES
+
+    def __init__(
+        self, api: SpritesApi, ledger_path: Path, settings: SpritesSettings | None = None
+    ) -> None:
+        self.api = api
+        self.settings = settings or SpritesSettings()
+        self._ledger = OwnershipLedger(ledger_path)
+        self._cleanup: set[asyncio.Task[Any]] = set()
+
+    async def create(self, *, name: str, experiment_id: str, labels: Sequence[str]) -> SandboxRef:
+        wanted = self._labels(experiment_id, labels)
+        ref = self._draft(name, experiment_id, "template", wanted)
+        body = {
+            "name": ref.name,
+            "labels": wanted,
+            "config": dict(self.settings.config),
+            "services": {k: dict(v) for k, v in self.settings.services.items()},
+        }
+        return await self._provision(ref, self.api.create_sprite(body))
+
+    async def exec(
+        self,
+        ref: SandboxRef,
+        argv: Sequence[str],
+        *,
+        cwd: str | None = None,
+        env: Mapping[str, str] | None = None,
+        stdin: bytes | None = None,
+        timeout_s: float = 60,
+        max_output_bytes: int = 1_000_000,
+    ) -> ExecResult:
+        self._ledger.require(ref)
+        if timeout_s > MAX_EXEC_SECONDS - 15:
+            raise LifecycleError(
+                f"a Sprite command may take {MAX_EXEC_SECONDS - 15} s at most, not {timeout_s:g}"
+            )
+        folder = self._absolute(ref, cwd) if cwd else ref.workdir
+        command = list(argv)
+        check_argv(command)
+        if stdin is not None:
+            staged = await self._upload(ref, stdin)
+            decode = 'base64 -d <"$1" >"$1.raw" && rm -f -- "$1"'
+            await self._must(ref, ["sh", "-c", decode, "sh", staged], "store the input")
+            command = ["sh", "-c", _WITH_STDIN, "sh", f"{staged}.raw", *command]
+        return await self._run(ref, command, folder, env, timeout_s, max_output_bytes)
+
+    async def put_file(self, ref: SandboxRef, path: str, data: bytes, mode: int = 0o644) -> None:
+        """Goes through exec, because the file endpoint is deprecated and leaves root-owned files.
+
+        The content therefore passes through command arguments. Do not use it for secrets.
+        """
+        self._ledger.require(ref)
+        relative = self._relative(ref, path)
+        staged = await self._upload(ref, data)
+        argv = ["sh", "-c", _WRITE, "sh", self.settings.home, relative, staged, f"{mode & 0o777:o}"]
+        await self._must(ref, argv, f"write {path}")
+
+    async def get_file(self, ref: SandboxRef, path: str, max_bytes: int = 5_000_000) -> bytes:
+        self._ledger.require(ref)
+        relative = self._relative(ref, path)
+        limit = min(max_bytes, MAX_EXEC_OUTPUT)
+        argv = ["sh", "-c", _READ, "sh", self.settings.home, relative, str(limit)]
+        return (await self._must(ref, argv, f"read {path}", limit)).stdout
+
+    async def checkpoint(self, ref: SandboxRef, comment: str) -> CheckpointRef:
+        self._ledger.require(ref)
+        wanted = f"forkcast-{secrets.token_hex(8)}"
+        try:
+            events = await self.api.create_checkpoint(ref.name, wanted, comment)
+        except StreamInterrupted:
+            events = []
+        reported = [m.group(1) for e in events if (m := re.search(r"\bID:\s*(\S+)", _text(e)))]
+        saved = {str(c["id"]) for c in await self.api.list_checkpoints(ref.name)}
+        final = reported[-1] if reported else wanted
+        if final not in saved:
+            raise StreamInterrupted("the checkpoint is not in the Sprite's list")
+        return CheckpointRef(checkpoint_id=final, source_sandbox=ref.name, mode=self.mode)
+
+    async def fork(
+        self,
+        source: SandboxRef,
+        checkpoint: CheckpointRef,
+        *,
+        name: str,
+        role: str,
+        labels: Sequence[str],
+    ) -> SandboxRef:
+        """A fork inherits its source's labels. The returned labels are the ones it really has."""
+        self._ledger.require(source)
+        if checkpoint.source_sandbox != source.name or checkpoint.mode is not self.mode:
+            raise OwnershipViolation("the checkpoint does not belong to the source sandbox")
+        wanted = self._labels(source.experiment_id, labels)
+        ref = self._draft(name, source.experiment_id, role, wanted)
+        call = self.api.fork_sprite(source.name, checkpoint.checkpoint_id, ref.name)
+        ref = await self._provision(ref, call)
+        if self.settings.relabel_forks and set(ref.labels) != set(wanted):
+            try:
+                body = await self.api.set_labels(ref.name, wanted)
+            except BaseException:
+                await self._finish(self.destroy(ref))
+                raise
+            ref = ref.model_copy(update={"labels": _labels_of(body) or wanted})
+            self._ledger.confirm(ref)
+        return ref
+
+    async def exists(self, ref: SandboxRef) -> bool:
+        try:
+            body = await self.api.get_sprite(ref.name)
+        except SandboxNotFound:
+            return False
+        return body.get("status") != "deleting" and _id_of(body) == ref.sandbox_id
+
+    async def stop(self, ref: SandboxRef) -> None:
+        self._ledger.require(ref)
+        await self.api.stop_sprite(ref.name)
+
+    async def destroy(self, ref: SandboxRef) -> None:
+        if not in_namespace(ref):
+            raise OwnershipViolation(f"{ref.name} is outside the experiment's names")
+        entry = self._ledger.require(ref)
+        if entry.state == "destroyed":
+            return
+        try:
+            body = await self.api.get_sprite(ref.name)
+            if entry.state == "live" and _id_of(body) != entry.ref.sandbox_id:
+                raise OwnershipViolation(f"{ref.name} now belongs to another Sprite")
+            if self.settings.controller_label in _labels_of(body):
+                raise OwnershipViolation(f"{ref.name} carries the controller's label")
+            await self.api.delete_sprite(ref.name)
+            await self._wait_until_gone(ref.name)
+        except SandboxNotFound:
+            pass
+        self._ledger.mark_destroyed(ref)
+
+    async def list_owned(self, experiment_id: str) -> list[SandboxRef]:
+        """What the ledger recorded and Fly.io still has, half-made Sprites included."""
+        owned = []
+        for entry in self._ledger.entries(experiment_id):
+            try:
+                body = await self.api.get_sprite(entry.ref.name)
+            except SandboxNotFound:
+                self._ledger.mark_destroyed(entry.ref)
+                continue
+            ref = entry.ref
+            if entry.state == "creating":
+                ref = self._as_built(ref, body)
+                self._ledger.confirm(ref)
+            if _id_of(body) == ref.sandbox_id:
+                owned.append(ref)
+        return owned
+
+    async def unrecorded(self, experiment_id: str) -> list[str]:
+        """Sprites named like this experiment that the ledger does not know. Never deleted here."""
+        prefix = experiment_prefix(experiment_id)
+        found = await self.api.list_sprites(prefix)
+        return [s["name"] for s in found if not self._ledger.knows(s["name"])]
+
+    async def set_network_policy(self, ref: SandboxRef, rules: Sequence[Mapping[str, Any]]) -> None:
+        self._ledger.require(ref)
+        if not rules:
+            raise LifecycleError("an empty policy opens the whole internet")
+        await self.api.set_network_policy(ref.name, rules)
+
+    async def kill_marked(self, ref: SandboxRef, marker: str) -> bool:
+        """SIGKILL for every process whose environment holds `marker`. True once none is left."""
+        self._ledger.require(ref)
+        sweep = await self.api.exec(
+            ref.name, ["sh", "-c", _KILL_MARKED, "sh", marker], user="root", timeout_s=20
+        )
+        return sweep.exit_code == 0
+
+    async def _run(
+        self,
+        ref: SandboxRef,
+        command: Sequence[str],
+        folder: str,
+        env: Mapping[str, str] | None,
+        timeout_s: float,
+        max_output_bytes: int,
+    ) -> ExecResult:
+        marker = f"{RUN_MARKER}={secrets.token_hex(12)}"
+        # coreutils timeout signals its whole process group, the API's own limit is the backstop.
+        guard = ["env", marker, "timeout", "-k", "5", f"{timeout_s:g}s"]
+        loop = asyncio.get_running_loop()
+        started = loop.time()
+        try:
+            result = await self.api.exec(
+                ref.name,
+                [*guard, *command],
+                cwd=folder,
+                env=env,
+                timeout_s=timeout_s + 10,
+                max_output_bytes=max_output_bytes,
+            )
+        except asyncio.CancelledError:
+            await self._finish(self._kill(ref, marker))
+            raise
+        except (StreamInterrupted, ProviderBusy) as error:
+            if not (isinstance(error, ProviderBusy) and error.refused):
+                await self._finish(self._kill(ref, marker))
+            raise
+        late = loop.time() - started >= timeout_s
+        if result.timed_out or (late and result.exit_code in {124, 137}):
+            await self._finish(self._kill(ref, marker))
+            return ExecResult(124, result.stdout, result.stderr, result.truncated, timed_out=True)
+        return result
+
+    async def _kill(self, ref: SandboxRef, marker: str) -> None:
+        try:
+            for session in await self.api.list_exec_sessions(ref.name):
+                if marker in str(session.get("command", "")):
+                    await self.api.kill_exec_session(ref.name, str(session["id"]))
+        except LifecycleError as error:
+            log.warning("could not signal the exec session on %s: %s", ref.name, error)
+        try:
+            if await self.kill_marked(ref, marker):
+                return
+        except LifecycleError as error:
+            log.warning("could not sweep %s: %s", ref.name, error)
+        log.warning("stopping %s, because its command may still be running", ref.name)
+        await self.api.stop_sprite(ref.name)
+
+    async def _upload(self, ref: SandboxRef, data: bytes) -> str:
+        """Leaves the data in the sandbox as base64 text and returns that file's path."""
+        if len(data) > MAX_UPLOAD:
+            raise InvalidPath(f"a file may hold {MAX_UPLOAD} bytes at most")
+        text = base64.b64encode(data).decode()
+        staged = f"{self.settings.home}/.forkcast-{secrets.token_hex(8)}"
+        pieces = [text[i : i + CHUNK] for i in range(0, len(text), CHUNK)] or [""]
+        append = 'umask 077; f=$1; shift; printf %s "$@" >>"$f"'
+        for i in range(0, len(pieces), CHUNKS_PER_CALL):
+            argv = ["sh", "-c", append, "sh", staged, *pieces[i : i + CHUNKS_PER_CALL]]
+            await self._must(ref, argv, "upload")
+        return staged
+
+    async def _must(
+        self, ref: SandboxRef, argv: Sequence[str], what: str, max_output_bytes: int = 65_536
+    ) -> ExecResult:
+        home = self.settings.home
+        result = await self._run(ref, argv, home, None, 60, max_output_bytes)
+        if result.exit_code in {44, 45, 47}:
+            reason = "is too large" if result.exit_code == 47 else "is missing or passes a link"
+            raise InvalidPath(f"could not {what}: the path {reason}")
+        if result.exit_code != 0 or result.truncated:
+            detail = result.stderr.decode(errors="replace")[:300]
+            raise LifecycleError(f"could not {what} (exit {result.exit_code}) {detail}".strip())
+        return result
+
+    async def _provision(self, ref: SandboxRef, call: Awaitable[Json]) -> SandboxRef:
+        try:
+            self._ledger.begin(ref)
+        except OwnershipViolation:
+            if asyncio.iscoroutine(call):
+                call.close()
+            raise
+        try:
+            body = await call
+        except asyncio.CancelledError:
+            await self._finish(self._discard(ref))
+            raise
+        except (StreamInterrupted, ProviderBusy) as error:
+            if isinstance(error, ProviderBusy) and error.refused:
+                self._ledger.mark_destroyed(ref)
+                raise
+            body = await self._look_again(ref, error)
+        except LifecycleError:
+            await self._settle_failure(ref)
+            raise
+        built = self._as_built(ref, body)
+        self._ledger.confirm(built)
+        if self.settings.controller_label in built.labels:
+            await self.api.delete_sprite(built.name)
+            self._ledger.mark_destroyed(built)
+            raise OwnershipViolation("a sandbox inherited the controller's label and was removed")
+        return built
+
+    async def _look_again(self, ref: SandboxRef, error: LifecycleError) -> Json:
+        """The answer was lost, so ask what really happened before saying it failed."""
+        for _ in range(3):
+            try:
+                body = await self.api.get_sprite(ref.name)
+            except SandboxNotFound:
+                await asyncio.sleep(self.settings.poll_s)
+                continue
+            if body.get("status") not in {"error", "deleting"}:
+                return body
+            break
+        raise error
+
+    async def _settle_failure(self, ref: SandboxRef) -> None:
+        """Frees the name when nothing was made. Otherwise the ledger keeps it for cleanup."""
+        try:
+            await self.api.get_sprite(ref.name)
+        except SandboxNotFound:
+            self._ledger.mark_destroyed(ref)
+        except LifecycleError as error:
+            log.warning("could not check %s after a failure: %s", ref.name, error)
+
+    async def _discard(self, ref: SandboxRef) -> None:
+        for _ in range(3):
+            try:
+                await self.api.delete_sprite(ref.name)
+                self._ledger.mark_destroyed(ref)
+                return
+            except SandboxNotFound:
+                await asyncio.sleep(self.settings.poll_s)
+        log.warning("%s was cancelled while being made and stays in the ledger", ref.name)
+
+    async def _wait_until_gone(self, name: str) -> None:
+        """A Sprite holds its place in the plan until the deletion finishes."""
+        waited = 0.0
+        while waited < self.settings.delete_wait_s:
+            await self.api.get_sprite(name)
+            await asyncio.sleep(self.settings.poll_s)
+            waited += self.settings.poll_s
+        log.warning("%s is still being deleted", name)
+
+    async def _finish(self, work: Awaitable[Any]) -> None:
+        """Cleanup outlives the cancelled caller and never replaces the error that led to it."""
+        task = asyncio.ensure_future(work)
+        self._cleanup.add(task)
+        task.add_done_callback(self._cleanup.discard)
+        done, _ = await asyncio.wait({task}, timeout=60)
+        for finished in done:
+            if error := finished.exception():
+                log.warning("cleanup failed: %s", error)
+
+    def _draft(self, name: str, experiment_id: str, role: str, labels: list[str]) -> SandboxRef:
+        return SandboxRef.model_validate(
+            {
+                "name": sandbox_name(name, experiment_id),
+                "sandbox_id": "",
+                "mode": self.mode,
+                "workdir": f"{self.settings.home}/repo",
+                "labels": labels,
+                "experiment_id": experiment_id,
+                "role": role,
+            }
+        )
+
+    def _as_built(self, ref: SandboxRef, body: Json) -> SandboxRef:
+        if body.get("name") != ref.name:
+            raise StreamInterrupted("the answer describes another Sprite")
+        update = {"sandbox_id": _id_of(body), "labels": _labels_of(body)}
+        return ref.model_copy(update=update)
+
+    def _labels(self, experiment_id: str, labels: Sequence[str]) -> list[str]:
+        if self.settings.controller_label in labels:
+            raise OwnershipViolation("a sandbox may not carry the controller's label")
+        own = [self.settings.sandbox_label, experiment_prefix(experiment_id)]
+        return list(dict.fromkeys([*own, *labels]))
+
+    def _absolute(self, ref: SandboxRef, path: str) -> str:
+        return str(PurePosixPath(self.settings.home) / self._relative(ref, path, allow_home=True))
+
+    def _relative(self, ref: SandboxRef, path: str, *, allow_home: bool = False) -> str:
+        wanted = PurePosixPath(path)
+        if "\0" in path or ".." in wanted.parts:
+            raise InvalidPath(f"{path!r} climbs out of its folder")
+        full = wanted if wanted.is_absolute() else PurePosixPath(ref.workdir) / wanted
+        try:
+            relative = str(full.relative_to(self.settings.home))
+        except ValueError:
+            raise InvalidPath(f"{path} is outside the sandbox home") from None
+        if relative == "." and not allow_home:
+            raise InvalidPath("the path names the sandbox itself")
+        return relative
+
+
+def _text(event: Json) -> str:
+    return str(event.get("data") or "")
+
+
+def _id_of(body: Json) -> str:
+    value = body.get("id")
+    if not value:
+        raise StreamInterrupted("the answer has no Sprite id")
+    return str(value)
+
+
+def _labels_of(body: Json) -> list[str]:
+    return [str(label) for label in body.get("labels") or []]
