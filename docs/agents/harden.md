@@ -48,7 +48,20 @@ The review is in `qa.md`. This page says what became of each finding.
 
 ## Results
 
-@@RESULTS@@
+| Command | Result |
+| --- | --- |
+| `ruff check .`, `ruff format --check .`, `mypy`, `mypy infrastructure/*.py` | clean |
+| the full suite in four parts side by side | 902 passed, none skipped, no `xfail` left, 264 s |
+| five reference fixes, final evaluator, three trials | table in `docs/EXPERIMENT_PROTOCOL.md`, every fix qualifies or fails as before |
+| the reviewer's conditional update, three trials | 48 of 48, p95 186 ms |
+| rehearsal `mixed`, three fixes, three trials | recommended hold-then-confirm, 183 s, before the change 188 s and more |
+| rehearsal `--no-winner`, three fixes, three trials | `no_winner`, 157 s |
+| fresh clone, `uv sync`, `doctor`, `run --mode rehearsal` answered with yes | recommended hold-then-confirm, 143 s, data outside the checkout |
+| `scripts/secret_scan.sh` | clean, after allowing one made-up token in `test_redaction.py` by its exact text |
+
+The machine has four shared cores, and another agent's browser tests ran during part of this.
+
+The page build was not run here. It needs the interface's branch (C1).
 
 ## Still open, and why
 

@@ -58,7 +58,7 @@ uv run python -m forkcast serve --mode rehearsal
 2. Add a project. Any owner and name will do, for example `local` and `forkcast`. The commit has to exist in this checkout, so use the output of `git rev-parse HEAD`.
 3. Import issue 1. It is the synthetic one from `rehearsal/issue.md`, and there is no other.
 4. Make a plan, read it and approve it. The default is two fixes. With three you also see the one that fails with two processes.
-5. Start it. @@TIMES@@
+5. Start it. On a four-core machine two fixes with three trials each took two and a half minutes, and three fixes three.
 
 Options for `serve` and `run`: `--no-winner` uses three fixes that all fail. `--trials 1` is a quick look at what passes and what breaks. Below three trials Forkcast says nothing about which fix is faster.
 

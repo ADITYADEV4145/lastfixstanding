@@ -10,7 +10,7 @@ Deadline: Saturday, January 2, 2027, 1:29 PM IST (January 1, 11:59 PM Pacific). 
 
 - [ ] The pages build from a fresh clone. The missing field in `apps/web/fixtures/build.ts` belongs to the interface's branch, check after its merge
 - [ ] `npm run typecheck`, `npm run lint` and `npm test` are clean after that merge
-@@CLONE@@
+- [x] In a fresh clone: `uv sync`, `doctor`, `ruff check`, `ruff format --check`, `mypy`, and the README's rehearsal without the pages, 143 s (hardening, December 30)
 - [x] 902 backend tests pass, none is skipped or expected to fail, 6 live ones are left out (hardening, December 30)
 - [x] The reference fixes were measured again with the final evaluator, `lastdrop-1.1.0+269bdf385229` (hardening, December 30)
 - [x] A rehearsal of both sets, three fixes and three trials each, ends with the expected decision: 183 s and 157 s (hardening, December 30)
