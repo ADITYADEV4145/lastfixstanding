@@ -113,9 +113,9 @@ So with 300 s for each agent:
 | `per_worker_seconds` | 300 | 300 |
 | `wall_clock_seconds` | 2400 | 1500 |
 
-`on-hub calibrate --yes` replaces these estimates. It builds the template, runs every fixed case once on the unchanged shop, and prints the real times, the length of a full run and the time limit to use. Its receipt is in `var/receipts` on the hub.
+`on-hub calibrate --yes` replaces these estimates. It builds the template, runs every fixed case once on the unchanged shop, and prints the real times, the length of a full run and the time limit to use. Its receipt is in `forkcast-data/receipts` on the hub.
 
-If it has to be shorter, use more lanes (`sprites_evaluator(..., lanes=3)`, the Sprites have four CPUs) before fewer trials. With one trial there are 40 response times and no way to see an overlap.
+If it has to be shorter, use more lanes (`sprites_evaluator(..., lanes=3)`, the Sprites have four CPUs) before fewer trials. With fewer than three nothing is said about speed.
 
 ## Cost of one experiment
 

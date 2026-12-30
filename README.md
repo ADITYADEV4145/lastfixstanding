@@ -2,27 +2,29 @@
 
 Forkcast is a personal engineering agent that takes a bug report, has coding agents write competing fixes in copies of the same computer, and measures every fix with tests the agents never see. It keeps the evidence, remembers what broke, and recommends a patch only when one passed everything.
 
-> **Where this stands, December 30, 2026**
->
-> - The whole system works on one machine, with real processes and real measurements.
-> - It has **not** run on Fly.io yet. The Sprites code was written from the documentation and has only met test doubles.
-> - No coding agent has written a patch for it yet. The runs so far used patches written by hand, and they say so.
-> - No connector is connected yet.
+> **Status, December 30, 2026: complete and tested on one machine, not yet run on Fly.io.**
+
+| Part | What is real today |
+| --- | --- |
+| Shop, evaluator, state machine, evidence, pages | real processes, real requests and real measurements on one machine |
+| Sprites | written from the documentation, tested against a double. No Sprite was ever made |
+| Fixes | prepared in advance. No coding agent has written one during a run yet |
+| GitHub, model, Box, Pinecone, Deepgram | written and tested against doubles. Nothing is connected |
+
+Forkcast was built with Claude Code during Fly.io Hack-mas 2026, under its owner's direction. Claude wrote most of the code, the tests, the prepared fixes and these pages. An agent that had written none of it reviewed it, and [its findings](docs/agents/qa.md) and [what became of them](docs/agents/harden.md) are in the repository.
 
 ## What makes it different
 
 Copying a computer is the easy part. The point of Forkcast is the measurement.
 
-- **The evaluator did not write the patches.** A patch leaves its sandbox as a diff, is checked, and is applied to a clean copy that no agent has touched.
+- **The judge did not write the code.** A patch leaves its sandbox as a diff, is checked, and is applied to a clean copy that no agent has touched.
 - **Two independent records.** The evaluator reads the shop's database itself, and it runs the payment stand-in with a ledger of its own. What the application says about itself is compared with both.
-- **It looks for trouble after the patches exist.** New scenarios are built from a small fixed vocabulary and run against the unfixed code and every candidate. Failures from earlier experiments come back as cases.
-- **Some cases stay hidden.** The held-out suite is fixed before any patch is written and runs last.
+- **It goes beyond the plan.** After the planned cases come scenarios the plan left out, such as a crash in the middle of a payment. A fixed method picks them without seeing the patches. Failures from earlier experiments come back as cases.
+- **Some cases stay hidden.** They are fixed before any patch is written and run last.
 - **"No winner" is an answer.** So are "tie" and "inconclusive". A fast patch that breaks one rule is out.
-- **You approve one exact plan.** Approval is tied to a hash of the plan. Change a limit or a test and it has to be approved again.
+- **You approve one exact plan.** Approval is tied to a hash. Change a limit or a test and it has to be approved again.
 
-## Why not just ask a coding agent?
-
-You should, and Forkcast does. A coding agent can write a good fix, write tests, and even run several attempts. What is hard to get from the same conversation is a judge that did not write the code. Forkcast adds the parts around the agent: equal starting points, the same workload for everyone, checks the agent cannot edit, and a record you can run again later. If you need one obvious change, you do not need this. If a wrong choice would cost you a night, it may be worth ten minutes.
+You could also ask one coding agent for a fix, and often you should. What the same conversation cannot give you is a judge that did not write the code, equal starting points, and a record that somebody else can run again.
 
 ## How it works
 
@@ -65,13 +67,21 @@ flowchart LR
   test -->|asks to charge| ledger
 ```
 
-A candidate never sees the evaluator, the hidden cases, another candidate, or the controls for creating computers. An evaluation copy gets the patch and nothing else from the agent. In local mode these borders are only folders. See [Limits](#limits).
+A candidate never sees the evaluator, the hidden cases, another candidate, or the controls for creating computers. In local mode these borders are only folders.
 
-The system under test is LastDrop, a small shop in `demo/lastdrop` with one hoodie left. Its checkout has a documented race: twenty people click buy, and it can sell the hoodie twenty times. There are no real customers or payments.
+The system under test is LastDrop, a small shop in `demo/lastdrop` with one hoodie left. Its checkout has a planted and documented race: twenty people click buy, and it can sell the hoodie twenty times. There are no real customers or payments.
+
+1. The owner approves a plan: the fixes to try, the cases, the number of trials, the limits and the hash of the hidden suite.
+2. The unfixed shop and every fix get the same requests with the same seeds.
+3. A fix qualifies only when seven rules hold in every trial of every case. Among them: never sell more than there is, one order for each request, one charge of the right amount for each order, and no false answer to a buyer. "Could not be measured" never counts as passed.
+4. Qualified fixes are ranked by 95th percentile response time, then by patch size. A difference inside the noise is a tie, and with fewer than three trials nothing is said about speed.
+5. If nobody qualifies, there is no recommendation. Forkcast never merges or deploys anything.
+
+The full method is in [docs/EXPERIMENT_PROTOCOL.md](docs/EXPERIMENT_PROTOCOL.md).
 
 ## Quick start
 
-You need Git, [uv](https://docs.astral.sh/uv/), and Node 22.12 or newer for the pages. The rehearsal uses no model, no cloud account and no key.
+You need Linux, Git, [uv](https://docs.astral.sh/uv/), and Node 22.12 or newer for the pages. The rehearsal asks no model and needs no cloud account and no key.
 
 ```
 uv sync
@@ -87,76 +97,65 @@ Without the pages:
 uv run python -m forkcast run --mode rehearsal
 ```
 
-It shows the plan and its hash and waits for a yes. [docs/RUNNING.md](docs/RUNNING.md) has the details and what to do when something fails.
-
-## Modes
+It shows the plan and its hash and waits for a yes. [docs/RUNNING.md](docs/RUNNING.md) has the details and what to do when something fails, and [docs/LIVE_RUN.md](docs/LIVE_RUN.md) the way to a run on Fly.io.
 
 | Mode | Computers | Fixes come from | Counts as evidence for |
 | --- | --- | --- | --- |
-| `rehearsal` | folders on this machine | four patches written by hand in `rehearsal/` | the evaluator and the interface |
+| `rehearsal` | folders on this machine | four patches prepared in advance, in `rehearsal/` | the evaluator and the interface |
 | `local` | folders on this machine | a coding agent you choose | the agent and the evaluator, not isolation |
-| `sprites` | Fly.io Sprites | a coding agent inside each candidate | the whole system |
+| `sprites` | Fly.io Sprites | a coding agent, inside each candidate or beside the controller | the whole system |
 
-Every result, event and decision stores where it really ran. A rehearsal is stored as `local`, and its plan, its agent and its patches also say that no model was involved.
+Every result, event and decision stores where it really ran.
 
-### What a rehearsal measured
+## What a rehearsal measured
 
-Trials passed out of three, on a shared four-core machine on December 30, 2026. The patches were written by hand, so this shows that the evaluator can tell fixes apart. It says nothing about what an agent would write.
+Trials passed out of three, on a shared four-core machine on December 30, 2026. The patches were prepared in advance, not written by a coding agent during this run, so this shows that the evaluator can tell fixes apart. It says nothing about what an agent would write.
 
 | | Unfixed | Conditional decrement | Reservation that expires | Lock in the process |
 | --- | --- | --- | --- | --- |
 | Flash sale, one process | 0 | 3 | 3 | 3 |
 | Flash sale, two processes | 0 | 3 | 3 | **0** |
 | Five other planned cases | 6 of 15 | 15 of 15 | 15 of 15 | 15 of 15 |
-| Four generated cases | 6 of 12 | **6 of 12** | 12 of 12 | **10 of 12** |
+| Four generated cases | 6 of 12 | **6 of 12** | 12 of 12 | **9 of 12** |
 | Five held-out cases | 0 of 15 | not reached | 15 of 15 | not reached |
-| 95th percentile, ms | 300 | 282 | 209 | 1386 |
+| 95th percentile, ms | 303 | 261 | 195 | 476 |
 | Lines changed | | 29 | 131 | 7 |
 
-The conditional decrement passed every planned case. Two generated cases killed the shop in the middle of a payment, and the stock was gone although nobody had bought anything. The run took five minutes.
-
-## How it decides
-
-1. The owner approves a plan: the fixes to try, the fixed cases, the number of trials, the limits and the hash of the hidden suite.
-2. The unfixed shop and every fix run the same requests with the same seeds.
-3. A fix qualifies only when seven rules hold in every trial of every case. Among them: never sell more than there is, one order for each request, one charge for each order, and no false answer to a buyer. "Could not be measured" never counts as passed.
-4. Qualified fixes are ranked by 95th percentile response time, then by patch size. A difference inside the noise is a tie.
-5. If nobody qualifies, there is no recommendation. Forkcast never merges or deploys anything.
-
-The full method is in [docs/EXPERIMENT_PROTOCOL.md](docs/EXPERIMENT_PROTOCOL.md).
+The conditional decrement passed every planned case. Then two cases that the plan had left out stopped the shop in the middle of a payment, and the stock was gone although nobody had bought anything. The run took three minutes.
 
 ## Connectors
 
-These go through the Sprites gateway, so no key is stored on a Sprite. The code is in `backend/forkcast/connectors/` and has only met test doubles.
+They go through the Sprites gateway, so no key is stored on a Sprite. None is connected yet.
 
-| Connector | What it does here | Status |
-| --- | --- | --- |
-| GitHub | reads the issue that starts an experiment, read only | not connected yet |
-| Model provider | runs the planner and the coding agents | not connected yet |
-| Box | reads one file with requirements, and stores the finished evidence in an approved folder | not connected yet |
-| Pinecone | finds earlier failures that mean something similar | not connected yet |
-| Deepgram | turns a recorded request into text, no page uses it yet | not connected yet |
+| Connector | What it does here |
+| --- | --- |
+| GitHub | reads the issue that starts an experiment, read only |
+| Model provider | runs the planner and the coding agents |
+| Box | reads one file with requirements, and stores the finished evidence in an approved folder |
+| Pinecone | finds earlier failures that mean something similar |
+| Deepgram | turns a recorded request into text, no page uses it yet |
 
-Without them, the issue comes from a file, failures are searched in the local database by scenario and words, and the evidence stays on disk.
+Without them, the issue comes from a file, failures are searched in the local database, and the evidence stays on disk.
 
 ## Security and cost
 
-- Only the owner can plan, approve, run, cancel or export. Visitors can read one published report and nothing else.
-- Nothing is published on its own. `export-demo` needs an explicit `--yes`, and it refuses a rehearsal unless you insist.
-- Text from issues, documents, web pages and models is treated as data. It cannot change the tests, the limits or the files a patch may touch.
-- The coding agent works in a copy that holds no secret. A patch may change `demo/lastdrop/app` and nothing else.
-- The server listens on `127.0.0.1` unless you change it.
+- Only the owner can plan, approve, run, cancel or export. Visitors can read one published report and nothing else, and nothing is published on its own.
+- Text from issues, documents and models is treated as data. It cannot change the tests, the limits or the files a patch may touch.
+- A patch may change `demo/lastdrop/app` and nothing else, and not the shop's payment client.
 - The model budget is zero until the operator raises it, and each plan has its own limit on top. Not every coding agent can enforce a spending limit itself, so set one at the provider too.
-- On Fly.io, an experiment is estimated at a few cents of compute. That is arithmetic from published prices, not a measurement. See [docs/SPRITES_RUNBOOK.md](docs/SPRITES_RUNBOOK.md).
+- On Fly.io, an experiment is estimated at a few cents of compute. That is arithmetic from published prices, not a measurement.
+
+[docs/SECURITY.md](docs/SECURITY.md) says what was tried and what is not prevented.
 
 ## Limits
 
 - It knows one application, LastDrop. Another project needs its own adapter, cases and rules.
+- We planted the bug and wrote the tests, the hidden ones too. The answer to that is the order of events, the hash in the plan, and right fixes of several kinds that pass.
 - Local mode does not isolate anything. A coding agent there runs as you, on your machine.
-- Passing means these cases did not break the patch. It is not a proof.
-- A crash after a charge is captured and before the order is written is not tested.
-- Response times on a shared machine move a lot. Small differences mean little.
+- Passing means these cases did not break the patch. It is not a proof. A crash between a charge and its order is not tested, and a patch that recognises the evaluator would pass.
 - The hidden suite is in this repository. It stays hidden from the agents because it is never copied into their sandboxes.
+
+[docs/LIMITATIONS.md](docs/LIMITATIONS.md) has the rest.
 
 ## Project layout
 
@@ -166,15 +165,15 @@ Without them, the issue comes from a file, failures are searched in the local da
 | `backend/forkcast` | API, orchestrator, planner, coding agents, evaluator, Sprites and connector code |
 | `demo/lastdrop` | the shop with the bug |
 | `evaluation` | the payment stand-in, the clean fixture and the held-out cases |
-| `rehearsal` | patches written by hand and a synthetic issue |
+| `rehearsal` | the prepared patches and a synthetic issue |
 | `infrastructure`, `scripts` | setup, checks and helpers |
 | `docs` | contracts, method, runbooks and status |
-
-Development:
 
 ```
 uv run ruff check . && uv run mypy && uv run pytest -q
 ```
+
+About 900 tests, up to a quarter of an hour on four cores. They need no account, only PyPI, because some of them install the shop.
 
 ## Licence
 
