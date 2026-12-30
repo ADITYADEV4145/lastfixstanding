@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import hashlib
+import shutil
+import subprocess
 from collections.abc import Sequence
 from functools import lru_cache
 from pathlib import Path
 
+import pytest
 from forkcast.contracts.models import (
     Budget,
     CaseResult,
@@ -24,13 +27,29 @@ from forkcast.contracts.models import (
     utcnow,
 )
 from forkcast.evaluation import DirectorySource, LastDropEvaluator, PatchError, parse_patch
-from forkcast.evaluation.metrics import encode_samples, summarise_latency
+from forkcast.evaluation.metrics import summarise_latency
 
 ROOT = Path(__file__).resolve().parents[2]
 REFERENCE = ROOT / "tests" / "integration" / "test_lastdrop_reference"
 BASE = "a" * 40
 TREE = "b" * 64
 MAIN = "demo/lastdrop/app/main.py"
+
+
+needs_git = pytest.mark.skipif(
+    not (ROOT / ".git").exists() or shutil.which("uv") is None,
+    reason="builds a template from a commit, which takes a git checkout and uv",
+)
+
+
+def head() -> str:
+    done = subprocess.run(  # noqa: S603
+        ["git", "-C", str(ROOT), "rev-parse", "HEAD"],  # noqa: S607
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return done.stdout.strip()
 
 
 @lru_cache(maxsize=1)
@@ -132,7 +151,6 @@ def make_result(
         requests_total=20,
         latency=summarise_latency(latencies) if latencies else None,
         duration_ms=500,
-        evidence=[encode_samples(latencies)] if latencies else [],
         source_tree_sha256=TREE,
         fixture_digest=spec.fixture_digest,
         workload_digest="d" * 64,

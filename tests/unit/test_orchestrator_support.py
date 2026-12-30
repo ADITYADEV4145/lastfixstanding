@@ -27,6 +27,7 @@ from forkcast.contracts.interfaces import (
     PreparedTemplate,
     SandboxNotFound,
 )
+from forkcast.lifecycle.names import sandbox_name
 from forkcast.orchestrator.build import build_engine
 from forkcast.orchestrator.config import EngineConfig
 from forkcast.orchestrator.engine import EngineParts, ForkcastEngine
@@ -44,8 +45,8 @@ FAKE = m.ExecutionMode.FAKE
 
 def tree_of(folder: Path) -> str:
     digest = hashlib.sha256()
-    for path in sorted(folder.rglob("*")):
-        if path.is_file() and ".git" not in path.relative_to(folder).parts:
+    for path in sorted((folder / "demo").rglob("*")):
+        if path.is_file():
             digest.update(f"{path.relative_to(folder)}\0".encode() + path.read_bytes())
     return digest.hexdigest()
 
@@ -181,7 +182,7 @@ class FakeTemplates:
         self.errors: list[Exception] = []
 
     async def prepare(self, spec: m.ExperimentSpec) -> PreparedTemplate:
-        name = f"forkcast-{spec.experiment_id.replace('_', '-')}-template"
+        name = sandbox_name("template", spec.experiment_id)
         box = await self.lifecycle.create(
             name=name, experiment_id=spec.experiment_id, labels=["forkcast-template"]
         )
@@ -192,14 +193,15 @@ class FakeTemplates:
         (root / APP / "main.py").write_text(BASELINE)
         (root / APP / "authoriser_client.py").write_text("AUTHORISER = True\n")
         for args in (
-            ["init", "-q"],
+            ["init", "-q", "--template="],
             ["add", "-A"],
             ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base"],
         ):
             done = await self.lifecycle.exec(box, ["git", *args])
             if done.exit_code != 0:
                 raise LifecycleError(done.stderr.decode())
-        checkpoint = await self.lifecycle.checkpoint(box, "clean")
+        saved = await self.lifecycle.checkpoint(box, "clean")
+        checkpoint = saved.model_copy(update={"tree_sha256": tree_of(root)})
         return PreparedTemplate(box, checkpoint, tree_of(root), self.fixture_digest)
 
     async def tree_digest(self, ref: m.SandboxRef) -> str:

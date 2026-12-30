@@ -56,7 +56,7 @@ Sources, read December 30, 2026:
 
 ## Model budget
 
-`Budget.max_model_usd` is split into equal shares, one for planning and one for each candidate the plan allows (`planner.model_share`). For Claude Code each candidate's share becomes `--max-budget-usd`, and planning is refused when three calls at `max_usd_per_call` do not fit in its share. That cap is checked by the CLI against its own estimate and can be exceeded a little. Codex, Gemini CLI and `MessagesPlanModel` have no such cap here: `MessagesPlanModel` limits output tokens only. Use the provider's own limits for them.
+`Budget.max_model_usd` is split into equal shares, one for planning and one for each candidate the plan allows (`planner.model_share`). The engine puts a candidate's share into `AgentTask.max_model_usd`. For Claude Code it becomes `--max-budget-usd`, and planning is refused when three calls at `max_usd_per_call` do not fit in its share. That cap is checked by the CLI against its own estimate and can be exceeded a little. Codex, Gemini CLI and `MessagesPlanModel` have no such cap here: `MessagesPlanModel` limits output tokens only. Use the provider's own limits for them.
 
 An adapter whose `metered` is true will not run on a plan with a zero model budget. Set `CliOptions(metered=False)` only for a flat-rate plan.
 
@@ -66,6 +66,19 @@ An adapter whose `metered` is true will not run on a plan with a zero model budg
 2. The controller runs `git` in the candidate sandbox with hooks, monitors and system configuration off, and with its own index. The diff is taken from the template's recorded first commit, so new files and commits made by the agent are included. Virtual environments, bytecode, caches and database files are left out.
 3. Paths and line counts are read from the patch bytes with the controller's own `git apply --numstat`.
 4. The evaluator validates the patch.
-5. For each phase a new fork is made from the checkpoint. The controller checks that it is clean and at the recorded commit, applies the patch, and requires the resulting git tree to equal the candidate's.
+5. A new fork is made from the checkpoint for the measurements, and another one for the held-out cases. The controller checks that it is clean and at the recorded commit, applies the patch, and requires the resulting git tree to equal the candidate's and its source digest to equal the validated one.
 
 Results are stored only when their experiment, candidate, timeline, case, mode, fixture, evaluator version and source tree are the expected ones.
+
+## Facts in a view
+
+`ExperimentView.facts` shows only these. Anything else the engine notes stays in its database.
+
+| Key | Value |
+| --- | --- |
+| `parallelism` | `peak_parallel_workers` and `overlap_seconds` of the coding agents, as measured |
+| `peak_live_sandboxes` | the most sandboxes that existed at once, the template included |
+| `template_git_head` | first commit of the repository in the template |
+| `template_tree_before`, `template_tree_after` | source digest of the template before the first fork and after the last |
+| `evaluated_tree:<candidate>` | `git_tree` and `tree_sha256` of the fork its patch was applied to |
+| `failures_remembered` | `saved` and `found` |

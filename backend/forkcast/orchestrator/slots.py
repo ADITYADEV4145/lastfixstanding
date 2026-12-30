@@ -20,6 +20,10 @@ class SlotPool:
         self._held_for_good = 0
         self._changed = asyncio.Condition()
 
+    @property
+    def free(self) -> int:
+        return self.capacity - self.used
+
     async def acquire(self, *, for_good: bool = False) -> None:
         async with self._changed:
             while self.used >= self.capacity:

@@ -128,7 +128,7 @@ async def test_restart_settles_an_interrupted_experiment(tmp_path: Path, stage: 
     assert all(not m.CANDIDATE_TRANSITIONS[t.state] for t in view.timelines)
     events = lab.events(experiment_id)
     assert [e.seq for e in events] == list(range(1, len(events) + 1))
-    assert events[-1].data["to"] == "failed"
+    assert events[-1].data["state"] == "failed"
     assert (await engine.run(experiment_id, KEY)).state is S.FAILED
 
     assert engine.store.state(waiting) is S.APPROVED
@@ -316,6 +316,7 @@ async def test_unknown_ids(tmp_path: Path) -> None:
         engine.cancel("exp_nope"),
         engine.events_after("exp_nope", 0),
         engine.search_memory("prj_nope", "race"),
+        engine.list_memory("prj_nope"),
         engine.read_artifact("exp_nope", "art_nope"),
     ):
         assert (await refused(call)).status == 404

@@ -9,10 +9,8 @@ from pathlib import Path
 import pytest
 from forkcast.contracts.models import (
     CaseResult,
-    DecisionOutcome,
     ExperimentSpec,
     InvariantId,
-    PatchArtifact,
     StoreState,
     Verdict,
     WorkloadCase,
@@ -22,6 +20,7 @@ from forkcast.evaluation import (
     InfrastructureError,
     LastDropEvaluator,
     LocalRuntimeFactory,
+    ProcessAuthoriserProvider,
     apply_patch,
 )
 
@@ -30,7 +29,6 @@ from tests.unit.test_eval_support import (
     ROOT,
     evaluator,
     local_sandbox,
-    make_patch,
     make_spec,
 )
 
@@ -51,6 +49,11 @@ def checkout(tmp_path: Path) -> Checkout:
     return build
 
 
+def new_evaluator(lanes: int = 2) -> LastDropEvaluator:
+    """One for each run, because its locks belong to the event loop that first waits on them."""
+    return LastDropEvaluator(source=DirectorySource(ROOT), lanes=lanes)
+
+
 async def run(
     workdir: Path,
     cases: list[WorkloadCase],
@@ -63,7 +66,7 @@ async def run(
     async def note(result: CaseResult) -> None:
         seen.append(result)
 
-    results = await (judge or evaluator()).evaluate(
+    results = await (judge or new_evaluator()).evaluate(
         spec=spec,
         timeline_id=f"tl_{candidate}",
         candidate_id=candidate,
@@ -101,75 +104,20 @@ def members(group: int) -> list[str]:
     return alive
 
 
-def reference(name: str) -> PatchArtifact:
-    body = (REFERENCE / f"{name}.patch").read_bytes()
-    patch = make_patch(body, name)
-    patch.validation = evaluator().validate_patch(patch, body, make_spec())
-    assert patch.validation.accepted, patch.validation.reasons
-    return patch
-
-
 async def test_the_baseline_oversells_twenty_times_out_of_twenty(checkout: Checkout) -> None:
     spec = make_spec(trials=10)
-    results = await run(checkout(), pick("flash-sale", "flash-sale-two-workers"), spec)
+    cases = pick("flash-sale", "flash-sale-two-workers")
+    results = await run(checkout(), cases, spec, judge=new_evaluator(lanes=4))
     assert len(results) == 20
     assert [broken(r) >= OVERSOLD for r in results] == [True] * 20
     assert {r.orders_committed for r in results} == {20}
 
 
-async def test_the_other_baseline_defects(checkout: Checkout) -> None:
-    cases = [c for c in evaluator().initial_cases() if not c.case_id.startswith("flash-sale")]
-    results = {r.case_id: r for r in await run(checkout(), cases, make_spec(trials=1))}
-    assert InvariantId.SALES_WITHIN_STOCK in broken(results["steady-sale"])
-    for case_id in ("double-click", "retry-after-timeout"):
-        assert InvariantId.IDEMPOTENT_REQUESTS in broken(results[case_id])
-    for case_id in ("declined-then-next-buyer", "authoriser-outage"):
-        assert results[case_id].verdict is Verdict.PASS
-
-
-async def test_correct_fixes_qualify_and_a_wrong_one_does_not(checkout: Checkout) -> None:
-    names = ["atomic-decrement", "single-transaction", "leased-reservation"]
-    spec = make_spec(*names, trials=1)
-    generated = evaluator().propose_counterexamples(spec, [], [])
-    cases = [*spec.initial_cases, *generated, *evaluator().heldout_cases()]
-    results: list[CaseResult] = []
-    for pair in (("control", names[0]), names[1:]):
-        done = await asyncio.gather(
-            *(run(checkout(n, None if n == "control" else n), cases, spec, n) for n in pair)
-        )
-        results += [result for part in done for result in part]
-    patches = {name: reference(name) for name in names}
-    made = evaluator().decide(spec, results, patches, generated)
-
-    summaries = {c.candidate_id: c for c in made.candidates}
-    for name in names[1:]:
-        assert summaries[name].qualified, summaries[name].rejection_reasons
-    assert not summaries["atomic-decrement"].qualified
-    assert made.outcome is DecisionOutcome.RECOMMENDED
-    assert made.recommended_candidate in names[1:]
-
-    fixed = {c.case_id for c in spec.initial_cases}
-    decrement = [r for r in results if r.candidate_id == "atomic-decrement"]
-    assert all(r.verdict is Verdict.PASS for r in decrement if r.case_id in fixed)
-    assert made.counterexample_found
-    crashes = {c.case_id for c in generated if c.params.restart_during_auth}
-    assert set(made.counterexample_case_ids) <= crashes
-    lost = next(r for r in decrement if r.case_id in crashes and r.verdict is Verdict.FAIL)
-    assert broken(lost) == {InvariantId.STOCK_RECONCILES}
-
-
-async def test_a_lock_inside_one_process_does_not_protect_two(checkout: Checkout) -> None:
-    cases = pick("flash-sale", "flash-sale-two-workers")
-    spec = make_spec("process-local-lock", trials=3)
-    results = await run(checkout("lock", "process-local-lock"), cases, spec, "process-local-lock")
-    assert [r.verdict for r in results] == [Verdict.PASS] * 3 + [Verdict.FAIL] * 3
-
-
-async def test_voiding_a_shared_charge_is_noticed(checkout: Checkout) -> None:
-    results = await run(
-        checkout("void", "void-on-conflict"), pick("double-click"), make_spec(trials=1)
-    )
-    assert broken(results[0]) == {InvariantId.CHARGES_MATCH_ORDERS}
+async def test_one_transaction_around_everything_is_correct_too(checkout: Checkout) -> None:
+    """The other fixes are judged in full in test_end_to_end_local.py."""
+    cases = pick("flash-sale-two-workers", "double-click", "heldout-crash-with-spare-stock")
+    results = await run(checkout("one", "single-transaction"), cases, make_spec(trials=1))
+    assert [r.verdict for r in results] == [Verdict.PASS] * 3
 
 
 async def test_repeated_runs_start_from_the_same_state(checkout: Checkout) -> None:
@@ -304,12 +252,17 @@ async def test_infrastructure_errors_are_named_as_such(checkout: Checkout, tmp_p
 
 
 async def test_cancelling_leaves_no_process_behind(checkout: Checkout) -> None:
-    workdir = checkout()
-    task = asyncio.create_task(run(workdir, pick("flash-sale"), make_spec(trials=5)))
-    await asyncio.sleep(1.5)
-    task.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await task
+    workdir, judge = checkout(), new_evaluator()
+    for delay in (0.1, 1.5):
+        task = asyncio.create_task(
+            run(workdir, pick("flash-sale"), make_spec(trials=5), judge=judge)
+        )
+        await asyncio.sleep(delay)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        provider = judge._authoriser
+        assert isinstance(provider, ProcessAuthoriserProvider) and provider._process is None
     here = str(workdir)
     left = []
     for entry in processes():

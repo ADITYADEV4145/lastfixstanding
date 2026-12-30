@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from typing import Any
 
 from ..contracts.models import (
@@ -38,7 +38,6 @@ def results_json(
 
 def manifest_json(
     view: ExperimentView,
-    facts: Mapping[str, Any],
     results: Sequence[CaseResult],
     error: str | None,
 ) -> bytes:
@@ -63,7 +62,14 @@ def manifest_json(
                 "sha256": spec.heldout_suite_digest,
             },
             "checkpoint_id": spec.checkpoint_id,
-            "facts": dict(facts),
+            "template": {
+                "name": view.template.name,
+                "sandbox_id": view.template.sandbox_id,
+            }
+            if view.template
+            else None,
+            "facts": view.facts,
+            "memory_matches": [m.record.failure_id for m in view.memory_matches],
             "patches": {
                 p.candidate_id: {
                     "patch_id": p.patch_id,
@@ -77,7 +83,9 @@ def manifest_json(
                 for p in view.patches
             },
             "source_trees": {
-                candidate: sorted({r.source_tree_sha256 for r in results_of})
+                candidate: sorted(
+                    {r.source_tree_sha256 for r in results_of if r.source_tree_sha256}
+                )
                 for candidate, results_of in _by_candidate(results).items()
             },
             "workload_sha256": {r.case_id: r.workload_digest for r in results},

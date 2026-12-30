@@ -98,7 +98,7 @@ async def test_the_owner_flow_over_http(lab: Lab, client: httpx.AsyncClient) -> 
     events, ended = parse(live.text)
     assert ended
     assert [e["seq"] for e in events] == list(range(1, len(events) + 1))
-    assert events[-1]["data"]["to"] == "completed"
+    assert events[-1]["data"]["state"] == "completed"
 
     middle = len(events) // 2
     resumed = await client.get(f"{base}/events", headers={"Last-Event-ID": str(middle)})
@@ -138,5 +138,5 @@ async def test_cancel_over_http_ends_the_stream(lab: Lab, client: httpx.AsyncCli
     answer = await client.post(f"{base}/cancel")
     assert answer.status_code == 202 and answer.json()["cancel_requested"] is True
     events, ended = parse((await asyncio.wait_for(stream, 10)).text)
-    assert ended and events[-1]["data"]["to"] == "cancelled"
+    assert ended and events[-1]["data"]["state"] == "cancelled"
     assert lab.lifecycle.live == {}

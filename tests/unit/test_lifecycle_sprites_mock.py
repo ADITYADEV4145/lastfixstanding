@@ -20,14 +20,14 @@ from forkcast.contracts.interfaces import (
     SandboxNotFound,
 )
 from forkcast.contracts.models import SandboxRef
-from forkcast.lifecycle import SpritesApiConfig, SpritesLifecycle
+from forkcast.lifecycle import SpritesApiConfig, SpritesLifecycle, run_policy
 from forkcast.lifecycle.errors import AccessDenied, InvalidPath, ProviderBusy, StreamInterrupted
 
 from tests.unit.test_lifecycle_support import FakeSprites, ndjson, refusal, running
 
 EXP = "exp_00aa"
-NAME = "forkcast-exp-00aa-template"
-FORK = "forkcast-exp-00aa-a"
+NAME = "fcx-tmpl-exp-00aa"
+FORK = "fcx-cand-exp-00aa-a"
 
 
 @pytest.fixture
@@ -178,7 +178,7 @@ async def test_an_error_inside_a_200_is_an_error(fake: FakeSprites) -> None:
         ndjson({"type": "sprite_status", "status": "booting"}, {"type": "error", "error": error}),
     )
     with pytest.raises(LifecycleError, match="invalid_config") as caught:
-        await life.fork(source, saved, name="a", role="control", labels=[])
+        await life.fork(source, saved, name="a", role="candidate", labels=[])
     assert caught.value.code == "invalid_config"
     assert [r.name for r in await life.list_owned(EXP)] == [NAME]
 
@@ -200,9 +200,9 @@ async def test_plan_limits_are_capacity_and_free_the_name(
     saved = await life.checkpoint(source, "clean")
     fake.plan("POST", r".*/fork", refusal(status, code))
     with pytest.raises(CapacityExceeded):
-        await life.fork(source, saved, name="a", role="control", labels=[])
+        await life.fork(source, saved, name="a", role="candidate", labels=[])
     assert len(sent(fake, "POST", "/fork")) == 1
-    assert (await life.fork(source, saved, name="a", role="control", labels=[])).name == FORK
+    assert (await life.fork(source, saved, name="a", role="candidate", labels=[])).name == FORK
 
 
 async def test_a_problem_document_without_a_code_still_means_capacity(fake: FakeSprites) -> None:
@@ -256,7 +256,7 @@ async def test_an_interrupted_fork_is_never_called_a_success(
     saved = await life.checkpoint(source, "clean")
     fake.plan("POST", r".*/fork", answer())
     with pytest.raises(StreamInterrupted):
-        await life.fork(source, saved, name="a", role="control", labels=[])
+        await life.fork(source, saved, name="a", role="candidate", labels=[])
 
 
 async def test_an_interrupted_fork_that_did_happen_is_adopted(fake: FakeSprites) -> None:
@@ -269,7 +269,7 @@ async def test_an_interrupted_fork_that_did_happen_is_adopted(fake: FakeSprites)
         return httpx.Response(200, stream=Cut())
 
     fake.plan("POST", r".*/fork", forked_then_lost)
-    ref = await life.fork(source, saved, name="a", role="control", labels=[])
+    ref = await life.fork(source, saved, name="a", role="candidate", labels=[])
     assert ref.sandbox_id == fake.sprites[FORK]["id"]
     await life.destroy(ref)
     assert FORK not in fake.sprites
@@ -291,7 +291,7 @@ async def test_cancelling_a_fork_removes_what_it_made(fake: FakeSprites) -> None
             yield b""
 
     fake.plan("POST", r".*/fork", forked_and_cancelled)
-    task = asyncio.create_task(life.fork(source, saved, name="a", role="control", labels=[]))
+    task = asyncio.create_task(life.fork(source, saved, name="a", role="candidate", labels=[]))
     with pytest.raises(asyncio.CancelledError):
         await task
     assert list(fake.sprites) == [NAME]
@@ -337,8 +337,27 @@ async def test_a_sandbox_never_gets_the_controllers_label(fake: FakeSprites) -> 
     saved = await life.checkpoint(source, "clean")
     fake.sprites[NAME]["labels"].append("forkcast-controller")
     with pytest.raises(OwnershipViolation, match="inherited"):
-        await life.fork(source, saved, name="a", role="control", labels=[])
+        await life.fork(source, saved, name="a", role="candidate", labels=[])
     assert FORK not in fake.sprites
+
+
+async def test_only_a_candidate_keeps_the_way_to_its_model(fake: FakeSprites) -> None:
+    life = fake.lifecycle()
+    source = await template(life)
+    open_to_model = run_policy(["model.example"])
+    await life.set_network_policy(source, open_to_model)
+    saved = await life.checkpoint(source, "clean")
+    rules = {}
+    for role in ("candidate", "control", "evaluation"):
+        fork = await life.fork(source, saved, name="1", role=role, labels=[])
+        rules[role] = fake.sprites[fork.name]["policy"]
+    closed = [{"domain": "*", "action": "deny"}]
+    assert rules == {"candidate": open_to_model, "control": closed, "evaluation": closed}
+
+    fake.plan("POST", r".*/policy/network", refusal(403, "forbidden"))
+    with pytest.raises(AccessDenied):
+        await life.fork(source, saved, name="2", role="evaluation", labels=[])
+    assert "fcx-eval-exp-00aa-2" not in fake.sprites
 
 
 async def test_fork_labels_are_the_real_ones_unless_relabelling_is_on(fake: FakeSprites) -> None:

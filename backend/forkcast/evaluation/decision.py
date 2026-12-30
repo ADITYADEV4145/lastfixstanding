@@ -19,6 +19,7 @@ from .invariants import worst
 from .metrics import UNITS, measure
 
 CONTROL = "control"
+HELDOUT_MISSING = "the held-out suite has not been run"
 BUILD_FAILURE = "build failure: "
 
 COVERAGE_LIMITS = [
@@ -77,7 +78,7 @@ def summarise(
     if missing:
         held = {c.case_id for c in heldout}
         if set(missing) == held:
-            gate(Verdict.UNKNOWN, "the held-out suite has not been run")
+            gate(Verdict.UNKNOWN, HELDOUT_MISSING)
         else:
             gate(Verdict.UNKNOWN, f"not fully run: {', '.join(missing)}"[:400])
     if any(
@@ -120,8 +121,15 @@ def _patch_gate(
         gate(Verdict.FAIL, f"the patch was refused: {'; '.join(checked.reasons)}"[:500])
     elif patch.base_commit != spec.base_commit:
         gate(Verdict.FAIL, "the patch was made against a different commit")
-    elif any(r.source_tree_sha256 != checked.applied_tree_sha256 for r in own):
+    elif any(_other_source(r, checked.applied_tree_sha256) for r in own):
         gate(Verdict.UNKNOWN, "the evaluated source is not the validated patch")
+
+
+def _other_source(result: CaseResult, validated: str | None) -> bool:
+    """A result without a digest is fine only when it claims nothing about the application."""
+    if result.source_tree_sha256 is None:
+        return result.verdict in (Verdict.PASS, Verdict.FAIL)
+    return result.source_tree_sha256 != validated
 
 
 def _explain(case_id: str, mine: Sequence[CaseResult], verdict: Verdict) -> str:
@@ -161,19 +169,36 @@ def _lower_is_better(spec: ExperimentSpec, metric: MetricId) -> bool:
     return metric is not MetricId.THROUGHPUT_RPS
 
 
+Trials = Mapping[str, Sequence[float]]
+
+
+def _overlap(trials: Trials, one: str, other: str) -> bool:
+    """True when the ranges of the single trials meet, so another run could swap the order."""
+    a, b = trials.get(one, ()), trials.get(other, ())
+    return bool(a and b) and min(a) <= max(b) and min(b) <= max(a)
+
+
 def _best(
-    spec: ExperimentSpec, pool: Sequence[CandidateSummary], metric: MetricId, floor_pct: float
+    spec: ExperimentSpec,
+    pool: Sequence[CandidateSummary],
+    metric: MetricId,
+    floor_pct: float,
+    trials: Trials | None = None,
 ) -> list[CandidateSummary]:
-    """The leader on a metric together with everyone too close to it to tell apart."""
+    """The leader on a metric, first, then everyone too close to it to tell apart."""
     lower = _lower_is_better(spec, metric)
-    values = {c.candidate_id: _number(c, metric) for c in pool}
-    leader = min(values.values()) if lower else max(values.values())
-    margin = abs(leader) * floor_pct / 100
-    return [
-        c
-        for c in pool
-        if values[c.candidate_id] == leader or abs(values[c.candidate_id] - leader) < margin
-    ]
+    ordered = sorted(pool, key=lambda c: _number(c, metric), reverse=not lower)
+    leader = ordered[0]
+    best = _number(leader, metric)
+    margin = abs(best) * floor_pct / 100
+
+    def close(c: CandidateSummary) -> bool:
+        gap = abs(_number(c, metric) - best)
+        return (
+            gap == 0 or gap < margin or _overlap(trials or {}, leader.candidate_id, c.candidate_id)
+        )
+
+    return [leader, *(c for c in ordered[1:] if close(c))]
 
 
 def _show(summary: CandidateSummary, metric: MetricId) -> str:
@@ -202,7 +227,11 @@ def decide(
     limits = list(COVERAGE_LIMITS)
     trade_offs = [_show(c, m) for m in _wanted(spec) for c in qualified]
 
-    outcome, winner, tied, why = _choose(spec, baseline, candidates, qualified)
+    trials = {
+        name: _by_trial(spec, results, name)
+        for name in [CONTROL, *(c.candidate_id for c in qualified)]
+    }
+    outcome, winner, tied, why = _choose(spec, baseline, candidates, qualified, trials)
     for case_id, names in found.items():
         broken = ", ".join(names)
         why += f" The generated case {case_id} broke {broken} after every fixed case passed."
@@ -212,16 +241,10 @@ def decide(
         limits.append("No generated cases were run.")
     if unjudged := [c.candidate_id for c in candidates if _undecided(c)]:
         limits.append(f"Could not be fully judged: {', '.join(unjudged)}.")
-    spreads = {c.candidate_id: _by_trial(spec, results, c.candidate_id) for c in qualified}
-    for name, values in spreads.items():
-        if len(values) > 1:
-            shown = ", ".join(f"{v:g}" for v in values)
+    for name in [c.candidate_id for c in qualified]:
+        if len(trials[name]) > 1:
+            shown = ", ".join(f"{v:g}" for v in trials[name])
             trade_offs.append(f"{name}: {metric.value} by trial {shown} {UNITS[metric]}")
-    if winner and _overlaps(spreads, winner):
-        limits.append(
-            f"The trials of the recommended candidate overlap another's on {metric.value}, so the "
-            "order between them could change on a second run."
-        )
     if any((v := _value(c, metric)) and v.low_confidence for c in qualified):
         limits.append(f"Fewer than 100 samples stand behind {metric.value}.")
 
@@ -258,15 +281,6 @@ def _by_trial(
     return [v for v in values if v is not None]
 
 
-def _overlaps(spreads: Mapping[str, list[float]], winner: str) -> bool:
-    own = spreads[winner]
-    return bool(own) and any(
-        min(values) <= max(own) and min(own) <= max(values)
-        for name, values in spreads.items()
-        if name != winner and values
-    )
-
-
 def _wanted(spec: ExperimentSpec) -> list[MetricId]:
     return list(dict.fromkeys([spec.objective.metric, *spec.objective.secondary]))
 
@@ -283,8 +297,15 @@ def _choose(
     baseline: CandidateSummary,
     candidates: Sequence[CandidateSummary],
     qualified: Sequence[CandidateSummary],
+    trials: Trials,
 ) -> Choice:
     metric = spec.objective.metric
+    if all(c.gate_verdict is Verdict.FAIL for c in candidates) and (
+        baseline.rejection_reasons == [HELDOUT_MISSING]
+    ):
+        # The suite is kept for finalists. Without one the baseline has no use for it either.
+        text = "The baseline passed every case it ran, and every candidate failed a hard gate."
+        return DecisionOutcome.NO_WINNER, None, [], text
     if baseline.gate_verdict not in (Verdict.PASS, Verdict.FAIL) or (
         baseline.cases_failed + baseline.cases_passed == 0
     ):
@@ -308,43 +329,74 @@ def _choose(
         text = f"Candidates qualified, but {metric.value} could not be measured for any of them."
         return DecisionOutcome.INCONCLUSIVE, None, [], text
 
-    fixes = baseline.cases_failed > 0
-    lead = _best(spec, measured, metric, spec.objective.noise_floor_pct)
-    intro = (
-        f"The baseline fails {baseline.cases_failed} cases. " if fixes else "The baseline passes. "
-    ) + f"{len(qualified)} of {len(candidates)} candidates passed every case. "
-    if not fixes and not _beats_baseline(spec, baseline, lead[0]):
-        text = intro + f"None improves {metric.value} beyond the noise floor."
-        return DecisionOutcome.NO_WINNER, None, [], text
+    intro = f"{len(qualified)} of {len(candidates)} candidates passed every case. "
+    if baseline.gate_verdict is Verdict.PASS:
+        intro = f"The baseline passes every case too. {intro}"
+        measured = [c for c in measured if _beats_baseline(spec, baseline, c, trials)]
+        if not measured:
+            text = f"{intro}None of them is clearly better than the baseline on {metric.value}."
+            return DecisionOutcome.NO_WINNER, None, [], text
+    else:
+        intro = (
+            f"The baseline fails {baseline.cases_failed} cases, so its speed is not a target. "
+            + intro
+        )
 
     shown = "; ".join(_show(c, metric) for c in measured)
+    lead = _best(spec, measured, metric, spec.objective.noise_floor_pct, trials)
     if len(lead) == 1:
-        text = f"{intro}{lead[0].candidate_id} leads on {metric.value} ({shown})."
-        return DecisionOutcome.RECOMMENDED, lead[0].candidate_id, [], text
+        name = lead[0].candidate_id
+        if len(measured) == 1:
+            text = f"{intro}{name} is the only one to choose from ({shown})."
+        else:
+            text = f"{intro}{name} is clearly ahead on {metric.value} ({shown})."
+        return DecisionOutcome.RECOMMENDED, name, [], text
 
-    names = [c.candidate_id for c in lead]
-    intro += (
-        f"On {metric.value} {', '.join(names)} are within {spec.objective.noise_floor_pct:g}%, "
-        f"which counts as a tie ({shown})."
-    )
+    intro += f"{_tie(spec, lead, trials)} All values: {shown}."
     for second in spec.objective.secondary:
         if second is metric or any(_value(c, second) is None for c in lead):
             continue
         floor = 0 if second is MetricId.PATCH_LINES else spec.objective.noise_floor_pct
         lead = _best(spec, lead, second, floor)
         if len(lead) == 1:
-            detail = f" {second.value} breaks it in favour of {lead[0].candidate_id}."
-            return DecisionOutcome.RECOMMENDED, lead[0].candidate_id, [], intro + detail
+            name = lead[0].candidate_id
+            text = f"{intro} The next criterion, {second.value}, decides for {name}."
+            return DecisionOutcome.RECOMMENDED, name, [], text
     tied = [c.candidate_id for c in lead]
-    return DecisionOutcome.TIE, None, tied, intro + " No approved secondary metric separates them."
+    text = f"{intro} No approved criterion separates {' and '.join(tied)}, so this is a tie."
+    return DecisionOutcome.TIE, None, tied, text
+
+
+def _tie(spec: ExperimentSpec, lead: Sequence[CandidateSummary], trials: Trials) -> str:
+    """Why the fastest of these is not called faster."""
+    metric = spec.objective.metric
+    first = lead[0]
+    reasons = []
+    for other in lead[1:]:
+        names = f"{first.candidate_id} and {other.candidate_id}"
+        if _overlap(trials, first.candidate_id, other.candidate_id):
+            ranges = " and ".join(
+                f"{min(trials[c.candidate_id]):g} to {max(trials[c.candidate_id]):g}"
+                for c in (first, other)
+            )
+            reasons.append(
+                f"The single trials of {names} overlap on {metric.value} "
+                f"({ranges} {UNITS[metric]}), so neither is called better on it."
+            )
+        else:
+            reasons.append(
+                f"{names} differ by less than the approved {spec.objective.noise_floor_pct:g}% on "
+                f"{metric.value}, so neither is called better on it."
+            )
+    return " ".join(reasons)
 
 
 def _beats_baseline(
-    spec: ExperimentSpec, baseline: CandidateSummary, best: CandidateSummary
+    spec: ExperimentSpec, baseline: CandidateSummary, candidate: CandidateSummary, trials: Trials
 ) -> bool:
     metric = spec.objective.metric
-    if _value(baseline, metric) is None:
+    if _value(baseline, metric) is None or _overlap(trials, CONTROL, candidate.candidate_id):
         return False
-    before, after = _number(baseline, metric), _number(best, metric)
+    before, after = _number(baseline, metric), _number(candidate, metric)
     gain = before - after if _lower_is_better(spec, metric) else after - before
     return gain > 0 and gain >= abs(before) * spec.objective.noise_floor_pct / 100

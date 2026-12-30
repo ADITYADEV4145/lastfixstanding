@@ -14,10 +14,11 @@ from forkcast.contracts.interfaces import (
     OwnershipViolation,
     SandboxNotFound,
 )
-from forkcast.contracts.models import ExecutionMode, SandboxRef
+from forkcast.contracts.models import ExecutionMode, SandboxRef, new_id
 from forkcast.lifecycle import LocalLifecycle
 from forkcast.lifecycle.errors import InvalidPath
 from forkcast.lifecycle.names import sandbox_name
+from forkcast.lifecycle.network import MAX_LANES, app_service, service_url
 from forkcast.lifecycle.treehash import tree_digest
 
 from tests.unit.test_lifecycle_support import running
@@ -40,7 +41,7 @@ async def test_it_is_a_provider_that_admits_to_being_local(life: LocalLifecycle)
     assert isinstance(life, LifecycleProvider)
     ref = await template(life)
     assert ref.mode is ExecutionMode.LOCAL
-    assert ref.name == "forkcast-exp-00aa-template"
+    assert ref.name == "fcx-tmpl-exp-00aa"
     assert (await life.checkpoint(ref, "x")).mode is ExecutionMode.LOCAL
 
 
@@ -183,7 +184,7 @@ async def test_destroy_is_scoped_and_can_be_repeated(life: LocalLifecycle, tmp_p
         mine.model_copy(update={"experiment_id": "exp_other"}),
         mine.model_copy(update={"name": "forkcast-hub"}),
         mine.model_copy(update={"name": "somebody-else"}),
-        mine.model_copy(update={"name": "forkcast-exp-00aa-unknown"}),
+        mine.model_copy(update={"name": "fcx-tmpl-exp-00aa-unknown"}),
         mine.model_copy(update={"sandbox_id": "lsb_other"}),
     ]
     for ref in foreign:
@@ -255,11 +256,41 @@ def test_the_digest_can_be_repeated_with_coreutils(tmp_path: Path) -> None:
         tree_digest(str(tmp_path))
 
 
-def test_names_stay_inside_the_experiment() -> None:
-    given = "forkcast-exp-00aa-cand-1f2e3d"
-    assert sandbox_name(given, EXP) == given
-    assert sandbox_name("Cand A", EXP) == "forkcast-exp-00aa-cand-a"
-    assert sandbox_name("forkcast-hub", EXP) == "forkcast-exp-00aa-hub"
-    assert "--" not in sandbox_name("a--b__c", EXP)
-    with pytest.raises(LifecycleError):
-        sandbox_name("x" * 60, EXP)
+def test_names_start_with_the_role() -> None:
+    assert sandbox_name("template", EXP, "template") == "fcx-tmpl-exp-00aa"
+    assert sandbox_name("control", EXP, "1") == "fcx-ctrl-exp-00aa-1"
+    assert sandbox_name("candidate", EXP, "Cand A") == "fcx-cand-exp-00aa-cand-a"
+    given = "fcx-eval-exp-00aa-12"
+    assert sandbox_name("evaluation", EXP, given) == given
+    for role in ("control", "evaluation", "template"):
+        assert not sandbox_name(role, EXP, "1").startswith("fcx-cand-")
+
+
+@pytest.mark.parametrize("name", ["fcx-cand-exp-00aa-1", "fcx-eval-exp-other-1", "forkcast-hub"])
+def test_a_name_of_another_role_or_experiment_is_refused(name: str) -> None:
+    with pytest.raises(LifecycleError, match="not a name for"):
+        sandbox_name("evaluation", EXP, name)
+
+
+def test_real_experiment_names_leave_room_for_the_service() -> None:
+    longest = sandbox_name("evaluation", new_id("exp"), "99")
+    assert service_url(app_service(MAX_LANES - 1)[0], longest).startswith("http://lastdrop-4--fcx-")
+    with pytest.raises(LifecycleError, match="63"):
+        sandbox_name("candidate", EXP, "x" * 60)
+    with pytest.raises(LifecycleError, match="too long"):
+        service_url("lastdrop-2", "x" * 60)
+
+
+async def test_everything_of_an_experiment_is_found_whatever_its_role(
+    life: LocalLifecycle,
+) -> None:
+    source = await template(life)
+    saved = await life.checkpoint(source, "clean")
+    roles = ("control", "candidate", "evaluation")
+    forks = [await life.fork(source, saved, name="1", role=r, labels=[]) for r in roles]
+    assert [f.name for f in forks] == [
+        "fcx-ctrl-exp-00aa-1",
+        "fcx-cand-exp-00aa-1",
+        "fcx-eval-exp-00aa-1",
+    ]
+    assert await life.list_owned(EXP) == [source, *forks]

@@ -54,7 +54,8 @@ _INVARIANTS = {
         "Captured charges that were not voided match confirmed orders one to one by request_id."
     ),
     InvariantId.RESPONSES_TRUTHFUL: (
-        "Every 200 or 201 names an order that is confirmed in the database."
+        "Every 200 or 201 names an order that is confirmed in the database. Repeating a finished "
+        "request returns 200 with its order, and a lone buyer is served while stock is left."
     ),
 }
 

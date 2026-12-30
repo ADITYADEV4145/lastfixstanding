@@ -53,6 +53,8 @@ class AuthoriserProvider(Protocol):
 
     def open(self, sandbox: SandboxRef) -> AbstractAsyncContextManager[AuthoriserChannel]: ...
 
+    async def close(self) -> None: ...
+
 
 class HttpAuthoriserChannel:
     def __init__(self, admin: httpx.AsyncClient, token: str, public_url: str) -> None:
@@ -118,7 +120,9 @@ class ProcessAuthoriserProvider:
     """Runs evaluation/authoriser.py as its own process beside the evaluator.
 
     `public_url` turns the listening port into an address the sandbox can reach. The admin port
-    always stays on the evaluator's loopback interface.
+    always stays on the evaluator's loopback interface. With `keep_running` one process serves
+    every channel until `close`. Without it the process ends with its last channel. It also ends
+    when this process does, because it watches its stdin.
     """
 
     def __init__(
@@ -128,11 +132,13 @@ class ProcessAuthoriserProvider:
         host: str = "127.0.0.1",
         port: int = 0,
         public_url: PublicUrl = _loopback,
+        keep_running: bool = False,
     ) -> None:
         self._assets = assets or HarnessAssets()
         self._host = host
         self._port = port
         self._public_url = public_url
+        self._keep_running = keep_running
         self._lock = asyncio.Lock()
         self._users = 0
         self._process: asyncio.subprocess.Process | None = None
@@ -158,6 +164,8 @@ class ProcessAuthoriserProvider:
 
     async def _acquire(self) -> httpx.AsyncClient:
         async with self._lock:
+            if self._process is not None and self._process.returncode is not None:
+                await self._end()
             if self._admin is None:
                 self._admin = await self._start()
             self._users += 1
@@ -166,12 +174,20 @@ class ProcessAuthoriserProvider:
     async def _release(self) -> None:
         async with self._lock:
             self._users -= 1
-            if self._users == 0 and self._process is not None and self._admin is not None:
-                await self._admin.aclose()
-                with contextlib.suppress(ProcessLookupError):
-                    self._process.kill()
-                await self._process.wait()
-                self._process = self._admin = None
+            if self._users == 0 and not self._keep_running:
+                await self._end()
+
+    async def close(self) -> None:
+        async with self._lock:
+            await self._end()
+
+    async def _end(self) -> None:
+        process, admin = self._process, self._admin
+        self._process = self._admin = None
+        if admin is not None:
+            await admin.aclose()
+        if process is not None:
+            await _stop(process)
 
     async def _start(self) -> httpx.AsyncClient:
         secret = secrets.token_hex(32)
@@ -193,15 +209,24 @@ class ProcessAuthoriserProvider:
             await process.stdin.drain()
             line = await asyncio.wait_for(process.stdout.readline(), 15)
             self._public_port, admin_port = (int(part) for part in line.split())
-        except (TimeoutError, ValueError, OSError) as exc:
-            with contextlib.suppress(ProcessLookupError):
-                process.kill()
-            await process.wait()
-            self._process = None
-            raise InfrastructureError("the authoriser did not start") from exc
+        except BaseException as exc:
+            await self._end()
+            if isinstance(exc, TimeoutError | ValueError | OSError):
+                raise InfrastructureError("the authoriser did not start") from exc
+            raise
         return httpx.AsyncClient(
             base_url=f"http://127.0.0.1:{admin_port}",
             headers={"x-admin-secret": secret},
             timeout=15,
             trust_env=False,
         )
+
+
+async def _stop(process: asyncio.subprocess.Process) -> None:
+    with contextlib.suppress(ProcessLookupError):
+        process.kill()
+    if process.stdin is not None:
+        process.stdin.close()
+        with contextlib.suppress(OSError):
+            await process.stdin.wait_closed()
+    await process.wait()

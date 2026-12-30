@@ -9,7 +9,7 @@ from forkcast.contracts.models import (
     Verdict,
 )
 from forkcast.evaluation.invariants import Observation, check
-from forkcast.evaluation.replay import DISCONNECTED, NO_ANSWER, Answer
+from forkcast.evaluation.replay import DISCONNECTED, GAVE_UP, NO_ANSWER, Answer, Replay
 
 I = InvariantId  # noqa: E741
 
@@ -111,3 +111,15 @@ def test_after_a_restart_every_buyer_still_needs_an_answer() -> None:
     silent = failing(answers=cut, restarted=True, loses_answers=True)
     assert silent == {I.RESPONSES_TRUTHFUL: Verdict.FAIL}
     assert failing(answers=[*cut, SOLD_OUT], restarted=True, loses_answers=True) == {}
+
+
+def test_status_counts_use_the_agreed_keys() -> None:
+    outcomes = ["201", "409", "409", "418", GAVE_UP, NO_ANSWER, DISCONNECTED]
+    replay = Replay(answers=[answer(o, "r1") for o in outcomes])
+    assert replay.status_counts() == {
+        "201": 1,
+        "409": 2,
+        "418": 1,
+        "timeout": 2,
+        "disconnected": 1,
+    }

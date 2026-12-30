@@ -20,13 +20,15 @@ from ..contracts.models import CheckpointRef, ExecutionMode, SandboxRef
 from .client import MAX_EXEC_OUTPUT, MAX_EXEC_SECONDS, Json, SpritesApi, check_argv
 from .errors import InvalidPath, ProviderBusy, StreamInterrupted
 from .ledger import OwnershipLedger
-from .names import experiment_prefix, in_namespace, sandbox_name
+from .names import PREFIX, belongs, experiment_label, in_namespace, sandbox_name
+from .network import app_services, run_policy
 
 log = logging.getLogger("forkcast.lifecycle")
 
 CONTROLLER_LABEL = "forkcast-controller"
 SANDBOX_LABEL = "forkcast-sandbox"
 RUN_MARKER = "FORKCAST_RUN"
+MEASURING_ROLES = frozenset({"control", "evaluation"})
 CHUNK = 8_000
 CHUNKS_PER_CALL = 48
 MAX_UPLOAD = 16_000_000
@@ -59,18 +61,18 @@ exec cat -- "$path"
 """
 )
 _WITH_STDIN = 'f=$1; shift; exec 3<"$f"; rm -f -- "$f"; exec "$@" <&3 3<&-'
+# One grep for all processes. The first line fails where grep cannot do it, because an empty answer
+# would otherwise look like success.
 _KILL_MARKED = """
+printf 'a\\0b' | grep -qzxF b || exit 2
 for pass in 1 2 3; do
-  left=0
-  for entry in /proc/[0-9]*/environ; do
-    if tr '\\0' '\\n' 2>/dev/null <"$entry" | grep -qxF -- "$1"; then
-      pid=${entry#/proc/}
-      kill -KILL "${pid%/environ}" 2>/dev/null
-      left=1
-    fi
+  found=$(grep -lzxF -- "$1" /proc/[0-9]*/environ 2>/dev/null)
+  [ -n "$found" ] || exit 0
+  for entry in $found; do
+    pid=${entry#/proc/}
+    kill -KILL "${pid%/environ}" 2>/dev/null
   done
-  [ $left = 0 ] && exit 0
-  sleep 0.2
+  sleep 0.1
 done
 exit 1
 """
@@ -82,9 +84,10 @@ class SpritesSettings:
     sandbox_label: str = SANDBOX_LABEL
     controller_label: str = CONTROLLER_LABEL
     config: Mapping[str, Any] = field(default_factory=lambda: {"max_cpus": 4, "max_ram_gb": 4})
-    services: Mapping[str, Mapping[str, Any]] = field(
-        default_factory=lambda: {"lastdrop": {"endpoint": {"port": 8000, "protocol": "http"}}}
-    )
+    services: Mapping[str, Mapping[str, Any]] = field(default_factory=app_services)
+    # Forks inherit the template's rules, which let candidates reach their model. These roles run
+    # a patch and have no business there. None keeps the inherited rules.
+    measuring_policy: Sequence[Mapping[str, Any]] | None = field(default_factory=run_policy)
     # Needs an organization admin's token, because a restricted one may not change labels.
     relabel_forks: bool = False
     delete_wait_s: float = 30.0
@@ -195,14 +198,16 @@ class SpritesLifecycle:
         ref = self._draft(name, source.experiment_id, role, wanted)
         call = self.api.fork_sprite(source.name, checkpoint.checkpoint_id, ref.name)
         ref = await self._provision(ref, call)
-        if self.settings.relabel_forks and set(ref.labels) != set(wanted):
-            try:
+        try:
+            if role in MEASURING_ROLES and self.settings.measuring_policy is not None:
+                await self.set_network_policy(ref, self.settings.measuring_policy)
+            if self.settings.relabel_forks and set(ref.labels) != set(wanted):
                 body = await self.api.set_labels(ref.name, wanted)
-            except BaseException:
-                await self._finish(self.destroy(ref))
-                raise
-            ref = ref.model_copy(update={"labels": _labels_of(body) or wanted})
-            self._ledger.confirm(ref)
+                ref = ref.model_copy(update={"labels": _labels_of(body) or wanted})
+                self._ledger.confirm(ref)
+        except BaseException:
+            await self._finish(self.destroy(ref))
+            raise
         return ref
 
     async def exists(self, ref: SandboxRef) -> bool:
@@ -253,9 +258,8 @@ class SpritesLifecycle:
 
     async def unrecorded(self, experiment_id: str) -> list[str]:
         """Sprites named like this experiment that the ledger does not know. Never deleted here."""
-        prefix = experiment_prefix(experiment_id)
-        found = await self.api.list_sprites(prefix)
-        return [s["name"] for s in found if not self._ledger.knows(s["name"])]
+        names = [str(s["name"]) for s in await self.api.list_sprites(PREFIX)]
+        return [n for n in names if belongs(n, experiment_id) and not self._ledger.knows(n)]
 
     async def set_network_policy(self, ref: SandboxRef, rules: Sequence[Mapping[str, Any]]) -> None:
         self._ledger.require(ref)
@@ -430,7 +434,7 @@ class SpritesLifecycle:
     def _draft(self, name: str, experiment_id: str, role: str, labels: list[str]) -> SandboxRef:
         return SandboxRef.model_validate(
             {
-                "name": sandbox_name(name, experiment_id),
+                "name": sandbox_name(role, experiment_id, name),
                 "sandbox_id": "",
                 "mode": self.mode,
                 "workdir": f"{self.settings.home}/repo",
@@ -449,7 +453,7 @@ class SpritesLifecycle:
     def _labels(self, experiment_id: str, labels: Sequence[str]) -> list[str]:
         if self.settings.controller_label in labels:
             raise OwnershipViolation("a sandbox may not carry the controller's label")
-        own = [self.settings.sandbox_label, experiment_prefix(experiment_id)]
+        own = [self.settings.sandbox_label, experiment_label(experiment_id)]
         return list(dict.fromkeys([*own, *labels]))
 
     def _absolute(self, ref: SandboxRef, path: str) -> str:

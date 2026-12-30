@@ -121,3 +121,27 @@ async def test_two_applications_do_not_share_a_ledger(tmp_path: Path) -> None:
             assert (await ask(client, "r1")).status_code == 200
         assert len((await one.ledger()).charges) == 1
         assert (await two.ledger()).charges == []
+
+
+async def test_one_process_serves_every_sandbox_until_it_is_closed(tmp_path: Path) -> None:
+    provider = ProcessAuthoriserProvider(keep_running=True)
+    sandbox = local_sandbox(tmp_path)
+    async with provider.open(sandbox) as first, provider.open(sandbox) as second:
+        assert first.app_url != second.app_url
+        async with httpx.AsyncClient(base_url=first.app_url, trust_env=False) as shop:
+            await ask(shop, "r1")
+        assert len((await first.ledger()).charges) == 1
+        assert (await second.ledger()).charges == []
+        running = provider._process
+    async with provider.open(sandbox):
+        assert provider._process is running and running is not None
+
+    running.kill()
+    await running.wait()
+    async with provider.open(sandbox) as after:
+        assert (await after.ledger()).charges == []
+        assert provider._process is not running
+    last = provider._process
+    await provider.close()
+    await provider.close()
+    assert last is not None and last.returncode is not None

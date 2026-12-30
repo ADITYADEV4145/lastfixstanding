@@ -22,11 +22,18 @@ from typing import Any
 
 from forkcast.contracts.interfaces import SandboxNotFound
 from forkcast.lifecycle import SpritesApi, SpritesApiConfig, run_policy
-from forkcast.lifecycle.names import PREFIX
+from forkcast.lifecycle.names import HUB, PREFIX, SHORT
+from forkcast.lifecycle.network import (
+    AUTHORISER_PORT,
+    AUTHORISER_SERVICE,
+    BUILD_POLICY,
+    MAX_LANES,
+    app_service,
+)
 from forkcast.lifecycle.sprites import CONTROLLER_LABEL, SANDBOX_LABEL
-from forkcast.lifecycle.template import BUILD_POLICY, UV_VERSION
+from forkcast.lifecycle.template import UV_VERSION
 
-HUB = "forkcast-hub"
+GRANT_PREFIX = "forkcast-"
 HOME = "/home/sprite"
 APP = f"{HOME}/forkcast"
 TOKEN_FILE = f"{HOME}/.config/forkcast/sprites-token"
@@ -36,7 +43,7 @@ LIFECYCLE = ("create", "start", "exec", "checkpoint", "fork", "stop", "destroy")
 
 def grant(name: str, service: str, source: str, target: str, why: str) -> dict[str, Any]:
     return {
-        "id": f"{PREFIX}{name}",
+        "id": f"{GRANT_PREFIX}{name}",
         "service_name": service,
         "description": why,
         "source": {"labels_all": [source]},
@@ -46,16 +53,19 @@ def grant(name: str, service: str, source: str, target: str, why: str) -> dict[s
 
 def grants(with_lifecycle: bool) -> list[dict[str, Any]]:
     wanted = [
-        grant(
-            "app",
-            "lastdrop",
-            CONTROLLER_LABEL,
-            SANDBOX_LABEL,
-            "The evaluator sends its workload to the patched application",
+        *(
+            grant(
+                "app" if lane == 0 else f"app-{lane + 1}",
+                app_service(lane)[0],
+                CONTROLLER_LABEL,
+                SANDBOX_LABEL,
+                "The evaluator sends its workload to the patched application",
+            )
+            for lane in range(MAX_LANES)
         ),
         grant(
             "authoriser",
-            "authoriser",
+            AUTHORISER_SERVICE,
             SANDBOX_LABEL,
             CONTROLLER_LABEL,
             "The application asks the evaluator's stand-in authoriser",
@@ -70,14 +80,15 @@ def grants(with_lifecycle: bool) -> list[dict[str, Any]]:
 
 
 async def ours(api: SpritesApi) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Sprites with our prefix and one of our labels, and grants with our prefix."""
-    labels = {CONTROLLER_LABEL, SANDBOX_LABEL}
+    """The hub and the sandboxes, each with our name and our label, and grants with our prefix."""
+    starts = tuple(f"{PREFIX}{short}-" for short in SHORT.values())
     sprites = [
         s
-        for s in await api.list_sprites(PREFIX)
-        if s["name"].startswith(PREFIX) and labels & set(s.get("labels") or [])
+        for s in [*await api.list_sprites(PREFIX), *await api.list_sprites(HUB)]
+        if (s["name"].startswith(starts) and SANDBOX_LABEL in (s.get("labels") or []))
+        or (s["name"] == HUB and CONTROLLER_LABEL in (s.get("labels") or []))
     ]
-    return sprites, [g for g in await api.list_grants() if g["id"].startswith(PREFIX)]
+    return sprites, [g for g in await api.list_grants() if g["id"].startswith(GRANT_PREFIX)]
 
 
 async def status(api: SpritesApi) -> None:
@@ -99,7 +110,7 @@ async def setup(
     print(f"1. Create the Sprite {HUB} with label {CONTROLLER_LABEL}, 2 CPUs and 2 GB at most")
     print(f"2. Copy commit {commit[:12]} to it and install the locked packages")
     print("3. " + ("Store the controller's token" if hub_token else "Store no token"))
-    print("4. Offer the authoriser on port 9100 to sandboxes only")
+    print(f"4. Offer the authoriser on port {AUTHORISER_PORT} to sandboxes only")
     print("5. " + (f"Serve the app: {start}" if start else "Start no app, --start was not given"))
     for i, g in enumerate(wanted, start=6):
         print(f"{i}. Grant {g['id']}: {g['source']} may use {g['service_name']} on {g['target']}")
@@ -114,7 +125,8 @@ async def setup(
     await _install(api, commit)
     if hub_token:
         await _store_token(api, hub_token)
-    await api.put_service(HUB, "authoriser", {"endpoint": {"port": 9100, "protocol": "http"}})
+    endpoint = {"port": AUTHORISER_PORT, "protocol": "http"}
+    await api.put_service(HUB, AUTHORISER_SERVICE, {"endpoint": endpoint})
     if start:
         env = {"FORKCAST_MODE": "sprites"}
         if hub_token:
@@ -146,7 +158,8 @@ async def teardown(api: SpritesApi, *, yes: bool, keep_hub: bool) -> None:
         sprites = [s for s in sprites if s["name"] != HUB]
         held = []
     # A checkpoint with live forks is pinned, so templates go after forks and the hub goes last.
-    sprites.sort(key=lambda s: (s["name"] == HUB, s["name"].endswith("-template"), s["name"]))
+    templates = f"{PREFIX}{SHORT['template']}-"
+    sprites.sort(key=lambda s: (s["name"] == HUB, s["name"].startswith(templates), s["name"]))
     for s in sprites:
         print(f"delete Sprite {s['name']} ({s['id']})")
     for g in held:

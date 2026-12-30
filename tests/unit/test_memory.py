@@ -78,6 +78,13 @@ async def test_repeats_take_one_place_and_the_limit_holds(memory: LocalFailureMe
     assert len(await memory.search("prj_1", "concurrent race", limit=2)) == 2
 
 
+async def test_records_are_listed_newest_first(memory: LocalFailureMemory) -> None:
+    first, second = record(case_id="one"), record(case_id="two")
+    for item in (first, second, record("prj_2")):
+        await memory.save(item)
+    assert await memory.list_records("prj_1") == [second, first]
+
+
 async def test_similar_scenarios(memory: LocalFailureMemory) -> None:
     await memory.save(record(scenario=m.ScenarioParams(buyers=2, auth_latency_ms=500)))
     await memory.save(record(case_id="near", scenario=m.ScenarioParams(server_workers=2)))

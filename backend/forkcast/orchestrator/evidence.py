@@ -41,5 +41,5 @@ def keep_evidence(
         ),
     ):
         keep(store, files, experiment_id, kind, filename, media_type, body)
-    manifest = manifest_json(store.view(experiment_id), store.facts(experiment_id), results, error)
+    manifest = manifest_json(store.view(experiment_id), results, error)
     keep(store, files, experiment_id, "manifest", "manifest.json", "application/json", manifest)

@@ -12,11 +12,13 @@ One trial goes like this.
 
 1. The authoriser gets the case's plan: latency, hold, refusals, crash.
 2. The database is copied from a clean one that the patched `initdb` made. Its rows must equal the approved fixture, so a patch can add a column but cannot start with more stock.
-3. The shop starts with the number of workers the case asks for. Every worker must report that it is up.
+3. The shop starts with the number of workers the case asks for. Every worker must report that it is up, and the port must belong to this start of the shop. Uvicorn can report a worker before the port is bound, so an answer from `/health` alone could come from another program.
 4. `GET /health` and `GET /items` must still answer as agreed.
 5. The buyers send their requests. Order, identities and offsets come from the case and the seed.
 6. The harness waits for the shop to settle, then checks the seven invariants.
 7. If all of them hold, two quiet follow-ups run. A finished request is repeated and must return 200 with its order. If stock is left, one more buyer asks and must get it. Without this a shop that always says "sold out" would pass.
+
+A fork serves the fixed and the generated cases of one timeline, because every trial starts from the clean database anyway. It is closed after the fixed cases when another timeline needs its slot. The held-out cases always run in a new fork.
 
 ## The interleaving is controlled
 
@@ -35,7 +37,9 @@ Killing a service in the middle of a payment is only a fair test if there is a r
 - **A losing copy may be told "sold out".** If two copies of a request overlap and one gets the order, the other may answer 409. The buyer was told once. After things settle, repeating the request has to return the order.
 - **Handling one purchase at a time is allowed.** Cases are bounded so that a serial shop needs at most three seconds of authorisations.
 
-So the restart cases ask one question: does the shop's own state survive? They do not test a crash after a charge is captured and before its order is written. Passing that needs a durable record of intent, which the public issue does not ask for. Every decision lists this gap under its coverage limits.
+So the restart cases ask one question: does the shop's own state survive? They do not test a crash after a charge is captured and before its order is written. Every decision lists this gap under its coverage limits.
+
+That gap could be closed fairly. The authoriser would capture, keep its answer back and let the shop die, in a case with stock for every buyer. The client comes back with the same `request_id`, the authoriser returns the same charge, and a shop that handles today's crash handles this one without a durable log. With scarce stock it would not be fair: the returning client may find the item sold, and the shop has forgotten a charge it should release. It needs one more field in `ScenarioParams`, which is part of the contract, so it is a proposal for the next version and not a hidden variation of today's cases.
 
 If no authorisation is ever open, the crash cannot be injected, and the passing invariants of that trial become `unsupported`.
 
@@ -72,17 +76,24 @@ Three trials each by default, one seed per trial, the same seeds for the control
 
 ## Timing and ranking
 
-Only `steady-sale` is timed, and it never shares the machine with another trial of the same timeline. Raw samples are kept in each result's evidence. The median needs 10 samples and p95 needs 40, otherwise the value is empty. Below 100 samples it is marked low confidence. Three trials give 120.
+Only `steady-sale` is timed. While its requests are out, the evaluator runs no other trial, not even one of another timeline in another sandbox, because one process sends all requests. The raw times are in each result, `latency.values_ms`. The median needs 10 samples and p95 needs 40, otherwise the value is empty. Below 100 samples it is marked low confidence. Three trials give 120.
 
-Candidates within the approved noise floor of the best tie, and patch size then decides. A baseline that passes everything must be beaten by more than the noise floor. The decision shows each trial's value and says so when the trials of two candidates overlap.
+Two candidates tie on the timed metric when either of these holds, compared with the best one:
 
-Times move with the machine. The unchanged baseline had a p95 between 166 and 436 ms in different runs on this shared machine. A small lead means little.
+- their values differ by less than the approved noise floor, 10% by default
+- the ranges of their single trials overlap, so another run could swap them
+
+Patch size then decides, if it differs. If it does not, the result is a tie. The decision says which rule applied and shows each trial's value.
+
+The baseline's speed counts only when the baseline passes every case. Then a candidate has to beat it by the noise floor and without any overlap. A baseline that oversells is no speed target.
+
+Times move with the machine. The unchanged baseline had a p95 between 166 and 436 ms in different runs on this shared machine. The leased reservation came out at 210, 247 and 354 ms in three runs of the same patch. A small lead means little, and overlapping trials decide nothing.
 
 ## Patches
 
 The patch must be a plain `git diff`: at most 128 KiB and 30 files, text only, ordinary files, no renames, mode changes, links or odd paths. It may touch only `demo/lastdrop/app/`, never `authoriser_client.py`, whatever the plan says. Its recorded size, digest, file list and base commit must match its bytes. It is then applied to a clean export of the pinned commit.
 
-The resulting tree is hashed, and every result carries the hash of the tree it ran. This reproduces it from `demo/lastdrop` in any sandbox:
+The resulting tree is hashed, and every result carries the hash of the tree it ran. A result carries none only when the source was never opened, and such a result cannot pass or fail. This reproduces it from `demo/lastdrop` in any sandbox:
 
 ```
 find . \( -name .git -o -name .venv -o -name __pycache__ -o -name '.*_cache' \) -prune -o \
@@ -92,7 +103,7 @@ find . \( -name .git -o -name .venv -o -name __pycache__ -o -name '.*_cache' \) 
 
 ## Measured results
 
-Trials passed out of 3, evaluator `lastdrop-1.0.0+a216ba96fc6d`. The five fixes are test-only and live in `tests/integration/test_lastdrop_reference/`.
+Trials passed out of 3, evaluator `lastdrop-1.0.0+7ecbcfe7167f`. The five fixes are test-only and live in `tests/integration/test_lastdrop_reference/`.
 
 | Case | Baseline | Process lock | Atomic decrement | Void on conflict | Single transaction | Leased reservation |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -104,27 +115,27 @@ Trials passed out of 3, evaluator `lastdrop-1.0.0+a216ba96fc6d`. The five fixes 
 | `declined-then-next-buyer` | 3 | 3 | 3 | 3 | 3 | 3 |
 | `authoriser-outage` | 3 | 3 | 3 | 3 | 3 | 3 |
 | `probe-d0e92d3f` crash, two units each | 0 | 3 | 0 | 3 | 3 | 3 |
-| `probe-17aa8668` repeats after errors | 3 | 3 | 3 | 3 | 3 | 3 |
+| `probe-17aa8668` repeats after errors | 3 and 2 | 3 | 3 | 3 | 3 | 3 |
 | `probe-5cf8575a` crash, two workers | 3 | 3 | 0 | 3 | 3 | 3 |
 | `probe-9e77211a` repeats after declines | 3 | 3 | 3 | 3 | 3 | 3 |
 | `heldout-crowd-three-workers` | 0 | 0 | 3 | 3 | 3 | 3 |
-| `heldout-contested-duplicates` | 0 | 0 | 3 | 0 | 3 | 3 |
+| `heldout-contested-duplicates` | 0 | 1 | 3 | 0 | 3 | 3 |
 | `heldout-impatient-clients` | 0 | 0 | 3 | 0 | 3 | 3 |
 | `heldout-crash-with-spare-stock` | 0 | 1 | 0 | 3 | 3 | 3 |
 | `heldout-mixed-refusals` | 0 | 3 | 3 | 3 | 3 | 3 |
 | Qualifies | | no | no | no | yes | yes |
-| p95 of `steady-sale`, ms | 247 and 176 | 1267 | 232 | 263 | 1452 | 227 |
+| p95 of `steady-sale`, ms | 288 and 352 | 1288 | 158 | 301 | 1544 | 354 |
 | Lines changed | | 8 | 29 | 33 | 21 | 122 |
 
-- **Process lock.** Two processes have two locks, so the item sells twice.
+- **Process lock.** Two processes have two locks, so the item sells twice. In some held-out cases it gets away with it now and then, which is why every trial has to pass.
 - **Atomic decrement.** It passes every fixed case. It takes the stock, then asks for the money. If the process dies in between, nobody gives the stock back. This is the one a generated case caught.
 - **Void on conflict.** The losing copy of a request voids the charge it shares with the winner, and a confirmed order is left unpaid.
 - **Single transaction.** Correct, and slow because the database is locked while the authoriser thinks.
 - **Leased reservation.** Correct and fast, at six times the code.
 
-The two correct fixes also passed all 12 fixed and held-out cases ten times each, 240 trials out of 240. The baseline oversold in 20 of 20 flash-sale trials.
+The two correct fixes also passed all 12 fixed and held-out cases ten times each, 240 trials out of 240, with an earlier evaluator version. The baseline oversold in 20 of 20 flash-sale trials.
 
-A full timeline is 48 trials. It took 32 to 65 seconds here with two trials side by side. The slowest is a fix that loses stock in a crash, because it gets its full five seconds every time.
+A full timeline is 48 trials. It took 38 to 69 seconds here with two trials side by side. The slowest is a fix that loses stock in a crash, because it gets its full five seconds every time.
 
 ## Run it again
 

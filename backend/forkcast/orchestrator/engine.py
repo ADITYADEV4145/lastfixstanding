@@ -40,6 +40,7 @@ from ..contracts.models import (
     ExperimentState,
     ExperimentView,
     FailureMatch,
+    FailureRecord,
     IssueRef,
     PlanRequest,
     Project,
@@ -427,6 +428,16 @@ class ForkcastEngine:
                 "memory_unavailable", "Failure memory could not be searched.", 502
             ) from exc
 
+    async def list_memory(self, project_id: str) -> list[FailureRecord]:
+        await self.get_project(project_id)
+        try:
+            return await self._memory.list_records(project_id)
+        except Exception as exc:
+            log.warning("failure memory could not be listed: %s", type(exc).__name__)
+            raise EngineError(
+                "memory_unavailable", "Failure memory could not be listed.", 502
+            ) from exc
+
     async def export(self, experiment_id: str) -> list[ConnectorEvidence]:
         view = await self.get(experiment_id)
         if view.state not in TERMINAL_EXPERIMENT_STATES:
@@ -467,11 +478,11 @@ class ForkcastEngine:
                 await self.comparison(experiment_id),
                 self._all_events(experiment_id),
                 source_commit=source_commit,
-                evidence=self.store.evidence(experiment_id),
-                memory=[
-                    FailureMatch.model_validate(m)
-                    for m in self.store.facts(experiment_id).get("memory", [])
-                ],
+                patches={
+                    a.filename: (await self.read_artifact(experiment_id, a.artifact_id))[1]
+                    for a in view.artifacts
+                    if a.kind == "patch"
+                },
             )
         except NotPublishable as exc:
             raise EngineError("not_publishable", str(exc), 409) from exc

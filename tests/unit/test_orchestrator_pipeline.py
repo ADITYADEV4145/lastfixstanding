@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -37,7 +38,7 @@ async def test_a_full_experiment(tmp_path: Path, slots: int) -> None:
     assert view.decision is not None
     assert view.decision.recommended_candidate == "conditional-stock-update"
     assert states(view) == {
-        ("control", "control"): "rejected",
+        ("control", "control"): "measured",
         ("candidate", "conditional-stock-update"): "qualified",
         ("candidate", "in-process-mutex"): "rejected",
         ("evaluation", "conditional-stock-update"): "qualified",
@@ -49,15 +50,19 @@ async def test_a_full_experiment(tmp_path: Path, slots: int) -> None:
     events = lab.events(experiment_id)
     assert [e.seq for e in events] == list(range(1, len(events) + 1))
     assert view.last_event_seq == len(events)
-    assert events[-1].data["to"] == "completed"
+    assert events[-1].data == {"state": "completed", "previous": "deciding"}
     assert all(e.mode is m.ExecutionMode.FAKE for e in events)
     order = kinds(events)
     assert order.index("decision.ready") < order.index("cleanup.completed")
     found = [e for e in events if e.type is m.EventType.COUNTEREXAMPLE_DISCOVERED]
-    assert [(e.candidate_id, e.data["case_id"]) for e in found] == [
-        ("in-process-mutex", "many-workers")
+    assert [e.data for e in found] == [
+        {
+            "case_id": "many-workers",
+            "origin": "generated",
+            "candidate_ids": ["in-process-mutex"],
+        }
     ]
-    moves = [e.data["to"] for e in events if e.type is m.EventType.EXPERIMENT_STATE]
+    moves = [e.data["state"] for e in events if e.type is m.EventType.EXPERIMENT_STATE]
     assert moves == [
         "approval_required",
         "approved",
@@ -81,8 +86,98 @@ async def test_who_runs_which_cases(tmp_path: Path) -> None:
     assert ran["conditional-stock-update"] == everything
     assert ran["in-process-mutex"] == everything[:3]
     names = [name for _, name in lab.evaluator.sandboxes]
-    assert len(set(names)) == len(names), "an evaluation fork was used twice"
-    assert not any("-cand-" in name for name in names), "a candidate sandbox was evaluated"
+    assert not any(name.startswith("fcx-cand-") for name in names), "a candidate was evaluated"
+
+
+def forks_of(lab: Lab, candidate: str) -> list[str]:
+    return [name for who, name in lab.evaluator.sandboxes if who == candidate]
+
+
+@pytest.mark.parametrize("parallel", [False, True])
+@pytest.mark.parametrize(("slots", "forks"), [(2, 7), (3, 6), (4, 5)])
+async def test_a_fork_is_kept_for_the_next_phase_only_when_nobody_waits_for_its_slot(
+    tmp_path: Path, slots: int, forks: int, parallel: bool
+) -> None:
+    lab = Lab(tmp_path, config=replace(FAST, parallel_evaluation=parallel))
+    async with asyncio.timeout(15):
+        view = await lab.finished(max_live_sandboxes=slots)
+    assert view.state is S.COMPLETED
+    assert lab.lifecycle.live == {} and lab.lifecycle.peak <= slots
+    used = {name for _, name in lab.evaluator.sandboxes}
+    if parallel:
+        assert forks <= len(used) <= 8
+    else:
+        assert len(used) == forks
+    fixed, explored, heldout = forks_of(lab, "conditional-stock-update")
+    assert heldout not in (fixed, explored), "the held-out suite has to start on a new fork"
+    if slots == 4:
+        assert fixed == explored
+
+
+async def test_names_say_the_role_and_count_up(tmp_path: Path) -> None:
+    lab = Lab(tmp_path)
+    view = await lab.finished(max_live_sandboxes=4)
+    part = view.spec.experiment_id.replace("_", "-")
+    rows = {r.name: r.role for r in lab.engine.store.sandboxes(view.spec.experiment_id)}
+    assert rows == {
+        f"fcx-tmpl-{part}": "template",
+        f"fcx-cand-{part}-1": "candidate",
+        f"fcx-cand-{part}-2": "candidate",
+        f"fcx-ctrl-{part}-1": "control",
+        f"fcx-ctrl-{part}-2": "control",
+        f"fcx-eval-{part}-1": "evaluation",
+        f"fcx-eval-{part}-2": "evaluation",
+        f"fcx-eval-{part}-3": "evaluation",
+    }
+
+
+async def test_event_data_has_exactly_the_agreed_keys(tmp_path: Path) -> None:
+    bad = writes("CHEAT = 1\n", f"{APP}/authoriser_client.py")
+    lab = Lab(tmp_path, agent=FakeAgent(writes("# mutex\n"), bad))
+    view = await lab.finished()
+    seen: dict[str, set[frozenset[str]]] = {}
+    for event in lab.events(view.spec.experiment_id):
+        seen.setdefault(event.type.value, set()).add(frozenset(event.data))
+    state = {frozenset({"state"}), frozenset({"state", "previous"})}
+    box = {"sandbox_name", "sandbox_id", "checkpoint_id"}
+    patch = {"patch_id", "sha256", "changed_paths", "lines_added", "lines_removed", "reasons"}
+    case_keys = {"result_id", "case_id", "origin", "trial", "verdict", "broken_invariants"}
+    assert seen["experiment.state"] <= state and seen["timeline.state"] == state
+    assert (
+        seen["template.ready"] == seen["checkpoint.created"] == {frozenset(box | {"tree_sha256"})}
+    )
+    assert seen["sprite.forked"] == {frozenset(box | {"source_sandbox", "role"})}
+    assert seen["patch.ready"] == seen["patch.rejected"] == {frozenset(patch)}
+    assert seen["evaluation.case.completed"] == {frozenset(case_keys)}
+    assert seen["counterexample.proposed"] == {frozenset({"case_id", "origin"})}
+    assert seen["counterexample.discovered"] == {frozenset({"case_id", "origin", "candidate_ids"})}
+
+
+async def test_the_view_shows_its_origin_and_only_known_facts(tmp_path: Path) -> None:
+    lab = Lab(tmp_path)
+    view = await lab.finished()
+    with lab.engine.store.tx() as tx:
+        tx.set_fact(view.spec.experiment_id, "something_internal", "/root/secret")
+    view = lab.engine.store.view(view.spec.experiment_id)
+    assert view.template and view.template.role == "template"
+    assert view.checkpoint and view.checkpoint.checkpoint_id == view.spec.checkpoint_id
+    assert view.checkpoint.tree_sha256 == view.facts["template_tree_before"]
+    assert set(view.facts) == {
+        "parallelism",
+        "peak_live_sandboxes",
+        "template_git_head",
+        "template_tree_before",
+        "template_tree_after",
+        "failures_remembered",
+        "evaluated_tree:conditional-stock-update",
+        "evaluated_tree:in-process-mutex",
+    }
+
+
+async def test_each_agent_gets_its_share_of_the_model_budget(tmp_path: Path) -> None:
+    lab = Lab(tmp_path)
+    await lab.finished(max_model_usd=0.9)
+    assert [t.max_model_usd for t in lab.agent.tasks] == [pytest.approx(0.3)] * 2
 
 
 async def test_a_candidate_that_fails_fixed_cases_still_meets_the_counterexample(
@@ -507,6 +602,9 @@ async def test_broken_memory_does_not_stop_an_experiment(tmp_path: Path) -> None
         async def search(self, project_id: str, text: str, limit: int = 5) -> list[Any]:
             raise RuntimeError("down")
 
+        async def list_records(self, project_id: str) -> list[Any]:
+            raise RuntimeError("down")
+
     lab = Lab(tmp_path, memory=Broken())
     view = await lab.finished()
     assert view.state is S.COMPLETED
@@ -546,10 +644,13 @@ async def test_results_from_another_source_tree_are_refused(tmp_path: Path) -> N
         return honest(*args).model_copy(update={"applied_tree_sha256": "1" * 64})
 
     lab.evaluator.validate_patch = validate  # type: ignore[method-assign]
-    assert (await lab.finished()).state is S.COMPLETED, "the fork's own digest also counts"
+    view = await lab.finished()
+    assert view.state is S.INCONCLUSIVE
+    errors = {t.error for t in view.timelines if t.role == "evaluation"}
+    assert errors == {"the fork does not hold the source that was validated"}
+    assert {name for name, _ in lab.evaluator.log} == {"control"}
 
     other = Lab(tmp_path / "b")
-    other.evaluator.validate_patch = validate  # type: ignore[method-assign]
 
     async def swap(candidate: str, _: m.WorkloadCase) -> None:
         other.evaluator.fields = {} if candidate == "control" else {"source_tree_sha256": "2" * 64}
@@ -559,6 +660,23 @@ async def test_results_from_another_source_tree_are_refused(tmp_path: Path) -> N
     assert view.state is S.INCONCLUSIVE
     errors = {t.error for t in view.timelines if t.role == "evaluation"}
     assert errors == {"a result has the wrong source tree"}
+
+
+@pytest.mark.parametrize("verdict", list(m.Verdict))
+async def test_a_result_without_a_source_may_not_claim_anything(
+    tmp_path: Path, verdict: m.Verdict
+) -> None:
+    lab = Lab(tmp_path)
+    lab.evaluator.rule = lambda source, _: verdict
+
+    async def unopened(candidate: str, _: m.WorkloadCase) -> None:
+        lab.evaluator.fields = {} if candidate == "control" else {"source_tree_sha256": None}
+
+    lab.evaluator.hook = unopened
+    view = await lab.finished()
+    stored = lab.engine.store.results(view.spec.experiment_id)
+    claims = verdict in (m.Verdict.PASS, m.Verdict.FAIL)
+    assert any(r.source_tree_sha256 is None for r in stored) is not claims
 
 
 async def test_long_errors_keep_their_beginning(tmp_path: Path) -> None:
