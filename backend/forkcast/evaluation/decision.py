@@ -340,7 +340,7 @@ def _choose(
     if len(lead) == 1:
         name = lead[0].candidate_id
         if len(measured) == 1:
-            text = f"{intro}{name} is the only one left to recommend ({shown})."
+            text = f"{intro}{name} is the only one to choose from ({shown})."
         else:
             text = f"{intro}{name} is clearly ahead on {metric.value} ({shown})."
         return DecisionOutcome.RECOMMENDED, name, [], text

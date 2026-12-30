@@ -9,13 +9,13 @@ You need the Fly.io account and a terminal. A dashboard alone is enough for step
 1. Install the CLI: `curl -L https://fly.io/install.sh | sh`. Check that `fly version` says 0.5.34 or later. The older `sprite` command does not work with Sprites 2.
 2. Sign in with `fly auth login`, then `fly sprites list -o YOUR-ORG`. It should print an empty list or your Sprites.
 3. Look at the plan in the dashboard. Free without a card gives $1 of credit for 7 days. Adding a card gives $5 of usage each month, and passing it moves the organization to Developer and bills the whole month at standard rates. That is your decision, and nothing here needs a card.
-4. Connect GitHub and the model provider in the dashboard's Sprites connectors page. Do not put their keys on a Sprite.
+4. Connect GitHub and the model provider in the dashboard's Sprites connectors page. Do not put their keys on a Sprite. Limit each connection as in [Connectors](#connectors) before the first run.
 5. In the shell that will run the scripts, make two short-lived tokens. They go straight into variables, so they are never shown. Do not paste them into a chat, a file or an issue.
 
    ```
    export SPRITES_TOKEN="$(fly tokens create sprites -o YOUR-ORG --name forkcast-setup --expiry 24h)"
    export FORKCAST_HUB_TOKEN="$(fly tokens create sprites -o YOUR-ORG --name forkcast-hub \
-     --name-prefix forkcast-exp- --max-sprites 40 --expiry 120h)"
+     --name-prefix fcx- --max-sprites 40 --expiry 120h)"
    ```
 
 6. Prove isolation before anything else. Without `--yes` it only explains itself.
@@ -24,7 +24,7 @@ You need the Fly.io account and a terminal. A dashboard alone is enough for step
    uv run python infrastructure/smoke.py --yes
    ```
 
-   Save the receipt. It holds ids and results, no secrets.
+   Save the receipt. It holds ids, results and the time each kind of call took, no secrets. Put those times into [How long an experiment takes](#how-long-an-experiment-takes) before you approve a plan.
 7. Set up the controller. Read the plan first, then add `--yes`.
 
    ```
@@ -34,7 +34,34 @@ You need the Fly.io account and a terminal. A dashboard alone is enough for step
    Then cap what it can cost: `fly sprites spend-limit set forkcast-hub 1 -o YOUR-ORG`, or the Spend limit card on its page.
 8. When finished: `uv run python infrastructure/sprites_admin.py teardown`, read the list, add `--yes`. Revoke both tokens in the dashboard.
 
+The controller calls `sprites_evaluator(lifecycle, repo)` and `sprites_templates(lifecycle, repo, model_hosts=[...])` from `forkcast.lifecycle`. They hold the ports, labels and rules described here. Await `close()` on the evaluator at shutdown, because its authoriser stays up for the controller's whole life.
+
 The controller's own page stays private to the organization. Making it public (`fly sprites config update forkcast-hub --url-auth public`) publishes the demo and is a separate decision.
+
+## Names
+
+| Name | What |
+| --- | --- |
+| `forkcast-hub` | the controller |
+| `fcx-tmpl-<experiment>` | the clean template |
+| `fcx-ctrl-<experiment>-<n>` | a fork that measures the unchanged shop |
+| `fcx-cand-<experiment>-<n>` | a fork in which the coding agent works |
+| `fcx-eval-<experiment>-<n>` | a fork that measures one patch |
+
+The role comes first so that a rule for a prefix can tell the roles apart. The controller's token covers `fcx-` and therefore not the controller. A name that does not fit its role and experiment is refused before anything is sent.
+
+## Connectors
+
+| Connection | Admit | Why |
+| --- | --- | --- |
+| Model provider | `fcx-cand-` and `forkcast-hub` | the agent works in a candidate, the planner on the hub |
+| GitHub, Box, Pinecone | `forkcast-hub` only | no sandbox has any business there |
+
+Never admit `fcx-` as a whole, and never a label: forks inherit their labels from the template, so all of them look alike. With `fcx-` a patched application in `fcx-eval-` could spend model credit.
+
+There is a second lock. Forks inherit the template's network rules, which allow the model's gateway. The controller closes `fcx-ctrl-` and `fcx-eval-` forks completely right after they are made (`SpritesSettings.measuring_policy`), and a fork whose rules cannot be set is deleted.
+
+Check both on the first run: `fly sprites network-policy show -s fcx-eval-...` has to show only the deny rule, and a request from it to the gateway has to fail.
 
 ## Capacity
 
@@ -46,7 +73,7 @@ The Free plan holds three Sprites, running or not. A fourth is refused with 402 
 | 2 | the experiment's template |
 | 3 | one fork at a time: control, each candidate, each evaluation |
 
-So `Budget.max_live_sandboxes` is 2 on the Free plan, and candidates run one after another. The template cannot be deleted early, because live forks pin its checkpoint. Side by side work needs a larger plan. The smoke test needs two free slots, and makes both forks at once only when there are three.
+So `Budget.max_live_sandboxes` is 2 on the Free plan, and candidates run one after another. With 4, two candidates are written at the same time and all three timelines are measured at the same time. The template cannot be deleted early, because live forks pin its checkpoint. Side by side work needs a larger plan. The smoke test needs two free slots, and makes both forks at once only when there are three.
 
 A deleted Sprite may hold its slot for a few seconds. `destroy` waits for up to 30 seconds for it to go.
 
@@ -69,12 +96,14 @@ Labels carry the rights. A fork inherits its source's labels and network rules a
 
 | From | May use | On | How |
 | --- | --- | --- | --- |
-| `forkcast-controller` | service `lastdrop`, port 8000 | `forkcast-sandbox` | grant `forkcast-app` |
+| `forkcast-controller` | services `lastdrop`, `lastdrop-2`, `-3`, `-4`, ports 8000 to 8003 | `forkcast-sandbox` | grants `forkcast-app`, `forkcast-app-2`, `-3`, `-4` |
 | `forkcast-sandbox` | service `authoriser`, port 9100 | `forkcast-controller` | grant `forkcast-authoriser` |
-| the controller process | create, exec, checkpoint, fork, network rules, delete | names starting `forkcast-exp-` | the scoped token in a file only it reads |
+| the controller process | create, exec, checkpoint, fork, network rules, delete | names starting `fcx-` | the scoped token in a file only it reads |
 | `forkcast-sandbox` | nothing else on the internal network, no internet except the hosts in the run policy | | no grant, deny-all rules |
 
-The authoriser is one port for every sandbox. The evaluator separates experiments by an unguessable channel in the address, and its admin port listens only on loopback.
+Several trials of one timeline run side by side in its fork. Each such lane has its own service and port: `lastdrop` on 8000, `lastdrop-2` on 8001, up to `lastdrop-4`. The template is created with all four and setup grants all four. If a fork turns out not to inherit them, use `sprites_evaluator(..., lanes=1)`, which needs only the first.
+
+The authoriser is one process and one port for every sandbox. The evaluator separates experiments by an unguessable channel in the address, and its admin port listens only on loopback.
 
 **Why a token and not only grants.** Fly.io can grant `sprite.create`, `.exec`, `.fork`, `.checkpoint`, `.destroy`, `.start` and `.stop` by label, and `setup --lifecycle-grants` creates those. Two things stand in the way of using them alone: setting a network policy is not in that list, and the public pages do not say how code inside a Sprite makes the granted calls. The client is ready for it: `FORKCAST_SPRITES_BASE_URL` with no token sends no Authorization header. Try it after the smoke test passes. Until then the grants are not needed, so do not create them.
 
@@ -88,8 +117,8 @@ The authoriser is one port for every sandbox. The evaluator separates experiment
 
 ## Risks that remain
 
-- The token on the controller can delete or run commands in any Sprite named `forkcast-exp-*` until it expires. Whoever breaks into the controller has that. It cannot name the controller itself.
-- All sandboxes of an experiment have the same labels. If the model connector is allowed by label or by the prefix `forkcast-exp-`, an evaluation fork can call the model too. The patched application could spend model credit, though it cannot read the key. Telling roles apart needs either an administrator's token (`relabel_forks`) or names that start with the role.
+- The token on the controller can delete or run commands in any Sprite named `fcx-*` until it expires. Whoever breaks into the controller has that. It cannot name the controller itself.
+- Fly.io's connector rules by prefix, and the closed rules on measuring forks, are written from the documentation. Until both are seen to work, assume that a patched application can call the model.
 - The network rules say where a sandbox connects, not what it sends. The model gateway sees whatever the agent sends it.
 - Inside its own Sprite the agent has `sudo`. It can change everything there, which is why a candidate is never evaluated and only its patch leaves.
 - A process that clears its environment and leaves its session escapes the marker sweep described below. Destroying the Sprite ends it.
@@ -123,6 +152,7 @@ If the ledger is lost, `sprites_admin.py teardown --keep-hub` lists every sandbo
 | Package installation is refused | The build policy misses a host. `fly sprites network-policy show -s NAME` shows the rules. An HTTPS error can also be a tool that does not trust the Sprite's own certificate authority |
 | `exec_stream_lost` | The output was lost, the command may have run. It is reported as interrupted and killed |
 | Work stops after 30 idle seconds | A Sprite with network rules is stopped, not suspended. The runtime keeps an exec open for this reason |
+| "another program holds port 8000" | Something else in the fork answers there. The trial counts as an infrastructure error, never as the application's |
 | `checkpoint_pinned` | A fork of it still exists. Delete the fork first |
 
 ## What the documentation confirms
@@ -153,7 +183,9 @@ If the ledger is lost, `sprites_admin.py teardown --keep-hub` lists every sandbo
 | The address and sign-in for granted lifecycle calls from inside a Sprite. The pages name only `sprite-env sprite create` and `http://sprite.internal/v1/gateway` | Uses the public API with a scoped token. The base URL is a setting | `ssh docs@sprites.dev`, topic "Service grants", then the smoke receipt's `lifecycle_api_from_a_fork` |
 | What the target of a `sprite.create` grant means | Offered by `--lifecycle-grants`, off by default | same |
 | Whether a name-prefix token works for fork, exec and policy. The troubleshooting page says tokens limited to certain Sprites cannot control Sprites 2, the token page describes them as working | Recommends one | First run with the hub token. If refused, use a short-lived organization token and record the wider risk |
-| Whether deny-all rules also block `*.sprite.internal` and the connector gateway | Assumes not. `policy=run_policy([...])` takes extra hosts | First evaluation run |
+| Whether deny-all rules also block `*.sprite.internal` and the connector gateway | Assumes not. `sprites_templates(internal_hosts=[...])` and `SpritesSettings(measuring_policy=run_policy([...]))` take extra hosts | First evaluation run |
+| Whether a fork keeps the services its template was created with | Assumes so, four of them | First evaluation run. If not, `put_service` on each fork |
+| Whether new network rules on a fork apply in place | The page says later sets do. A cold restart would only cost time | First evaluation run |
 | Whether a service endpoint reaches a loopback listener | Listens on `0.0.0.0`, a setting in `RuntimeSettings` | First evaluation run |
 | Whether the working folder field is `dir`. The schema says so, the prose says `cwd` | Sends `dir` | Smoke check `exec_uses_the_folder` |
 | Whether a killed or abandoned command leaves children | Never relies on it, see above | Smoke check `nothing_left_running` |

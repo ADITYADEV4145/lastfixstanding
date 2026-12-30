@@ -29,6 +29,8 @@ _HOLDS = {
 }
 _DRAIN_LIMIT_S = 10
 _POLL_S = 0.02
+# Reading the store of a Sprite is a call to its API, so long waits ask less and less often.
+_SLOWEST_POLL_S = 0.25
 
 
 def direct_client(base_url: str) -> httpx.AsyncClient:
@@ -177,6 +179,7 @@ class Trial:
         restart = self._case.params.restart_during_auth
         limit_ms = self._timing.settle_after_restart_ms if restart else self._timing.settle_ms
         started = time.monotonic()
+        pause = _POLL_S
         previous: StoreState | None = None
         while True:
             state, ledger = await self._read()
@@ -189,7 +192,8 @@ class Trial:
             if waited > limit_ms / 1000 and (quiet or waited > _DRAIN_LIMIT_S):
                 return state, ledger
             previous = state if quiet else None
-            await asyncio.sleep(_POLL_S)
+            await asyncio.sleep(pause)
+            pause = min(pause * 1.5, _SLOWEST_POLL_S)
 
     def _consistent(self, state: StoreState) -> bool:
         seen = Observation(state=state, answers=[], requests=self._requests)
