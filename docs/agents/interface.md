@@ -48,7 +48,7 @@ Nothing here touched Fly.io, a connector or a model.
 
 The browser tests use sample data, or the real `create_app` with a test double for the engine.
 
-Separately, a scratch merge of `agent/core`, `agent/partners`, `agent/compose` and this branch was driven by hand. A rehearsal with three hand-written fixes ran for real in local mode (162 results, 240 events) and was exported and read through the production build. Then the owner's path was run three times in a browser against that server, from sign-in to the decision. That is where these were found and fixed: counterexample events name their fixes in `candidate_ids`, a later fix is forked after an earlier one is written, four rows did not fit on the first screen, and the map did not make room for new forks. This check is not in the test suite.
+Separately, a scratch merge of `agent/core`, `agent/partners`, `agent/compose` and this branch was driven by hand. A rehearsal with three hand-written fixes ran for real in local mode (162 results, 240 events) and was exported and read through the production build. The replay of that run plays from start to end in 72 seconds. Then the owner's path was run three times in a browser against that server, from sign-in to the decision. That is where these were found and fixed: counterexample events name their fixes in `candidate_ids`, a later fix is forked after an earlier one is written, four rows did not fit on the first screen, and the map did not make room for new forks. This check is not in the test suite.
 
 ## Contract notes
 
@@ -60,9 +60,8 @@ The six changes asked for last time are in 1.1.0 and are used. Wanted now, none 
 
 ## Known gaps
 
-- `CONTRACTS.md` calls the tab Replay Lab. On the page it is now called Tests, because the public page has the real replay.
+- The specification's Replay laboratory is the tab called Tests, because the public page now has the real replay.
 - The live page refetches the experiment and the comparison after events, at most once every 400 ms.
 - "Export to Box" appears when Box is connected or tested and a decision exists. It has only met the test double.
 - Voice input and WorkOS sign-in are not built.
-- The replay was timed with about 150 events. The real rehearsal has 240 and steps correctly, but was not watched from start to end.
 - Only Chromium was used. Safari and Firefox were not.

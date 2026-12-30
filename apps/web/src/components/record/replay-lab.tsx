@@ -244,8 +244,8 @@ export function ReplayLab({
               {counterexamples.has(workload.case_id) && (
                 <p className="mt-3 inline-flex items-center gap-2 border border-fail px-3 py-1 text-sm font-bold">
                   <VerdictGlyph verdict="fail" size={13} />
-                  {broken.length ? `Nobody planned this one, and it broke fix ${joinWords(broken)}`
-                    : "Nobody planned this one, and it broke a fix"}
+                  {broken.length ? `Counterexample: nobody planned this test, and it broke fix ${joinWords(broken)}`
+                    : "Counterexample: nobody planned this test, and it broke a fix"}
                 </p>
               )}
             </div>

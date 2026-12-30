@@ -147,7 +147,7 @@ describe("replay", () => {
 
   it("names the counterexample and what it broke", () => {
     const page = text(show("win", "replay", { caseId: "probe-d0e92d3f" }));
-    expect(page).toContain("Nobody planned this one, and it broke fix A");
+    expect(page).toContain("Counterexample: nobody planned this test, and it broke fix A");
     expect(page).toContain("Searched.");
   });
 

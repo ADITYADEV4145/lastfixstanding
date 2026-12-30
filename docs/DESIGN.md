@@ -22,7 +22,7 @@ Forkcast should read as a laboratory record, not a dashboard. The page has one j
 
 - The clock shows the true time since the approved work started, taken from the event.
 - Pause, step, skip, and a button for each chapter. Everything works from the keyboard and the focus stays on the button that was pressed.
-- It takes about a minute for 146 events. At 1440x900 the picture, the controls and the board fit on one screen.
+- It takes about a minute with two fixes and 72 seconds with three. At 1440x900 the picture, the controls and the board fit on one screen.
 - With reduced motion, playing goes from one finished picture to the next every five seconds.
 - The recorded-run bar and the rehearsal label stay in view the whole time.
 
