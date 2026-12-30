@@ -31,6 +31,20 @@ The same drawing is the board of the home page, the branching view of the eviden
 - With reduced motion, playing goes from one finished picture to the next every five seconds.
 - The recorded-run bar and the rehearsal label stay in view the whole time.
 
+## Try to break it
+
+`components/break-it.tsx` lets a visitor choose what the shop has to go through and see which fixes are left. It stands on the public page after the decision, or under the slogan when nothing has been published, and `/#break` leads to it.
+
+- It opens on a crash in the middle of a payment, because that is the shortest version of the whole idea: one fix passes the plain rush and loses the last item here. Both results stand next to each other in every row, so nobody has to remember the first one.
+- The unfixed shop and the four prepared fixes keep their places, whatever is chosen. They carry names and no letters, because the letters belong to the fixes of a run and those can be different ones.
+- A row is one button. It opens the trials, the settings, the patch and the command for exactly that result.
+- The shortcuts are checked against the measurements when the page is drawn. One whose promise does not hold is not shown.
+- Everything comes from `src/data/grid.json`, which `python -m lastfix.grid measure` writes and nobody edits. The page says that it was measured ahead of time and that nothing runs on a click. A result that could not be measured says so, and a pair that the evaluator cannot judge fairly is crossed out with the reason below it.
+
+## Numbers and their evidence
+
+A measured number leads to what is behind it: units sold and response times to the test, lines changed to the patch, tests passed to the table of tests. In a sentence or a note such a link has the usual quiet underline. On a large figure or a bold name the line appears when it is pointed at. The page of a test holds the raw evidence of each trial and the command that runs the tests again.
+
 ## The system
 
 Small on purpose. All of it is in `apps/web/src/app/globals.css`, and the defaults of Tailwind for size and colour are switched off, so a size or colour outside this list does not compile.
@@ -102,8 +116,8 @@ B612 for text, Barlow Condensed for headings and measured figures, JetBrains Mon
 
 | Address | For | Holds |
 | --- | --- | --- |
-| `/` | everyone | the result, the replay, the two moments that matter, the decision, the patch, who did what |
-| `/evidence?tab=&case=` | everyone | tests, multiverse, comparison with the full patches, plan, log |
+| `/` | everyone | the result, the replay, the two moments that matter, the decision, the patch, Try to break it, who did what |
+| `/evidence?tab=&case=&fix=` | everyone | tests, multiverse, comparison with the full patches, plan, log |
 | `/workspace` | owner | experiments, new plan, connections |
 | `/experiment?id=&tab=&case=` | owner | the same five views, live, with approve, start and cancel |
 | `/memory` | owner | every recorded failure, and a search |
