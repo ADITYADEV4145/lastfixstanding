@@ -129,7 +129,7 @@ async def test_sprites_mode_says_what_is_missing_and_lets_go_of_the_database(
 ) -> None:
     settings = Settings.from_env({"FORKCAST_DATA_DIR": str(tmp_path)}, mode="sprites")
     for _ in range(2):
-        with pytest.raises(SetupError, match="Nothing was created"):
+        with pytest.raises(SetupError, match="Sprites mode"):
             await compose(settings, {})
 
 
