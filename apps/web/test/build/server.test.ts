@@ -174,8 +174,10 @@ it("takes the owner from a bug to a downloaded patch, through a broken stream", 
   expect((await api.comparison(id)).results.length).toBeGreaterThan(0);
   const patch = finished.artifacts?.find((a) => a.kind === "patch");
   const body = await (await api.artifact(id, patch?.artifact_id ?? "")).text();
-  expect(parseDiff(body)[0]?.path).toBe("demo/lastdrop/app/store.py");
+  expect(parseDiff(body)[0]?.path).toBe("demo/lastdrop/app/main.py");
 
+  expect((await api.memory(project.project_id ?? "")).map((r) => r.verified)).toEqual([true]);
+  expect((await api.export(id)).length).toBe(1);
   expect((await api.searchMemory(project.project_id ?? "", "two orders")).length).toBe(1);
   await api.signOut();
   await expect(api.experiment(id)).rejects.toMatchObject({ status: 401 });

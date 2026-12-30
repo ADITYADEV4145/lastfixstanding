@@ -42,4 +42,12 @@ test("the owner plans, approves, runs and reads the result", async ({ page }) =>
   const download = page.waitForEvent("download");
   await page.getByRole("link", { name: "Download leased-reservation.patch" }).first().click();
   expect((await download).suggestedFilename()).toBe("leased-reservation.patch");
+
+  await page.getByRole("link", { name: "Failure memory" }).click();
+  await expect(page.getByRole("heading", { name: "1 failure on record" })).toBeVisible();
+  await page.getByLabel("What went wrong").fill("two orders for one request");
+  await page.getByRole("button", { name: "Search" }).click();
+  await expect(page.getByRole("heading", { name: "1 match" })).toBeVisible();
+  await page.getByRole("button", { name: "Show all" }).click();
+  await expect(page.getByRole("heading", { name: "1 failure on record" })).toBeVisible();
 });

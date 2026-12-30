@@ -171,10 +171,13 @@ class SampleEngine:
         return ref, text.encode()
 
     async def search_memory(self, project_id: str, text: str) -> list[m.FailureMatch]:
-        return self.reports["win"].memory_matches
+        return self.reports["win"].experiment.memory_matches
+
+    async def list_memory(self, project_id: str) -> list[m.FailureRecord]:
+        return [match.record for match in self.reports["win"].experiment.memory_matches]
 
     async def export(self, experiment_id: str) -> list[m.ConnectorEvidence]:
-        return self.reports["win"].connector_evidence
+        return self.reports["win"].experiment.connector_evidence
 
     async def capabilities(self) -> list[m.Capability]:
         return [m.Capability(name="github", state=m.ConnectionState.CONNECTED, detail="Sample.")]
