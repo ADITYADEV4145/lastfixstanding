@@ -23,16 +23,38 @@ test("the owner plans, approves, runs and reads the result", async ({ page }) =>
   await page.getByLabel("Issue number").fill("7");
   await page.getByRole("button", { name: "Read issue" }).click();
   await expect(page.getByText("Checkout can sell the last item").first()).toBeVisible();
+  await expect(page.getByLabel("Goal"), "the bug is not the goal").toHaveValue("");
+  await page.getByLabel("Goal").fill("The last item is sold once, however many people click.");
   await page.getByRole("button", { name: "Write a plan" }).click();
-  await page.getByRole("button", { name: "Approve this plan" }).click();
-  await page.getByRole("button", { name: "Start the experiment" }).click();
-  await expect(page.getByText("Finished, no more updates")).toBeVisible({ timeout: 40_000 });
+
+  const cancel = page.getByRole("button", { name: "Cancel", exact: true });
+  await cancel.click();
+  await expect(page.getByText("Drop this plan? Nothing has run yet.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByText("Drop this plan?")).toHaveCount(0);
+  await expect(cancel).toBeFocused();
+  await cancel.click();
+  const approve = page.getByRole("button", { name: "Approve this plan" });
+  const before = await approve.boundingBox();
+  await approve.click();
+  const start = page.getByRole("button", { name: "Start the experiment" });
+  await expect(start).toBeVisible();
+  await expect(page.getByText("Drop this plan?"), "approving closes the question").toHaveCount(0);
+  const after = await start.boundingBox();
+  expect(after?.x).toBeCloseTo(before?.x ?? 0, 0);
+  expect(after?.width).toBeCloseTo(before?.width ?? 0, 0);
+  await start.click();
+
+  await page.getByRole("link", { name: "Multiverse" }).click();
+  await expect(page.locator("[data-lines]")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByLabel("This experiment").getByText("Finished")).toBeVisible({ timeout: 40_000 });
+  await expect(page.locator("[data-lines]").getByText("Recommended")).toBeVisible();
 
   // The server drops the stream once, at event 40. Nothing may be lost or shown twice.
   await page.getByRole("link", { name: "Log" }).click();
   const numbers = await page
     .getByRole("region", { name: "Event log" })
-    .locator("li > span:first-child")
+    .locator("[data-seq]")
     .allTextContents();
   expect(numbers.length).toBeGreaterThan(100);
   expect(numbers.map(Number)).toEqual(numbers.map((_, i) => i + 1));

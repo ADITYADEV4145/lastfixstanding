@@ -3,11 +3,12 @@ import { describe, expect, it, vi } from "vitest";
 import { Story } from "@/components/home";
 import { DecisionBlock } from "@/components/record/comparison";
 import { Record } from "@/components/record/record";
-import { RehearsalNote, RunBar } from "@/components/run-bar";
+import { RehearsalLabel, RunBar } from "@/components/run-bar";
 import { RunStage } from "@/components/stage/run-stage";
 import { sceneOf } from "@/components/stage/scenes";
-import { progressOf } from "@/lib/board";
+import { REHEARSAL, REHEARSAL_SHORT } from "@/lib/provenance";
 import { framesOf, stopsOf } from "@/lib/replay";
+import { runOf } from "@/lib/run";
 import type { Tab } from "@/lib/tabs";
 import { type SampleName, samples, toDemo } from "../fixtures/build";
 
@@ -83,16 +84,17 @@ describe("public page", () => {
 
   it("labels a rehearsal on public and owner pages, and only a rehearsal", () => {
     const { view } = samples.win;
-    const label = "Rehearsal: these patches were written by hand, not by a coding agent.";
+    expect(REHEARSAL).toBe("Rehearsal: these fixes were prepared in advance, not written during this run.");
+    expect(REHEARSAL_SHORT).toBe("Rehearsal: fixes prepared in advance");
     const real = {
       ...view,
       patches: view.patches?.map((p) => ({ ...p, origin: "coding_agent" as const })),
       agent_runs: view.agent_runs?.map((r) => ({ ...r, adapter: "claude-code" as const })),
     };
-    expect(renderToStaticMarkup(<RunBar view={view} recordedAt="" />)).toContain(label);
-    expect(renderToStaticMarkup(<RehearsalNote view={view} />)).toContain(label);
+    expect(renderToStaticMarkup(<RunBar view={view} recordedAt="" />)).toContain(REHEARSAL);
+    expect(renderToStaticMarkup(<RehearsalLabel view={view} />)).toContain(REHEARSAL_SHORT);
     expect(renderToStaticMarkup(<RunBar view={real} recordedAt="" />)).not.toContain("Rehearsal");
-    expect(renderToStaticMarkup(<RehearsalNote view={real} />)).toBe("");
+    expect(renderToStaticMarkup(<RehearsalLabel view={real} />)).toBe("");
     const page = text(
       renderToStaticMarkup(<Story report={{ ...toDemo(samples.win), experiment: real }} />),
     );
@@ -106,8 +108,47 @@ describe("public page", () => {
     expect(text(renderToStaticMarkup(<Story report={report} />))).not.toMatch(/\bSprites?\b/);
     for (const { scene } of framesOf(report))
       expect(
-        text(renderToStaticMarkup(<>{Object.values(sceneOf(report, scene, progressOf(report.experiment, report.comparison, [])))}</>)),
+        text(renderToStaticMarkup(<>{Object.values(sceneOf(report, scene, runOf(report.experiment, report.comparison, report.events, 0)))}</>)),
       ).not.toMatch(/\bSprites?\b/);
+  });
+
+  it("claims isolation from the agents only where there was one", () => {
+    const report = structuredClone(toDemo(samples.win));
+    report.experiment.patches = report.experiment.patches?.map((p) => ({ ...p, origin: "coding_agent" as const }));
+    report.experiment.agent_runs = report.experiment.agent_runs?.map((r) => ({ ...r, adapter: "claude-code" as const }));
+    const told = (mode: "local" | "sprites") => {
+      report.experiment.spec.mode = mode;
+      const scenes = framesOf(report).map(({ scene }) =>
+        renderToStaticMarkup(<>{Object.values(sceneOf(report, scene, runOf(report.experiment, report.comparison, report.events)))}</>),
+      );
+      query = "tab=multiverse";
+      return text([renderToStaticMarkup(<Story report={report} />), ...scenes].join(" "));
+    };
+    expect(told("local")).not.toMatch(/never (had|sees|saw|shown)/i);
+    expect(told("local")).toContain("local copies are not isolated from each other");
+    expect(told("sprites")).toContain("The agents never had the evaluator or its tests.");
+  });
+
+  it("does not say that the search aims at a fix, or that anyone wrote by hand", () => {
+    for (const name of ["win", "three", "no-winner"] as const) {
+      const report = toDemo(samples[name]);
+      const page = text(renderToStaticMarkup(<Story report={report} />));
+      const scenes = framesOf(report).map(({ scene }) =>
+        text(renderToStaticMarkup(<>{Object.values(sceneOf(report, scene, runOf(report.experiment, report.comparison, report.events)))}</>)),
+      );
+      for (const copy of [page, ...scenes]) expect(copy).not.toMatch(/by hand|went looking|looks for a way|try(ing)? to break/i);
+    }
+  });
+
+  it("ranks nobody on speed after fewer than three trials", () => {
+    const { view, comparison, events } = structuredClone(samples.tie);
+    view.spec.trials = 1;
+    comparison.results = comparison.results.filter((r) => r.trial === 1);
+    query = "tab=comparison";
+    const page = text(renderToStaticMarkup(<Record base="/e" view={view} comparison={comparison} events={events} owner={false} />));
+    expect(page).toContain("too few to say which fix is faster");
+    expect(page).toContain("No ranking is shown.");
+    expect(page).not.toMatch(/lowest p95|count as even/);
   });
 
   it("says what happened before anything is pressed", () => {
@@ -147,7 +188,7 @@ describe("replay", () => {
 
   it("names the counterexample and what it broke", () => {
     const page = text(show("win", "replay", { caseId: "probe-d0e92d3f" }));
-    expect(page).toContain("Counterexample: nobody planned this test, and it broke fix A");
+    expect(page).toContain("Counterexample: this test was not in the plan, and it broke fix A");
     expect(page).toContain("Searched.");
   });
 
@@ -215,7 +256,7 @@ describe("every scene of every replay", () => {
     for (const stop of stopsOf(frames)) {
       const scene = frames[stop]?.scene;
       if (!scene) continue;
-      const { said, shown } = sceneOf(report, scene, progressOf(report.experiment, report.comparison, null));
+      const { said, shown } = sceneOf(report, scene, runOf(report.experiment, report.comparison, report.events));
       const copy = text(renderToStaticMarkup(<>{[<p key="a">{said}</p>, <p key="b">{shown}</p>]}</>));
       expect(copy.length, scene.id).toBeGreaterThan(30);
       expect(copy).not.toMatch(/\u2014|undefined|null|NaN|\[object/);

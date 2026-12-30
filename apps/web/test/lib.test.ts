@@ -1,19 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { createClient } from "@/api/client";
 import type { CaseResult, Objective } from "@/api/types";
-import { boardOf } from "@/lib/board";
 import { headlineOf } from "@/lib/decision";
 import { parseDiff } from "@/lib/diff";
-import { formatBytes, formatNumber, formatSeconds, formatSpan, plainText, shortName } from "@/lib/format";
+import { formatBytes, formatNumber, formatSeconds, formatSpan, opening, plainText, shortName, tidy } from "@/lib/format";
 import { gapScale } from "@/lib/gap";
-import { buildGraph } from "@/lib/graph";
 import { lanesOf } from "@/lib/lanes";
 import { failuresOf, withNames } from "@/lib/names";
 import { figureOf, groupByCase, headlineCase, ledgerOf, outcomeOf, outcomesOf } from "@/lib/outcomes";
 import { isRehearsal, writerOf } from "@/lib/provenance";
 import { framesOf, runSeconds, secondsInto, stopsOf } from "@/lib/replay";
+import { countWords, runOf } from "@/lib/run";
+import { sketchOf } from "@/lib/sketch";
+import { eventWords, foldLog, foldWords } from "@/lib/log";
+import { branchPath, fitDash, tallPlot, widePlot } from "@/lib/plot";
 import { speedOf } from "@/lib/speed";
-import { caseName, describeScenario } from "@/lib/words";
+import { caseName, describeScenario, scenarioFacts, spell } from "@/lib/words";
 import { cases, samples, toDemo } from "../fixtures/build";
 
 const result = (more: Partial<CaseResult>): CaseResult => {
@@ -127,39 +129,148 @@ describe("who wrote it", () => {
     agent_runs: view.agent_runs?.map((r) => ({ ...r, adapter: "claude-code" as const })),
   };
 
-  it("calls it a rehearsal when any patch or agent was a stand-in", () => {
+  it("calls it a rehearsal by the same three signs as the server", () => {
     expect(isRehearsal(view)).toBe(true);
     expect(isRehearsal({ ...real, agent_runs: view.agent_runs })).toBe(true);
     expect(isRehearsal({ ...real, patches: view.patches })).toBe(true);
     expect(isRehearsal(real)).toBe(false);
+    const early = { ...real, patches: [], agent_runs: [] };
+    expect(isRehearsal(early)).toBe(false);
+    expect(isRehearsal({ ...early, spec: { ...view.spec, planner_model: "rehearsal, no model" } })).toBe(true);
   });
 
   it("credits an agent only when the patch says so", () => {
-    expect(writerOf(view, "atomic-decrement")).toBe("Written by hand");
+    expect(writerOf(view, "atomic-decrement")).toBe("Prepared in advance");
     expect(writerOf(real, "atomic-decrement")).toBe("Written by Claude Code");
     expect(writerOf(samples.approval.view, "atomic-decrement")).toBeNull();
   });
 });
 
-describe("the board", () => {
+describe("the run", () => {
   const { view, comparison, events } = samples.win;
+  const whole = (name: keyof typeof samples) => {
+    const { view: v, comparison: c, events: e } = samples[name];
+    return runOf(v, c, e);
+  };
 
-  it("stops a line where the fix broke and never stops the control", () => {
-    const { lanes } = boardOf(view, comparison, null);
-    expect(lanes.map((l) => l.stopped)).toEqual([null, "search", null]);
-    expect(lanes[1]?.stages.map((s) => s.ran)).toEqual([7, 3, 0]);
-    expect(lanes[0]?.stages.map((s) => s.failed)).toEqual([5, 2, 3]);
+  it("stops a line at the test that broke the fix and never stops the control", () => {
+    const { lanes, columns } = runOf(view, comparison, events);
+    expect(lanes.map((l) => l.stop)).toEqual([null, { index: 7, kind: "fail" }, null]);
+    expect(columns[7]?.workload.case_id).toBe("probe-d0e92d3f");
+    expect(lanes.map((l) => l.outcome?.title)).toEqual(["Fails 10 of 13", "Broke on test 8", "Recommended"]);
+    expect(lanes[1]?.marks.map((m) => m.late).indexOf(true)).toBe(8);
   });
 
   it("shows only what the events up to a moment had shown", () => {
-    const at = (type: string) => events.slice(0, events.findIndex((e) => e.type === type) + 1);
-    expect(boardOf(view, comparison, []).progress.results).toEqual([]);
-    const forked = boardOf(view, comparison, at("sprite.forked"));
-    expect(forked.lanes.map((l) => l.forked)).toEqual([false, true, false]);
-    expect(forked.progress.decided).toBe(false);
-    expect(boardOf(view, comparison, at("evaluation.case.completed")).progress.results).toHaveLength(1);
-    const all = boardOf(view, comparison, events);
-    expect(all.lanes).toEqual(boardOf(view, comparison, null).lanes);
+    const at = (type: string) => events.findIndex((e) => e.type === type) + 1;
+    expect(runOf(view, comparison, events, 0).results).toEqual([]);
+    const forked = runOf(view, comparison, events, at("sprite.forked"));
+    expect(forked.lanes.map((l) => l.written)).toEqual([null, "fcx-cand-sample-1", null]);
+    expect(forked.lanes.map((l) => l.forks.length)).toEqual([0, 0, 0]);
+    expect(forked.decided).toBe(false);
+    expect(runOf(view, comparison, events, at("evaluation.case.completed")).results).toHaveLength(1);
+    expect(runOf(view, comparison, events, events.length).lanes).toEqual(runOf(view, comparison, events).lanes);
+  });
+
+  it("puts each fork at the test it was made for, and counts every one in the log", () => {
+    const { lanes } = runOf(view, comparison, events);
+    expect(lanes.map((l) => l.forks.map((f) => f.before))).toEqual([[0, 7, 10], [0, 7], [0, 7, 10]]);
+    const named = events.filter((e) => e.type === "sprite.forked").map((e) => e.data?.sandbox_name);
+    const drawn = lanes.flatMap((l) => [...(l.written ? [l.written] : []), ...l.forks.map((f) => f.name)]);
+    expect(drawn.sort()).toEqual([...named].sort());
+  });
+
+  it("takes the order of the tests from the log", () => {
+    const swapped = events.map((e) =>
+      e.data?.case_id === "flash-sale" ? { ...e, seq: e.seq + 500 } : e,
+    );
+    expect(runOf(view, comparison, swapped).columns[0]?.workload.case_id).toBe("flash-sale-two-workers");
+  });
+
+  it("does not call a test that could not run a failure", () => {
+    const { lanes } = whole("inconclusive");
+    expect(lanes[1]?.stop?.kind).toBe("unsure");
+    expect(lanes[1]?.outcome).toMatchObject({ title: "Could not be tested", detail: "5 could not run" });
+    expect(countWords(lanes[1]?.marks ?? [])).toBe("5 could not run");
+  });
+
+  it("tells a refused patch, a lost fork and a cancelled one apart", () => {
+    const mixed = whole("mixed").lanes;
+    expect(mixed.map((l) => l.writing)).toEqual(["none", "refused", "error", "done"]);
+    expect(mixed.map((l) => l.forks.length)).toEqual([3, 0, 0, 3]);
+    expect(mixed.map((l) => l.outcome?.title)).toEqual(["Fails 10 of 13", "Refused", "Stopped by an error", "Recommended"]);
+    expect(whole("cancelled").lanes.slice(1).map((l) => [l.writing, l.outcome?.title])).toEqual([
+      ["cancelled", "Cancelled"], ["cancelled", "Cancelled"],
+    ]);
+  });
+
+  it("says how far a running experiment is without a result it does not have", () => {
+    const { lanes, decided } = whole("running");
+    expect(decided).toBe(false);
+    expect(lanes.map((l) => l.outcome?.title)).toEqual(["Fails 5 of 5", "Being tested", "Being written"]);
+    expect(whole("approval").lanes.every((l) => l.forks.length === 0 && l.written === null)).toBe(true);
+  });
+
+  it("draws the small version of the same run in the list", () => {
+    expect(sketchOf(view).map((s) => [s.lane.tag, s.end, s.tested])).toEqual([["A", "broke", 7 / 13], ["B", "through", 1]]);
+    expect(sketchOf(samples.mixed.view).map((s) => s.end)).toEqual(["refused", "unsure", "through"]);
+    expect(sketchOf(samples.approval.view).every((s) => s.written === 0)).toBe(true);
+  });
+});
+
+describe("the drawing", () => {
+  it.each(["single", "win", "three", "mixed", "running", "approval"] as const)("keeps everything apart: %s", (name) => {
+    const { view, comparison, events } = samples[name];
+    const run = runOf(view, comparison, events);
+    for (const width of [1080, 1216, 1280]) {
+      const plot = widePlot(run, width, false);
+      expect(plot.lanes).toHaveLength(run.lanes.length);
+      for (const { write, test } of plot.lanes) {
+        expect(plot.label + 60).toBeLessThan(write.patch);
+        expect(write.patch).toBeLessThan(test.leave);
+        expect(test.leave).toBeLessThan(test.ring);
+      }
+      const marks = [...plot.marks];
+      expect(marks).toEqual([...marks].sort((a, b) => a - b));
+      expect((marks.at(-1) ?? 0) + plot.pitch / 2).toBeLessThanOrEqual(plot.end + 1);
+    }
+    const tall = tallPlot(run, 30);
+    expect(tall.text).toBeLessThan(190);
+    expect(tall.marks.every((m, i) => i === 0 || m - (tall.marks[i - 1] ?? 0) >= 44)).toBe(true);
+  });
+
+  it("knows the length of its lines, so that they grow to the right place", () => {
+    const { length, until } = branchPath(22.5, 100.5, 160.5, 400);
+    expect(until(400)).toBeCloseTo(length);
+    expect(length).toBeCloseTo(Math.PI * 14 + (160.5 - 22.5 - 28) + (400 - 114.5));
+  });
+
+  it("starts and ends a dashed line with a dash", () => {
+    for (const long of [18, 19, 47, 300]) {
+      const [dash = 0, gap = 0] = (fitDash("8 3", long) ?? "").split(" ").map(Number);
+      const over = (long + gap) / (dash + gap);
+      expect(over).toBeCloseTo(Math.round(over), 1);
+    }
+    expect(fitDash(undefined, 50)).toBeUndefined();
+  });
+});
+
+describe("the log", () => {
+  const { view, comparison, events } = samples.win;
+
+  it("folds results and loses none", () => {
+    const entries = foldLog(events);
+    const seqs = entries.flatMap((e) => (e.kind === "event" ? [e.event.seq] : e.events.map((x) => x.seq)));
+    expect(seqs).toEqual(events.map((e) => e.seq));
+    const first = entries.find((e) => e.kind === "results");
+    expect(first?.kind === "results" && foldWords(first)).toBe("63 results from planned tests, 15 failed");
+  });
+
+  it("says states in words", () => {
+    const waiting = events.find((e) => e.data?.state === "approval_required");
+    expect(waiting && eventWords(waiting, view, comparison)).toBe("Waiting for approval");
+    const found = events.find((e) => e.type === "counterexample.discovered");
+    expect(found && eventWords(found, view, comparison)).toContain("Fix A passed every fixed case");
   });
 });
 
@@ -193,10 +304,14 @@ describe("the replay", () => {
     ]);
   });
 
-  it("names the fix a found test broke, from the ids in the event", () => {
-    const broke = frames.find((f) => f.scene.kind === "broke");
-    expect(broke?.event.candidate_id).toBeNull();
-    expect(broke?.scene).toMatchObject({ candidateId: "atomic-decrement", caseId: "probe-d0e92d3f" });
+  it("switches to the break with the first result that shows it", () => {
+    const at = frames.findIndex((f) => f.scene.kind === "broke");
+    const { event, scene } = frames[at] ?? {};
+    expect(event?.type).toBe("evaluation.case.completed");
+    expect(event?.data).toMatchObject({ verdict: "fail", case_id: "probe-d0e92d3f" });
+    expect(scene).toMatchObject({ candidateId: "atomic-decrement", caseId: "probe-d0e92d3f", trial: 1 });
+    const before = frames.slice(0, at).map((f) => f.event.data);
+    expect(before.some((d) => d?.origin === "generated" && d.verdict === "fail" && d.case_id === "probe-d0e92d3f" && String(d.result_id).includes("atomic"))).toBe(false);
   });
 
   it("has no scene for something that did not happen", () => {
@@ -222,41 +337,6 @@ describe("response times", () => {
     expect(speed?.rows.every((r) => r.trials.length === 3 && r.trials.every((t) => t.values.length === 40))).toBe(true);
     expect(speed?.overlaps).toEqual([["A", "B"]]);
     expect(speedOf(samples.approval.comparison, lanesOf(samples.approval.view))).toBeNull();
-  });
-});
-
-describe("graph", () => {
-  it("draws only timelines the server reported", () => {
-    const empty = buildGraph(samples.approval.view);
-    expect(empty.nodes.map((n) => n.kind)).toEqual(["issue", "saved"]);
-    expect(empty.height).toBeGreaterThan(0);
-    const { nodes, edges } = buildGraph(samples.win.view);
-    expect(nodes.filter((n) => n.timeline)).toHaveLength(samples.win.view.timelines?.length ?? 0);
-    const ids = new Set(nodes.map((n) => n.id));
-    expect(edges.every((e) => ids.has(e.source) && ids.has(e.target))).toBe(true);
-  });
-
-  it("forks tests from the saved computer, not from the agent's copy", () => {
-    const { nodes, edges } = buildGraph(samples.win.view);
-    for (const node of nodes.filter((n) => n.kind === "evaluation"))
-      expect(edges.find((e) => e.target === node.id && e.kind === "fork")?.source).toBe("saved");
-    expect(edges.filter((e) => e.kind === "patch")).toHaveLength(2);
-  });
-
-  it("does not put two nodes in one place", () => {
-    const view = {
-      ...samples.win.view,
-      timelines: (samples.win.view.timelines ?? []).flatMap((t) =>
-        t.role === "evaluation"
-          ? [1, 2, 3].map((n) => ({ ...t, timeline_id: `${t.timeline_id}-${n}` }))
-          : t,
-      ),
-    };
-    const { nodes, edges } = buildGraph(view);
-    expect(nodes.filter((n) => n.kind === "evaluation")).toHaveLength(6);
-    expect(nodes.some((n) => n.title === "Clean fork 2 of 3")).toBe(true);
-    expect(new Set(edges.map((e) => e.id)).size).toBe(edges.length);
-    expect(new Set(nodes.map((n) => `${n.x},${n.y}`)).size).toBe(nodes.length);
   });
 });
 
@@ -288,10 +368,26 @@ describe("diff", () => {
 describe("words and numbers", () => {
   it("says what a scenario does", () => {
     expect(describeScenario(cases.flash.params)).toBe(
-      "20 buyers arrive at the same moment and each ask for 1 item. 1 is in stock. The shop runs as one process. The payment step holds its answers until 20 requests are waiting, so the overlap is deliberate.",
+      "Twenty buyers ask for the last item at the same moment. Payment waits until all 20 are in line, so the collision is planned, not luck.",
     );
-    expect(describeScenario(cases.memory.params)).toContain("again after giving up on the first answer");
-    expect(describeScenario(cases.crash.params)).toContain("3 buyers arrive at the same moment and each ask for 2 items. 5 are in stock.");
+    expect(scenarioFacts(cases.flash.params)).toBe("20 buyers, 1 in stock, 1 process");
+    expect(describeScenario(cases.memory.params)).toContain("Each gives up on the first answer and asks again.");
+    expect(describeScenario(cases.crash.params)).toContain("Three buyers ask for two items each at the same moment.");
+    expect(describeScenario({ ...cases.flash.params, auth_hold_for: 0, auth_decline_first: 1 })).toContain("The first payment is declined.");
+    expect(describeScenario({ ...cases.flash.params, auth_hold_for: 0, auth_error_first: 2 })).toContain("The first two payments fail with an error.");
+    expect([0, 13, 20, 35, 120].map(spell)).toEqual(["no", "thirteen", "twenty", "thirty-five", "120"]);
+  });
+
+  it("puts right how the evaluator writes numbers, and nothing else", () => {
+    expect(tidy("final stock -19")).toBe("final stock \u221219");
+    expect(tidy("1 orders, 1 live charges")).toBe("1 order, 1 live charge");
+    expect(tidy("21 orders, x-1, 0.1 orders")).toBe("21 orders, x-1, 0.1 orders");
+  });
+
+  it("quotes whole sentences", () => {
+    expect(opening("One. Two is longer. Three.", 12)).toBe("One.");
+    expect(opening("One. Two.\n\nThree.", 50)).toBe("One. Two.");
+    expect(opening("A first sentence that is long. Two.", 5)).toBe("A first sentence that is long.");
   });
 
   it("keeps the end of a long fork name", () => {

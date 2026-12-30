@@ -27,8 +27,12 @@ it.each(surfaces)("text reads on %s", (surface) => {
     expect(ratio(token(text), token(surface)), text).toBeGreaterThanOrEqual(4.5);
 });
 
-it.each(["#14301f", "#38191b"])("code reads on the diff colour %s", (surface) => {
-  for (const text of ["paper", "dim"]) expect(ratio(token(text), surface)).toBeGreaterThanOrEqual(4.5);
+it.each(["added", "removed"])("code reads on lines that were %s", (surface) => {
+  for (const text of ["paper", "dim"]) expect(ratio(token(text), token(surface))).toBeGreaterThanOrEqual(4.5);
+});
+
+it("the rehearsal label reads on the strip", () => {
+  expect(ratio(token("hold"), token("raise"))).toBeGreaterThanOrEqual(4.5);
 });
 
 it("dark text reads on light surfaces", () => {
@@ -37,7 +41,7 @@ it("dark text reads on light surfaces", () => {
 });
 
 it.each(["ink", "panel", "raise"])("marks and control borders stand out from %s", (surface) => {
-  for (const mark of ["edge", "base", "blue", "violet", "rose", "pass", "hold", "fail"])
+  for (const mark of ["edge", "slate", "blue", "violet", "rose", "pass", "hold", "fail"])
     expect(ratio(token(mark), token(surface)), mark).toBeGreaterThanOrEqual(3);
 });
 
