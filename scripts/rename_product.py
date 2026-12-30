@@ -14,9 +14,14 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-# The first is the owner's text. The second explains the old name and shows this command.
+# The owner's text, and three files that need the old name to explain or test this command.
 LEFT_ALONE = frozenset(
-    {"docs/FORKCAST_SPEC.md", "docs/agents/harden.md", "scripts/rename_product.py"}
+    {
+        "docs/FORKCAST_SPEC.md",
+        "docs/agents/harden.md",
+        "scripts/rename_product.py",
+        "tests/unit/test_rename_product.py",
+    }
 )
 MAX_BYTES = 2_000_000
 
