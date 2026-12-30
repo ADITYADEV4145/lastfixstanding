@@ -1,0 +1,82 @@
+{
+  "version": "lastdrop-heldout-v1",
+  "authored": "2026-12-30, before any candidate existed",
+  "cases": [
+    {
+      "case_id": "heldout-crowd-three-workers",
+      "title": "Thirty-five buyers, two left, three workers",
+      "params": {
+        "buyers": 35,
+        "initial_stock": 2,
+        "server_workers": 3,
+        "arrival": "shuffled",
+        "stagger_ms": 60,
+        "auth_latency_ms": 35,
+        "auth_hold_for": 9
+      },
+      "seeds": [7103, 7219, 7331, 7451, 7577],
+      "rationale": "Confirms the overselling result with a different crowd, stock level and worker count."
+    },
+    {
+      "case_id": "heldout-contested-duplicates",
+      "title": "Four buyers send four copies each for two items across two workers",
+      "params": {
+        "buyers": 4,
+        "initial_stock": 2,
+        "duplicates_per_request": 4,
+        "duplicate_timing": "concurrent",
+        "server_workers": 2,
+        "auth_latency_ms": 45,
+        "auth_hold_for": 7
+      },
+      "seeds": [8111, 8219, 8317, 8431, 8537],
+      "rationale": "Duplicates and scarcity together, so a losing copy must not damage the winning one."
+    },
+    {
+      "case_id": "heldout-impatient-clients",
+      "title": "Three buyers give up twice and ask again, two left, two workers",
+      "params": {
+        "buyers": 3,
+        "initial_stock": 2,
+        "duplicates_per_request": 3,
+        "duplicate_timing": "after_timeout",
+        "server_workers": 2,
+        "arrival": "staggered",
+        "stagger_ms": 25,
+        "auth_latency_ms": 260
+      },
+      "seeds": [9103, 9209, 9311, 9413, 9511],
+      "rationale": "Retries that overlap the original while its authorisation is still open."
+    },
+    {
+      "case_id": "heldout-crash-with-spare-stock",
+      "title": "The service dies during authorisation with two workers and two left",
+      "params": {
+        "buyers": 6,
+        "initial_stock": 2,
+        "server_workers": 2,
+        "auth_latency_ms": 30,
+        "auth_hold_for": 4,
+        "restart_during_auth": true
+      },
+      "seeds": [6101, 6211, 6311, 6421, 6521],
+      "rationale": "Recovery with more than one unfinished purchase and more than one process."
+    },
+    {
+      "case_id": "heldout-mixed-refusals",
+      "title": "Multi-unit purchases with an outage and two declines",
+      "params": {
+        "buyers": 7,
+        "initial_stock": 7,
+        "quantity": 3,
+        "arrival": "staggered",
+        "stagger_ms": 40,
+        "auth_latency_ms": 55,
+        "auth_decline_first": 2,
+        "auth_error_first": 1
+      },
+      "seeds": [5101, 5209, 5303, 5407, 5501],
+      "rationale": "Every refused purchase must give back exactly what it took."
+    }
+  ]
+}

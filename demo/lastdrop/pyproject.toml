@@ -1,0 +1,22 @@
+[project]
+name = "lastdrop"
+version = "1.0.0"
+description = "A synthetic one-item shop with a documented checkout race. Educational only."
+requires-python = ">=3.12,<3.14"
+dependencies = ["fastapi", "httpx", "uvicorn"]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

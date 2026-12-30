@@ -1,0 +1,13 @@
+{
+  "fixture_id": "lastdrop-v1",
+  "item": {
+    "item_id": "last-drop",
+    "name": "Last Drop Hoodie",
+    "price_cents": 4900
+  },
+  "orders": [],
+  "tables": {
+    "items": ["item_id", "name", "stock", "price_cents"],
+    "orders": ["order_id", "item_id", "buyer_id", "request_id", "quantity", "status", "created_at"]
+  }
+}
