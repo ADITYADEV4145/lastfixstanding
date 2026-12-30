@@ -32,8 +32,23 @@ class Mode(StrEnum):
         return ExecutionMode.SPRITES if self is Mode.SPRITES else ExecutionMode.LOCAL
 
 
-Agent = Literal["none", "claude-code", "codex", "gemini-cli"]
-PlannerChoice = Literal["none", "cli", "messages"]
+Agent = Literal["none", "claude-code", "codex", "gemini-cli", "forkcast-loop"]
+PlannerChoice = Literal["none", "cli", "messages", "loop"]
+Provider = Literal["claude", "codex", "gemini", "openai", "openrouter"]
+Names = tuple[str, ...]
+_PRICE = r"^\d+(\.\d+)?/\d+(\.\d+)?$"
+# Which provider a program uses unless FORKCAST_MODEL_KIND says otherwise.
+USUAL_KIND: Mapping[str, Provider] = {
+    "claude-code": "claude",
+    "codex": "codex",
+    "gemini-cli": "gemini",
+}
+KINDS_FOR: Mapping[str, Names] = {
+    "claude-code": ("claude", "openrouter"),
+    "codex": ("codex", "openai", "openrouter"),
+    "gemini-cli": ("gemini",),
+    "forkcast-loop": ("claude", "gemini", "openai", "openrouter"),
+}
 
 
 class Settings(BaseModel):
@@ -54,18 +69,39 @@ class Settings(BaseModel):
 
     coding_agent: Agent = Field("none", alias="FORKCAST_CODING_AGENT")
     model: str | None = Field(None, alias="FORKCAST_MODEL", max_length=200)
+    model_kind: Provider | None = Field(None, alias="FORKCAST_MODEL_KIND")
     model_metered: bool = Field(True, alias="FORKCAST_MODEL_METERED")
+    free_models: Names = Field((), alias="FORKCAST_FREE_MODELS")
+    model_price: str | None = Field(None, alias="FORKCAST_MODEL_PRICE", pattern=_PRICE)
+    model_rpm: Annotated[int, Field(ge=1, le=10_000)] | None = Field(
+        None, alias="FORKCAST_MODEL_RPM"
+    )
+    model_rpd: Annotated[int, Field(ge=1, le=1_000_000)] | None = Field(
+        None, alias="FORKCAST_MODEL_RPD"
+    )
+    model_path: str | None = Field(
+        None, alias="FORKCAST_MODEL_PATH", pattern=r"^[A-Za-z0-9._~-]+(/[A-Za-z0-9._~-]+)*$"
+    )
+    loop_requests: Annotated[int, Field(ge=2, le=100)] = Field(20, alias="FORKCAST_LOOP_REQUESTS")
     model_base_url: str | None = Field(
         None, alias="FORKCAST_MODEL_BASE_URL", pattern=r"^https?://\S+$", repr=False
     )
-    agent_env: tuple[str, ...] = Field((), alias="FORKCAST_AGENT_ENV")
+    agent_env: Names = Field((), alias="FORKCAST_AGENT_ENV")
     planner: PlannerChoice = Field("none", alias="FORKCAST_PLANNER")
+    planner_place: Literal["sandbox", "hub"] = Field("sandbox", alias="FORKCAST_PLANNER_PLACE")
+    # None means that the operator has not allowed planning, which happens before any approval.
+    planning_usd: Annotated[float, Field(ge=0, le=20)] | None = Field(
+        None, alias="FORKCAST_PLANNING_USD"
+    )
     planner_model: str | None = Field(None, alias="FORKCAST_PLANNER_MODEL", max_length=200)
     planner_call_usd: Annotated[float, Field(gt=0, le=5)] = Field(
         0.10, alias="FORKCAST_PLANNER_CALL_USD"
     )
 
     sprites_token_file: Path | None = Field(None, alias="FORKCAST_SPRITES_TOKEN_FILE")
+    # Two switches for things Fly.io's pages leave open. `doctor --live` says when one is needed.
+    internal_hosts: Names = Field((), alias="FORKCAST_INTERNAL_HOSTS")
+    fork_services: bool = Field(False, alias="FORKCAST_FORK_SERVICES")
     rehearsal_set: Literal["mixed", "no-winner"] = Field("mixed", alias="FORKCAST_REHEARSAL_SET")
 
     trials: Annotated[int, Field(ge=1, le=10)] = Field(3, alias="FORKCAST_TRIALS")
@@ -87,6 +123,17 @@ class Settings(BaseModel):
     def loopback(self) -> bool:
         return _is_loopback(self.host)
 
+    @property
+    def provider(self) -> Provider | None:
+        return self.model_kind or USUAL_KIND.get(self.coding_agent)
+
+    @field_validator("free_models", "internal_hosts", mode="before")
+    @classmethod
+    def _listed(cls, value: Any) -> Any:
+        if not isinstance(value, str):
+            return value
+        return tuple(part.strip() for part in value.split(",") if part.strip())
+
     @field_validator("agent_env", mode="before")
     @classmethod
     def _names(cls, value: Any) -> Any:
@@ -103,8 +150,9 @@ class Settings(BaseModel):
         given = dict(raw)
         if given.get("FORKCAST_MODE") == Mode.SPRITES:
             given.setdefault("FORKCAST_HOST", "0.0.0.0")  # noqa: S104
-        if given.get("FORKCAST_CODING_AGENT", "none") != "none":
-            given.setdefault("FORKCAST_PLANNER", "cli")
+        agent = given.get("FORKCAST_CODING_AGENT", "none")
+        if agent != "none":
+            given.setdefault("FORKCAST_PLANNER", "loop" if agent == "forkcast-loop" else "cli")
         local = _is_loopback(str(given.get("FORKCAST_HOST", "127.0.0.1")))
         # Safari refuses a secure cookie over plain http, even from this machine to itself.
         given.setdefault("FORKCAST_SECURE_COOKIES", not local)
@@ -129,11 +177,15 @@ class Settings(BaseModel):
         return settings
 
     def _require_consistent(self) -> None:
-        problems = []
-        if self.planner == "cli" and self.coding_agent == "none":
+        problems = [*self._model_problems()]
+        if self.planner == "cli" and self.coding_agent in ("none", "forkcast-loop"):
             problems.append(
                 "FORKCAST_PLANNER: 'cli' asks the coding agent's own program, "
                 "so FORKCAST_CODING_AGENT has to name one"
+            )
+        if self.planner == "loop" and self.coding_agent != "forkcast-loop":
+            problems.append(
+                "FORKCAST_PLANNER: 'loop' belongs to FORKCAST_CODING_AGENT=forkcast-loop"
             )
         if self.planner == "messages":
             if not (self.planner_model or self.model):
@@ -157,6 +209,48 @@ class Settings(BaseModel):
         if problems:
             raise SettingsError(problems)
 
+    def _model_problems(self) -> list[str]:
+        agent, problems = self.coding_agent, []
+        if agent == "none" and self.planner == "none":
+            return []
+        if self.model_kind and agent != "none" and self.model_kind not in KINDS_FOR[agent]:
+            fitting = ", ".join(KINDS_FOR[agent])
+            problems.append(f"FORKCAST_MODEL_KIND: {agent} can use {fitting}")
+        if not self.model_metered:
+            for name, model in (
+                ("FORKCAST_MODEL", self.model),
+                ("FORKCAST_PLANNER_MODEL", self.planner_model),
+            ):
+                if model is None and name == "FORKCAST_MODEL":
+                    problems.append(
+                        f"{name}: name the free model, or the program picks one that may cost money"
+                    )
+                elif model is not None and model not in self.free_models:
+                    problems.append(
+                        f"{name}: FORKCAST_MODEL_METERED is false and this model is not in "
+                        "FORKCAST_FREE_MODELS, so it is refused"
+                    )
+            if self.model_kind == "openrouter" and any(
+                not m.endswith(":free") for m in self.free_models
+            ):
+                problems.append(
+                    "FORKCAST_FREE_MODELS: OpenRouter charges for a name that does not end "
+                    "with ':free'"
+                )
+        if agent == "forkcast-loop":
+            if not self.model:
+                problems.append("FORKCAST_MODEL: forkcast-loop needs the name of a model")
+            if self.model_kind is None:
+                problems.append("FORKCAST_MODEL_KIND: forkcast-loop needs to know the provider")
+            if self.model_metered and not self.model_price:
+                problems.append(
+                    "FORKCAST_MODEL_PRICE: needed to keep to a budget. Dollars for a million "
+                    "tokens read and written, such as 0.10/0.50"
+                )
+            if self.mode is Mode.LOCAL and len(self.agent_env) > 1:
+                problems.append("FORKCAST_AGENT_ENV: forkcast-loop uses one key, so name one")
+        return problems
+
 
 VARIABLES = tuple(str(field.alias) for field in Settings.model_fields.values())
 
@@ -168,6 +262,8 @@ def _problems(exc: ValidationError) -> list[str]:
         text = error["msg"].removeprefix("Value error, ")
         if "PASSPHRASE" in name:
             text = "should be the 64 hex characters that `hash-passphrase` prints"
+        elif name == "FORKCAST_MODEL_PRICE":
+            text = "should be two numbers like 0.10/0.50"
         elif name == "FORKCAST_MODEL_BASE_URL":
             text = "should be an http or https address"
         found.append(f"{name}: {text[:1].lower()}{text[1:]}")

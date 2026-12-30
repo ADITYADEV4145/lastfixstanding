@@ -1,4 +1,7 @@
-"""Looks at what a mode needs. It reads this machine only and never contacts a service."""
+"""Looks at what a mode needs. It reads this machine only and never contacts a service.
+
+`live.py` is the other half, which tries the real services.
+"""
 
 from __future__ import annotations
 
@@ -9,13 +12,15 @@ import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Literal, cast
 
 from ..evaluation import HarnessAssets, parse_patch
 from ..rehearsal import Fixes
 from ..settings import REPO_ROOT, Mode, Settings
-from ..workers.adapters import ADAPTERS
-from .parts import SetupError, head_commit
+from ..workers.adapters import ADAPTERS, AdapterName
+from ..workers.loop import ADAPTER, contract_knows_the_loop
+from .minds import SetupError, model_hosts
+from .parts import head_commit
 
 State = Literal["ok", "missing", "not tested"]
 
@@ -148,26 +153,64 @@ def _rehearsal(settings: Settings) -> list[Check]:
 def _model(settings: Settings, env: Mapping[str, str]) -> list[Check]:
     if settings.coding_agent == "none":
         checks = [Check("missing", "coding agent", "FORKCAST_CODING_AGENT is not set")]
+    elif settings.coding_agent == ADAPTER:
+        known = contract_knows_the_loop()
+        checks = [
+            Check(
+                "ok" if known else "missing",
+                "coding agent",
+                f"built in, {settings.loop_requests} requests for each fix"
+                if known
+                else f"AgentRun.adapter in contracts/models.py does not list {ADAPTER} yet",
+            )
+        ]
     elif settings.mode is Mode.SPRITES:
         detail = f"{settings.coding_agent}, has to be installed in the Sprite's image"
         checks = [Check("not tested", "coding agent", detail)]
     else:
-        name = ADAPTERS[settings.coding_agent].executable
+        name = ADAPTERS[cast(AdapterName, settings.coding_agent)].executable
         found = shutil.which(name)
         checks = [
-            Check("ok" if found else "missing", "coding agent", found or f"no program {name}"),
-            Check("not tested", "model account", "whether the program can reach its model"),
+            Check("ok" if found else "missing", "coding agent", found or f"no program {name}")
         ]
-    if settings.planner == "none":
-        checks.append(Check("missing", "planner", "FORKCAST_PLANNER is not set"))
-    else:
-        checks.append(Check("not tested", "planner", settings.planner))
+    if settings.coding_agent != "none":
+        cost = "costs money" if settings.model_metered else "on the free list"
+        named = f"{settings.model or "the program's own choice"}, {cost}"
+        checks.append(Check("not tested", "model", named))
+    checks += _planning(settings)
     if unset := [name for name in settings.agent_env if not env.get(name)]:
         checks.append(Check("missing", "agent variables", ", ".join(unset)))
     if settings.coding_agent != "none" and settings.model_metered and not settings.max_model_usd:
         checks.append(
             Check("missing", "model budget", "FORKCAST_MAX_MODEL_USD is 0, so no plan can pay")
         )
+    return checks
+
+
+def _planning(settings: Settings) -> list[Check]:
+    """A plan is made before anyone approves anything, so its cost is allowed on its own."""
+    if settings.planner == "none":
+        return [Check("missing", "planner", "FORKCAST_PLANNER is not set")]
+    where = "on this machine"
+    if settings.mode is Mode.SPRITES and settings.planner == "cli":
+        where = (
+            "in a Sprite of its own that is made before any approval"
+            if settings.planner_place == "sandbox"
+            else "on the hub, through a second connection"
+        )
+    checks = [Check("not tested", "planner", f"{settings.planner}, {where}")]
+    allowed = settings.planning_usd
+    if allowed is None:
+        detail = (
+            "FORKCAST_PLANNING_USD is not set. Making a plan asks the model before you approve "
+            "anything, so it stays off until you allow an amount. 0 is right for a free model"
+        )
+        checks.append(Check("missing", "planning budget", detail))
+    elif settings.model_metered and allowed == 0:
+        detail = "FORKCAST_PLANNING_USD is 0 and this model costs money, so no plan can be made"
+        checks.append(Check("missing", "planning budget", detail))
+    else:
+        checks.append(Check("ok", "planning budget", f"up to ${allowed:g} before each approval"))
     return checks
 
 
@@ -183,10 +226,11 @@ def _sprites(settings: Settings, env: Mapping[str, str]) -> list[Check]:
         token = Check("missing", "Sprites token", "other users can read the file, use chmod 600")
     else:
         token = Check("ok", "Sprites token", "the file is readable, its contents were not checked")
+    prefix = "fcx-cand-" if model_hosts(settings) else "forkcast-hub"
     return [
         token,
-        Check("not tested", "Fly.io", "infrastructure/smoke.py tests it and uses credit"),
-        Check("not tested", "GitHub connector", "it only answers on a Sprite"),
+        Check("not tested", "Fly.io", "`doctor --live` tests it, and with --yes it uses credit"),
+        Check("not tested", "connectors", f"the model's needs the name prefix {prefix}"),
     ]
 
 

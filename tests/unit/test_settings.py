@@ -11,6 +11,7 @@ from forkcast.contracts.models import ExecutionMode
 from forkcast.security.auth import OwnerAuth
 from forkcast.settings import REPO_ROOT, VARIABLES, Mode, Settings, SettingsError
 
+MODELS = sorted((REPO_ROOT / "infrastructure" / "models").glob("*.env"))
 HASH = hashlib.sha256(b"a phrase for the tests").hexdigest()
 
 
@@ -72,6 +73,11 @@ def test_every_wrong_variable_is_named_and_no_value_is_shown() -> None:
         ({"MODE": "rehearsal", "CODING_AGENT": "codex"}, "FORKCAST_CODING_AGENT"),
         ({"MODE": "sprites", "AGENT_ENV": "SOME_KEY"}, "FORKCAST_AGENT_ENV"),
         ({"AGENT_ENV": "SOME_KEY=abc"}, "FORKCAST_AGENT_ENV"),
+        ({"PLANNER": "loop", "CODING_AGENT": "codex"}, "FORKCAST_PLANNER"),
+        ({"CODING_AGENT": "gemini-cli", "MODEL_KIND": "claude"}, "FORKCAST_MODEL_KIND"),
+        ({"CODING_AGENT": "forkcast-loop", "MODEL": "m"}, "FORKCAST_MODEL_KIND"),
+        ({"CODING_AGENT": "forkcast-loop", "MODEL_KIND": "claude"}, "FORKCAST_MODEL_PRICE"),
+        ({"MODEL_PRICE": "cheap"}, "FORKCAST_MODEL_PRICE"),
         ({"MODEL_BASE_URL": "ftp://x.test"}, "FORKCAST_MODEL_BASE_URL"),
     ],
 )
@@ -94,11 +100,41 @@ def test_the_settings_do_not_print_what_is_private() -> None:
     assert "private-path" not in repr(settings)
 
 
-def test_the_example_file_names_every_variable_and_holds_no_value() -> None:
+def test_the_example_file_and_the_code_name_the_same_variables() -> None:
     lines = (REPO_ROOT / ".env.example").read_text().splitlines()
-    given = dict(line.split("=", 1) for line in lines if line and not line.startswith("#"))
-    assert set(VARIABLES) <= set(given)
-    assert set(given.values()) == {""}
+    given = [line.split("=", 1) for line in lines if line and not line.startswith("#")]
+    names = [name for name, _ in given]
+    assert {value for _, value in given} == {""}
+    assert len(names) == len(set(names))
+    code = [*(REPO_ROOT / "backend").rglob("*.py"), *(REPO_ROOT / "infrastructure").glob("*.py")]
+    used = {
+        n for path in code for n in re.findall(r"\bFORKCAST_[A-Z0-9_]*[A-Z0-9]\b", path.read_text())
+    }
+    marks = {"FORKCAST_RUN", "FORKCAST_APP"}
+    assert marks <= used
+    assert used - marks == set(names)
+    assert set(VARIABLES) <= set(names)
+
+
+@pytest.mark.parametrize("path", MODELS, ids=lambda p: p.stem)
+def test_each_ready_model_block_is_complete(path: Path) -> None:
+    given = dict(
+        line.split("=", 1) for line in path.read_text().splitlines() if not line.startswith("#")
+    )
+    settings = Settings.from_env({**given, "FORKCAST_MODE": "sprites"})
+    assert settings.planning_usd is not None and settings.provider
+    assert settings.model_metered == ("free" not in path.stem and "plan" not in path.stem)
+    assert (settings.max_model_usd > 0) == settings.model_metered
+
+
+def test_a_free_model_has_to_be_on_the_list() -> None:
+    free = {"MODEL_METERED": "false", "CODING_AGENT": "claude-code", "MODEL_KIND": "openrouter"}
+    assert "name the free model" in " ".join(problems(**free))
+    listed = {**free, "FREE_MODELS": "a/one:free, b/two:free"}
+    assert "not in FORKCAST_FREE_MODELS" in " ".join(problems(**listed, MODEL="a/one"))
+    assert "does not end" in " ".join(problems(**{**listed, "FREE_MODELS": "a/one"}, MODEL="a/one"))
+    text = " ".join(problems(**listed, MODEL="a/one:free", PLANNER_MODEL="c/three:free"))
+    assert "FORKCAST_PLANNER_MODEL" in text and "FORKCAST_MODEL:" not in text
 
 
 def test_a_new_passphrase_is_strong_and_its_hash_signs_in(

@@ -7,7 +7,7 @@ import os
 import sys
 from pathlib import Path
 
-from .compose import SetupError, doctor, headless, passphrase, public, serve
+from .compose import SetupError, doctor, headless, live, passphrase, public, serve
 from .compose.headless import Order, Refused
 from .contracts.interfaces import EngineError
 from .orchestrator.store import StoreError
@@ -17,7 +17,13 @@ from .settings import Mode, Settings, SettingsError
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
-    logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
+    logging.basicConfig(
+        level=logging.WARNING,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+        datefmt="%H:%M:%S",
+    )
+    if (getattr(args, "mode", None) or os.environ.get("FORKCAST_MODE")) == Mode.SPRITES:
+        logging.getLogger("forkcast").setLevel(logging.INFO)
     try:
         return _dispatch(args)
     except SettingsError as exc:
@@ -33,6 +39,8 @@ def main(argv: list[str] | None = None) -> int:
 def _dispatch(args: argparse.Namespace) -> int:
     if args.command == "hash-passphrase":
         return _hash(from_stdin=args.stdin)
+    if args.command == "doctor" and args.yes and not args.live:
+        raise Refused("--yes belongs to --live. Without it doctor contacts nothing.")
     settings = Settings.from_env(
         os.environ,
         mode=args.mode,
@@ -44,6 +52,14 @@ def _dispatch(args: argparse.Namespace) -> int:
     match args.command:
         case "serve":
             return asyncio.run(serve.serve(settings))
+        case "doctor" if args.live:
+            if settings.mode is not Mode.SPRITES:
+                raise Refused("--live checks sprites mode. Set FORKCAST_MODE=sprites.")
+            try:
+                return 0 if asyncio.run(live.examine_live(settings, yes=args.yes)) else 1
+            except asyncio.CancelledError:
+                print("Stopped. Its Sprites were removed.", file=sys.stderr)
+                return 130
         case "doctor":
             checks = doctor.examine(settings)
             print(doctor.describe(settings, checks))
@@ -74,14 +90,15 @@ def _order(args: argparse.Namespace, settings: Settings) -> Order:
     issue = args.issue
     if issue is None and settings.mode is Mode.REHEARSAL:
         issue = ISSUE_NUMBER
+    on_sprites = settings.mode is Mode.SPRITES
     return Order(
         repo=repo,
         revision=args.revision,
         issue=issue,
         goal=args.goal,
         candidates=args.candidates,
-        sandboxes=min(args.sandboxes, settings.max_sandboxes),
-        seconds=args.seconds,
+        sandboxes=min(args.sandboxes or (2 if on_sprites else 3), settings.max_sandboxes),
+        seconds=args.seconds or (2_400 if on_sprites else 900),
         model_usd=args.model_usd,
         approve=args.approve,
     )
@@ -121,7 +138,11 @@ def _parser() -> argparse.ArgumentParser:
     web.add_argument("--host")
     web.add_argument("--port", type=int)
 
-    commands.add_parser("doctor", parents=[shared, planning], help="list what this mode needs")
+    look = commands.add_parser(
+        "doctor", parents=[shared, planning], help="list what this mode needs"
+    )
+    look.add_argument("--live", action="store_true", help="try the real services, on the hub")
+    look.add_argument("--yes", action="store_true", help="let --live use credit")
 
     phrase = commands.add_parser("hash-passphrase", help="make the owner's passphrase")
     phrase.add_argument("--stdin", action="store_true", help="hash one that you type or pipe in")
@@ -132,8 +153,8 @@ def _parser() -> argparse.ArgumentParser:
     once.add_argument("--issue", type=int, metavar="N")
     once.add_argument("--goal", default=headless.GOAL)
     once.add_argument("--candidates", type=int, default=2, choices=(1, 2, 3))
-    once.add_argument("--sandboxes", type=int, default=3, choices=range(2, 9), metavar="N")
-    once.add_argument("--seconds", type=int, default=900, metavar="N", help="time limit in total")
+    once.add_argument("--sandboxes", type=int, choices=range(2, 9), metavar="N")
+    once.add_argument("--seconds", type=int, metavar="N", help="time limit in total")
     once.add_argument("--model-usd", type=float, default=0.0, metavar="USD")
     once.add_argument("--approve", metavar="DIGEST", help="approve and run the plan shown before")
 
