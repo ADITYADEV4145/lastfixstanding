@@ -1,13 +1,15 @@
 """Sets up, shows and removes Forkcast's own Sprites and grants, and runs commands on the hub.
 
-    uv run python infrastructure/sprites_admin.py setup --org ORG --model openrouter-free
+    uv run python infrastructure/sprites_admin.py setup --model openrouter-free
     uv run python infrastructure/sprites_admin.py on-hub doctor --live
+    uv run python infrastructure/sprites_admin.py publish EXPERIMENT_ID
     uv run python infrastructure/sprites_admin.py status
     uv run python infrastructure/sprites_admin.py teardown [--keep-hub]
 
-setup and teardown only print their plan until --yes is added. Everything can be run again, and
-setup skips what is already done. With the fly program signed in, setup makes its own two tokens.
-Without it, SPRITES_TOKEN and FORKCAST_HUB_TOKEN have to be set. No token is ever printed.
+setup, publish and teardown only print their plan until --yes is added. Everything can be run
+again, and setup skips what is done. With the fly program signed in and FLY_ORG set, tokens are
+made as they are needed. Without it, SPRITES_TOKEN and FORKCAST_HUB_TOKEN have to be set. No token
+is ever printed.
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ import getpass
 import hashlib
 import io
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -56,7 +59,14 @@ MODELS = Path(__file__).resolve().parent / "models"
 PHRASE = "FORKCAST_OWNER_PASSPHRASE_SHA256"
 MAX_UPLOAD = 16 * 1024 * 1024
 LOAD = f'set -a; . "{SETTINGS_FILE}"; set +a; '
-SERVE = LOAD + "exec .venv/bin/python -m forkcast serve"
+EXPORT = f"{CONFIG}/export-next"
+# The database belongs to one process, so a report can only be exported while the server is down.
+SERVE = (
+    LOAD
+    + f'next="{EXPORT}"; if [ -s "$next" ]; then .venv/bin/python -m forkcast export-demo '
+    + '"$(cat "$next")" --yes >"$next.log" 2>&1; echo "$?" >"$next.exit"; rm -f "$next"; fi; '
+    + "exec .venv/bin/python -m forkcast serve"
+)
 END_SERVER = ["pkill", "-TERM", "-f", "forkcast serve$"]
 Fly = Callable[[Sequence[str]], str]
 LIFECYCLE = ("create", "start", "exec", "checkpoint", "fork", "stop", "destroy")
@@ -142,12 +152,13 @@ def progress(text: str) -> None:
 
 def explain(plan: Plan, commit: str) -> None:
     wanted = grants(plan.lifecycle)
-    names = ", ".join(sorted(plan.chosen)) or "none"
+    shown = [f"   {k}={v}" for k, v in sorted(plan.chosen.items()) if k != PHRASE]
     print(f"1. Create the Sprite {HUB} with label {CONTROLLER_LABEL}, 2 CPUs and 2 GB at most")
     print(f"2. Copy commit {commit[:12]} to it and install the locked packages")
     print("3. " + (f"Copy the web pages, {web_state()}" if plan.web else "Copy no web pages"))
     print("4. Store its token, which covers names that begin with fcx- only")
-    print(f"5. Ask you for a passphrase and store its hash, with these settings: {names}")
+    print("5. Ask you for a passphrase if there is none yet, and store its hash with")
+    print("\n".join(shown or ["   the settings that are there already"]))
     print(f"6. Serve the pages on port 8080 and offer the authoriser on port {AUTHORISER_PORT}")
     print(f"7. Limit what it may cost to {plan.spend_usd} dollars a month")
     print(f"8. Make {len(wanted)} grants:")
@@ -488,6 +499,32 @@ async def on_hub(api: SpritesApi, args: Sequence[str], *, poll_s: float = 3) -> 
         raise
 
 
+async def publish(api: SpritesApi, experiment_id: str, *, yes: bool, wait_s: float = 90) -> None:
+    """The sanitised report of one finished experiment, on the hub's own page."""
+    if re.fullmatch(r"[A-Za-z0-9_-]{1,80}", experiment_id) is None:
+        raise SystemExit("that is not the id of an experiment")
+    print(f"Restarts the server on {HUB} and exports the public report of {experiment_id}.")
+    print("The page is still private then. Opening it to everyone is a separate step:")
+    print(f"  fly sprites config update {HUB} --url-auth public")
+    if not yes:
+        print("Nothing was changed. Add --yes to do this.")
+        return
+    if busy := [str(s["name"]) for s in await api.list_sprites(PREFIX)]:
+        raise SystemExit(f"An experiment may be running: {', '.join(busy)}")
+    ask = 'rm -f -- "$1.exit" "$1.log"; printf %s "$2" >"$1"'
+    await _run(api, ["sh", "-c", ask, "sh", EXPORT, experiment_id])
+    await api.exec(HUB, END_SERVER, timeout_s=30)
+    deadline = asyncio.get_running_loop().time() + wait_s
+    while (code := await _reads(api, f"{EXPORT}.exit")) is None:
+        if asyncio.get_running_loop().time() > deadline:
+            raise SystemExit(f"The server on {HUB} did not start again. Run setup again")
+        await asyncio.sleep(1)
+    print(await _reads(api, f"{EXPORT}.log"))
+    await _answers(api)
+    if code != "0":
+        raise SystemExit("Nothing was exported. The reason is above")
+
+
 class FlyError(Exception):
     pass
 
@@ -511,7 +548,7 @@ def fly_program() -> Fly | None:
 def make_tokens(fly: Fly, org: str, *, hub: bool) -> tuple[str, str | None]:
     """Two short-lived tokens. They go from fly into memory and are never shown."""
     create = ["tokens", "create", "sprites", "--org", org, "--name"]
-    mine = fly([*create, "forkcast-setup", "--expiry", "24h"])
+    mine = fly([*create, "forkcast-setup", "--expiry", "2h"])
     if not hub:
         return mine, None
     narrow = ["--name-prefix", PREFIX, "--max-sprites", "120", "--expiry", "168h"]
@@ -574,14 +611,13 @@ async def _main(args: argparse.Namespace) -> int:
     token, hub_token = os.environ.get("SPRITES_TOKEN"), os.environ.get("FORKCAST_HUB_TOKEN")
     acting = args.command != "setup" or args.yes
     if token is None and acting:
-        org = args.org or os.environ.get("FLY_ORG")
-        if fly is None or org is None:
+        if fly is None or not args.org:
             raise SystemExit(
-                "Give --org and sign in with `fly auth login`, so that short-lived tokens can be "
-                "made, or set SPRITES_TOKEN"
+                "Set FLY_ORG or give --org, and sign in with `fly auth login`, so that short-lived "
+                "tokens can be made. Or set SPRITES_TOKEN"
             )
         wants_hub = args.command == "setup" and hub_token is None
-        token, made = make_tokens(fly, org, hub=wants_hub)
+        token, made = make_tokens(fly, args.org, hub=wants_hub)
         hub_token = hub_token or made
     api = SpritesApi(SpritesApiConfig(token=token, stream_timeout_s=420)) if token else None
     try:
@@ -603,6 +639,8 @@ async def _main(args: argparse.Namespace) -> int:
         assert api is not None  # noqa: S101
         if args.command == "status":
             await status(api)
+        elif args.command == "publish":
+            await publish(api, args.experiment_id, yes=args.yes)
         elif args.command == "on-hub":
             return await on_hub(api, args.arguments)
         else:
@@ -615,7 +653,9 @@ async def _main(args: argparse.Namespace) -> int:
 
 def parser() -> argparse.ArgumentParser:
     shared = argparse.ArgumentParser(add_help=False)
-    shared.add_argument("-o", "--org", help="the Fly.io organization")
+    shared.add_argument(
+        "-o", "--org", default=os.environ.get("FLY_ORG"), help="the Fly.io organization, or FLY_ORG"
+    )
     top = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -631,9 +671,11 @@ def parser() -> argparse.ArgumentParser:
     make.add_argument("--lifecycle-grants", action="store_true", help="see the runbook first")
     there = commands.add_parser("on-hub", parents=[shared], help="run python -m forkcast there")
     there.add_argument("arguments", nargs=argparse.REMAINDER, metavar="COMMAND")
+    show = commands.add_parser("publish", parents=[shared], help="export one finished experiment")
+    show.add_argument("experiment_id")
     remove = commands.add_parser("teardown", parents=[shared])
     remove.add_argument("--keep-hub", action="store_true", help="only remove leftover sandboxes")
-    for command in (make, remove):
+    for command in (make, show, remove):
         command.add_argument("--yes", action="store_true", help="really do it")
     return top
 

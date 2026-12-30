@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import shlex
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -234,7 +235,7 @@ def test_the_two_tokens_come_from_fly_and_the_second_is_narrow() -> None:
         return f"token-{len(asked)}"
 
     assert sprites_admin.make_tokens(fly, "acme", hub=True) == ("token-1", "token-2")
-    assert "--name-prefix" not in asked[0] and asked[0][-2:] == ["--expiry", "24h"]
+    assert "--name-prefix" not in asked[0] and asked[0][-2:] == ["--expiry", "2h"]
     assert asked[1][asked[1].index("--name-prefix") + 1] == "fcx-"
 
 
@@ -262,6 +263,37 @@ async def test_a_command_on_the_hub_is_followed_to_its_end(
     assert "forkcast doctor mode=sprites" in out and out.rstrip().endswith("later")
     await sprites_admin.on_hub(api, ["calibrate", "--yes"], poll_s=0.1)
     assert "forkcast.compose.calibrate --yes" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("code", [0, 2])
+async def test_a_report_is_exported_while_the_server_is_down(
+    fake: FakeSprites,
+    hub: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    code: int,
+) -> None:
+    await admin_setup(fake)
+    program = hub / "forkcast/.venv/bin/python"
+    program.parent.mkdir(parents=True)
+    program.write_text(f'#!/bin/sh\n[ "$3" = serve ] && exit 0\necho "ran $3 $4 $5"; exit {code}\n')
+    program.chmod(0o755)
+    # Here the end of the server also stands for its new start, which Fly.io does by itself.
+    started = fake.sprites[HUB]["services"]["http"]["process"]["argv"]
+    again = f"cd {sprites_admin.APP} && {shlex.join(started)}"
+    monkeypatch.setattr(sprites_admin, "END_SERVER", ["sh", "-c", again])
+    api = fake.lifecycle().api
+    await sprites_admin.publish(api, "exp_1", yes=False)
+    assert "Nothing was changed" in capsys.readouterr().out
+    if code:
+        with pytest.raises(SystemExit, match="Nothing was exported"):
+            await sprites_admin.publish(api, "exp_1", yes=True, wait_s=2)
+    else:
+        await sprites_admin.publish(api, "exp_1", yes=True, wait_s=2)
+    assert "ran export-demo exp_1 --yes" in capsys.readouterr().out
+    assert not (hub / ".config/forkcast/export-next").exists()
+    with pytest.raises(SystemExit, match="not the id"):
+        await sprites_admin.publish(api, "exp 1; ls", yes=True)
 
 
 async def test_an_interrupted_command_is_told_to_stop(fake: FakeSprites, hub: Path) -> None:
