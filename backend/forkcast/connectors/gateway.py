@@ -28,6 +28,7 @@ Sleep = Callable[[float], Awaitable[None]]
 
 GATEWAYS = frozenset({("http", "sprite.internal"), ("https", "api.sprites.dev")})
 RETRIED = frozenset({429, 503})
+RETRIED_READS = RETRIED | {500, 502, 504}
 ANSWERED = frozenset({404, 409, 410, 422, 429})
 ATTEMPTS = 3
 MAX_RETRY_WAIT_S = 10.0
@@ -422,7 +423,9 @@ class GatewayClient:
             if accepted:
                 return GatewayResponse(status, body, answer_headers, evidence)
             wait = _retry_after(answer_headers.get("retry-after"), attempt)
-            again = status in RETRIED and (repeatable or status == 429)
+            again = status == 429 or (
+                repeatable and status in (RETRIED_READS if method == "GET" else RETRIED)
+            )
             if again and attempt + 1 < ATTEMPTS and wait <= MAX_RETRY_WAIT_S:
                 await self._sleep(wait)
                 continue

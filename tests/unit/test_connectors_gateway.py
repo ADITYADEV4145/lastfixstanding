@@ -208,6 +208,12 @@ async def test_retries_are_bounded(tmp_path: Path) -> None:
     assert (len(slow.mock.requests), slow.waits) == (1, [])
 
 
+async def test_a_read_survives_a_short_outage(tmp_path: Path) -> None:
+    bench = Bench(tmp_path, "box", replies(httpx.Response(500), httpx.Response(200, json={})))
+    await bench.client.request("GET", "2.0/files/1", operation="read")
+    assert [r.status_code for r in bench.receipts] == [500, 200]
+
+
 async def test_a_write_is_not_repeated_after_503(tmp_path: Path) -> None:
     bench = Bench(tmp_path, "box", replies(httpx.Response(503)))
     with pytest.raises(ConnectorError):

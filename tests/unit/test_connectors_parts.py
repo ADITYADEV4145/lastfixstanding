@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import json
 import wave
 from pathlib import Path
 from typing import Any
@@ -11,6 +12,7 @@ from forkcast.connectors import review, smoke
 from forkcast.connectors.composition import ConnectorConfig, ConnectorSet, build_connectors
 from forkcast.connectors.deepgram import Transcriber
 from forkcast.connectors.gateway import ConnectorError
+from forkcast.connectors.model import endpoint_from_lookup
 from forkcast.contracts import models as m
 from forkcast.memory.local import LocalFailureMemory
 from forkcast.orchestrator.store import Store
@@ -116,6 +118,16 @@ async def test_model_endpoints(tmp_path: Path) -> None:
     assert mock.calls == ["GET v1/models"] and len(receipts) == 1
     states = {c.name: c.state for c in await parts.capabilities()}
     assert states["model"] is m.ConnectionState.TESTED
+
+
+def test_a_candidate_can_look_the_model_up_itself() -> None:
+    raw = json.dumps(connected("claude")).encode()
+    found = endpoint_from_lookup("claude", "claude", raw)
+    assert found.env["ANTHROPIC_BASE_URL"] == gateway_url("claude")
+    with pytest.raises(ConnectorError, match="access policy"):
+        endpoint_from_lookup("claude", "claude", b'{"match": "restricted"}')
+    with pytest.raises(ValueError):
+        endpoint_from_lookup("claude", "openai", raw)
 
 
 async def test_nothing_configured_means_nothing_offered(tmp_path: Path) -> None:

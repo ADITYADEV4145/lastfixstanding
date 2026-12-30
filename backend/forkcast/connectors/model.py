@@ -9,7 +9,14 @@ import httpx
 
 from ..contracts.models import ConnectorEvidence
 from ..planner.models import ANTHROPIC_VERSION
-from .gateway import ConnectorError, ConnectorFinder, Discovery, GatewayClient, Record
+from .gateway import (
+    ConnectorError,
+    ConnectorFinder,
+    Discovery,
+    GatewayClient,
+    Record,
+    parse_discovery,
+)
 
 ModelKind = Literal["claude", "codex", "gemini"]
 KINDS: tuple[ModelKind, ...] = get_args(ModelKind)
@@ -66,8 +73,22 @@ def _describe(kind: ModelKind, connector: str, base_url: str) -> ModelEndpoint:
     )
 
 
+def lookup_command(connector: str) -> list[str]:
+    return ["sprite-env", "connectors", "find", connector]
+
+
+def endpoint_from_lookup(kind: ModelKind, connector: str, stdout: bytes) -> ModelEndpoint:
+    """For a policy that admits only candidates: run `lookup_command` in one and read it here."""
+    if connector not in _CONNECTORS[kind]:
+        raise ValueError(f"{connector} does not serve {kind}")
+    found = parse_discovery(connector, stdout)
+    if found.base_url is None:
+        raise ConnectorError("model_not_connected", f"{kind}: {found.detail}", 409)
+    return _describe(kind, connector, found.base_url)
+
+
 class ModelGateway:
-    """Finds the model connector on the controller. Candidates use the same internal address."""
+    """Finds the model connector on the controller, if its policy admits the controller."""
 
     def __init__(
         self,
