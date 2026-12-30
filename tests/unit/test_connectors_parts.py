@@ -105,14 +105,14 @@ async def test_model_endpoints(tmp_path: Path) -> None:
             "openai": connected("openai"),
         },
     )
-    claude = await parts.model.model_endpoint("claude")
+    claude = await parts.model.model_endpoint("claude-code", "claude")
     assert (claude.connector, claude.base_url) == ("anthropic", gateway_url("anthropic"))
     assert claude.env["ANTHROPIC_BASE_URL"] == claude.base_url and claude.confirmed
-    codex = await parts.model.model_endpoint("codex")
+    codex = await parts.model.model_endpoint("codex", "codex")
     assert codex.base_url == gateway_url("openai") + "/v1"
     assert f'model_providers.sprites.base_url="{codex.base_url}"' in codex.extra_args
     with pytest.raises(ConnectorError, match="gemini: Fly.io has no connector"):
-        await parts.model.model_endpoint("gemini")
+        await parts.model.model_endpoint("gemini-cli", "gemini")
     assert mock.requests == []
     assert (await parts.model.test("claude")).operation == "list models"
     assert mock.calls == ["GET v1/models"] and len(receipts) == 1
@@ -122,12 +122,24 @@ async def test_model_endpoints(tmp_path: Path) -> None:
 
 def test_a_candidate_can_look_the_model_up_itself() -> None:
     raw = json.dumps(connected("claude")).encode()
-    found = endpoint_from_lookup("claude", "claude", raw)
+    found = endpoint_from_lookup("claude-code", "claude", "claude", raw)
     assert found.env["ANTHROPIC_BASE_URL"] == gateway_url("claude")
     with pytest.raises(ConnectorError, match="access policy"):
-        endpoint_from_lookup("claude", "claude", b'{"match": "restricted"}')
+        endpoint_from_lookup("claude-code", "claude", "claude", b'{"match": "restricted"}')
     with pytest.raises(ValueError):
-        endpoint_from_lookup("claude", "openai", raw)
+        endpoint_from_lookup("claude-code", "claude", "openai", raw)
+
+
+def test_a_free_model_is_used_for_everything_a_program_asks() -> None:
+    raw = json.dumps(connected("openrouter")).encode()
+    model = "some/model:free"
+    claude = endpoint_from_lookup("claude-code", "openrouter", "openrouter", raw, model)
+    asked = {v for k, v in claude.env.items() if k.endswith("_MODEL")}
+    assert asked == {model} and "ANTHROPIC_DEFAULT_HAIKU_MODEL" in claude.env
+    codex = endpoint_from_lookup("codex", "openrouter", "openrouter", raw, model)
+    assert codex.base_url.endswith("/v1") and 'model_provider="sprites"' in codex.extra_args
+    with pytest.raises(ValueError, match="cannot use"):
+        endpoint_from_lookup("gemini-cli", "openrouter", "openrouter", raw, model)
 
 
 async def test_nothing_configured_means_nothing_offered(tmp_path: Path) -> None:
