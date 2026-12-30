@@ -109,7 +109,10 @@ export function metricsInOrder(objective: Objective, summaries: CandidateSummary
   return [...seen];
 }
 
-export function describeObjective(objective: Objective): string {
+export function describeObjective(objective: Objective, trials = 3): string {
+  const timed = objective.metric !== "patch_lines";
+  if (timed && trials < 3)
+    return `Each test ran ${trials === 1 ? "once" : "twice"}. That is too few to say which fix is faster, so speed does not count here.`;
   const goal = objective.direction === "minimize" ? "lowest" : "highest";
   const second = (objective.secondary ?? []).map((m) => metricWords[m].toLowerCase());
   const even = second.length

@@ -29,7 +29,7 @@ export const modeWords: Record<
   local: {
     name: "Ran in local copies on one machine",
     place: "Local copies on one machine",
-    detail: "Real code and real measurements, in separate folders with no isolation between them.",
+    detail: "Real code and real measurements, in separate folders that are not isolated from each other.",
     saved: "saved copy",
     one: "local copy",
     many: "local copies",
@@ -49,12 +49,9 @@ export const originWords: Record<CaseOrigin, { name: string; detail: string }> =
   memory: { name: "From memory", detail: "Added because a past experiment failed this way." },
   generated: {
     name: "Searched",
-    detail: "Picked during the run to look for a break. Not in the approved plan.",
+    detail: "Chosen during the run, because no test so far had tried this combination.",
   },
-  heldout: {
-    name: "Held out",
-    detail: "Written before any fix existed, never shown to a coding agent, and run last.",
-  },
+  heldout: { name: "Held out", detail: "Written before any fix existed, and run last." },
 };
 
 export const verdictWords: Record<Verdict, string> = {
@@ -159,50 +156,66 @@ export function caseName(c: WorkloadCase): string {
 const terminal = new Set<ExperimentState>(["completed", "inconclusive", "failed", "cancelled"]);
 export const isTerminal = (state: ExperimentState) => terminal.has(state);
 
-const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const units = [
+  "no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven",
+  "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen",
+];
+const tens = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
 
+export function spell(n: number): string {
+  if (!Number.isInteger(n) || n < 0 || n > 99) return String(n);
+  if (n < 20) return units[n] ?? String(n);
+  const rest = n % 10;
+  return `${tens[Math.floor(n / 10)]}${rest ? `-${units[rest]}` : ""}`;
+}
+
+/** What happens in a test, told once. The bare numbers are in `scenarioFacts`. */
 export function describeScenario(p: ScenarioParams): string {
-  const alone = p.buyers === 1;
+  const { buyers, quantity, initial_stock: stock, duplicates_per_request: copies } = p;
+  const alone = buyers === 1;
+  const wanted =
+    stock === 1 && quantity === 1
+      ? "the last item"
+      : alone
+        ? `${spell(quantity)} ${quantity === 1 ? "item" : "items"}`
+        : `${spell(quantity)} ${quantity === 1 ? "item" : "items"} each`;
   const arrival = {
     simultaneous: "at the same moment",
-    staggered: `${p.stagger_ms} ms apart`,
-    shuffled: "in a shuffled order",
+    staggered: `one after another, ${p.stagger_ms} ms apart`,
+    shuffled: `at random moments within ${p.stagger_ms} ms`,
   }[p.arrival];
-  const wanted = count(p.quantity, "item");
-  const stock =
-    p.initial_stock === 0
-      ? "Nothing is in stock."
-      : `${p.initial_stock} ${p.initial_stock === 1 ? "is" : "are"} in stock.`;
   const parts = [
-    alone
-      ? `1 buyer asks for ${wanted}.`
-      : `${p.buyers} buyers arrive ${arrival} and each ask for ${wanted}.`,
-    stock,
+    `${sentence(spell(buyers))} ${alone ? "buyer asks" : "buyers ask"} for ${wanted}${alone ? "" : ` ${arrival}`}.`,
   ];
-  if (p.duplicates_per_request > 1) {
-    const when = {
-      none: "",
-      concurrent: "all at once",
-      sequential: "one after the other",
-      after_timeout: "again after giving up on the first answer",
-    }[p.duplicate_timing];
-    parts.push(`Each request is sent ${p.duplicates_per_request} times, ${when}.`);
-  }
-  parts.push(
-    p.server_workers === 1
-      ? "The shop runs as one process."
-      : `The shop runs as ${p.server_workers} separate processes.`,
-  );
-  if (p.auth_hold_for > 0)
+  const each = alone ? "The buyer" : "Each";
+  if (copies > 1)
     parts.push(
-      `The payment step holds its answers until ${count(p.auth_hold_for, "request")} ${
-        p.auth_hold_for === 1 ? "is" : "are"
-      } waiting, so the overlap is deliberate.`,
+      {
+        none: `${each} sends the request ${spell(copies)} times.`,
+        concurrent: `${each} sends the same request ${spell(copies)} times at once.`,
+        sequential: `${each} sends the same request ${spell(copies)} times in a row.`,
+        after_timeout:
+          copies === 2
+            ? `${each} gives up on the first answer and asks again.`
+            : `${each} gives up on the answer and asks again, ${spell(copies)} times in all.`,
+      }[p.duplicate_timing],
     );
-  if (p.auth_decline_first > 0)
-    parts.push(`The first ${count(p.auth_decline_first, "payment")} will be declined.`);
-  if (p.auth_error_first > 0)
-    parts.push(`The first ${count(p.auth_error_first, "payment")} will fail with an error.`);
-  if (p.restart_during_auth) parts.push("The shop is killed and restarted while a payment is open.");
+  if (p.auth_hold_for > 1)
+    parts.push(
+      `Payment waits until ${p.auth_hold_for === buyers * copies ? `all ${p.auth_hold_for}` : p.auth_hold_for} are in line, so the collision is planned, not luck.`,
+    );
+  const first = (n: number, ends: string) =>
+    n === 1 ? `The first payment ${ends}.` : `The first ${spell(n)} payments ${ends.replace("is ", "are ").replace("fails", "fail")}.`;
+  if (p.auth_decline_first > 0) parts.push(first(p.auth_decline_first, "is declined"));
+  if (p.auth_error_first > 0) parts.push(first(p.auth_error_first, "fails with an error"));
+  if (p.restart_during_auth)
+    parts.push("While a payment is open, the shop is killed and started again.");
   return parts.join(" ");
 }
+
+export const scenarioFacts = (p: ScenarioParams): string =>
+  [
+    `${p.buyers} ${p.buyers === 1 ? "buyer" : "buyers"}`,
+    p.initial_stock === 0 ? "nothing in stock" : `${p.initial_stock} in stock`,
+    `${p.server_workers} ${p.server_workers === 1 ? "process" : "processes"}`,
+  ].join(", ");
