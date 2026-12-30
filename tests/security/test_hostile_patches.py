@@ -84,22 +84,27 @@ def test_a_plain_new_file_is_accepted() -> None:
     assert check(added(f"{APP}/extra.py")).accepted
 
 
-@pytest.mark.xfail(
-    strict=True, reason="evaluation/patches.py protects one file name, a package of that name wins"
-)
 @pytest.mark.parametrize(
     "path",
     [
         f"{APP}/authoriser_client/__init__.py",
         f"{APP}/authoriser_client.cpython-312-x86_64-linux-gnu.so",
+        f"{APP}/Authoriser_Client/__init__.py",
+        f"{APP}/authoriser_client.pyi",
     ],
 )
 def test_the_protected_client_cannot_be_shadowed(path: str) -> None:
     assert not check(added(path)).accepted
 
 
-@pytest.mark.xfail(
-    strict=True, reason="evaluation/patches.py: int() refuses 5000 digits with a ValueError"
-)
 def test_an_absurd_hunk_length_is_a_refusal_not_a_crash() -> None:
     assert not check(added(f"{APP}/x.py").replace("+1,1 ", f"+1,{'9' * 5000} ")).accepted
+
+
+@pytest.mark.parametrize("name", ["json.py", "httpx.py", "sqlite3/__init__.py", "uvicorn.py"])
+def test_a_module_inside_the_app_may_have_any_other_name(name: str) -> None:
+    """Python finds it as `app.json` and nothing else, so it hides no module from anybody.
+
+    test_evaluator_attacks.py runs a shop with such files.
+    """
+    assert check(added(f"{APP}/{name}")).accepted

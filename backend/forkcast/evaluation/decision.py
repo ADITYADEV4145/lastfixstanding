@@ -21,11 +21,16 @@ from .metrics import UNITS, measure
 CONTROL = "control"
 HELDOUT_MISSING = "the held-out suite has not been run"
 BUILD_FAILURE = "build failure: "
+# With fewer, three identical patches had a sole fastest one in half of all rounds.
+MIN_TRIALS_FOR_SPEED = 3
 
+TOO_FEW_TRIALS = (
+    f"Fewer than {MIN_TRIALS_FOR_SPEED} trials were run, so nothing is said about which is faster."
+)
 COVERAGE_LIMITS = [
     "The restart cases stop the application while an authorisation is still open. A crash after a "
     "charge is captured and before its order is written was not tested.",
-    "One item, one database file and one machine. Nothing here speaks for several hosts.",
+    "One scarce item, one database file and one machine. Nothing here speaks for several hosts.",
     "Response times come from a small shared machine and are only comparable within this run.",
 ]
 
@@ -169,6 +174,10 @@ def _lower_is_better(spec: ExperimentSpec, metric: MetricId) -> bool:
     return metric is not MetricId.THROUGHPUT_RPS
 
 
+def _comparable(spec: ExperimentSpec, metric: MetricId) -> bool:
+    return metric is MetricId.PATCH_LINES or spec.trials >= MIN_TRIALS_FOR_SPEED
+
+
 Trials = Mapping[str, Sequence[float]]
 
 
@@ -185,7 +194,9 @@ def _best(
     floor_pct: float,
     trials: Trials | None = None,
 ) -> list[CandidateSummary]:
-    """The leader on a metric, first, then everyone too close to it to tell apart."""
+    """The leader on a metric, first, then everyone who cannot be told apart from it."""
+    if not _comparable(spec, metric):
+        return list(pool)
     lower = _lower_is_better(spec, metric)
     ordered = sorted(pool, key=lambda c: _number(c, metric), reverse=not lower)
     leader = ordered[0]
@@ -245,6 +256,8 @@ def decide(
         if len(trials[name]) > 1:
             shown = ", ".join(f"{v:g}" for v in trials[name])
             trade_offs.append(f"{name}: {metric.value} by trial {shown} {UNITS[metric]}")
+    if not _comparable(spec, metric):
+        limits.append(TOO_FEW_TRIALS)
     if any((v := _value(c, metric)) and v.low_confidence for c in qualified):
         limits.append(f"Fewer than 100 samples stand behind {metric.value}.")
 
@@ -370,6 +383,8 @@ def _choose(
 def _tie(spec: ExperimentSpec, lead: Sequence[CandidateSummary], trials: Trials) -> str:
     """Why the fastest of these is not called faster."""
     metric = spec.objective.metric
+    if not _comparable(spec, metric):
+        return f"{TOO_FEW_TRIALS} They count as equal on {metric.value}."
     first = lead[0]
     reasons = []
     for other in lead[1:]:
@@ -395,6 +410,8 @@ def _beats_baseline(
     spec: ExperimentSpec, baseline: CandidateSummary, candidate: CandidateSummary, trials: Trials
 ) -> bool:
     metric = spec.objective.metric
+    if not _comparable(spec, metric):
+        return False
     if _value(baseline, metric) is None or _overlap(trials, CONTROL, candidate.candidate_id):
         return False
     before, after = _number(baseline, metric), _number(candidate, metric)

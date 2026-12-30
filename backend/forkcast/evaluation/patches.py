@@ -18,9 +18,11 @@ MAX_PATCH_BYTES = 128 * 1024
 MAX_PATCH_FILES = 30
 EDITABLE = f"{APP_SUBDIR}/app/**"
 PROTECTED = (f"{APP_SUBDIR}/app/authoriser_client.py",)
+# Python prefers a package or a compiled module of this name to the file, so the name is reserved.
+_RESERVED = f"{APP_SUBDIR}/app/authoriser_client"
 
 _FILE = re.compile(r"diff --git a/(\S+) b/(\S+)")
-_HUNK = re.compile(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?: .*)?")
+_HUNK = re.compile(r"@@ -(\d{1,6})(?:,(\d{1,6}))? \+(\d{1,6})(?:,(\d{1,6}))? @@(?: .*)?", re.A)
 _INDEX = re.compile(r"index [0-9a-f]{7,64}\.\.[0-9a-f]{7,64}(?: 100644)?")
 _PATH = re.compile(r"[A-Za-z0-9_.\-/]+")
 _NO_NEWLINE = "\\ No newline at end of file"
@@ -236,7 +238,8 @@ def _policy_reasons(
     reasons = []
     blocked = [*forbidden, *PROTECTED]
     for change in changes:
-        if any(path_matches(change.path.casefold(), rule.casefold()) for rule in blocked):
+        path = change.path.casefold()
+        if path.startswith(_RESERVED) or any(path_matches(path, r.casefold()) for r in blocked):
             reasons.append(f"{change.path} is protected")
         elif not path_matches(change.path, EDITABLE) or not any(
             path_matches(change.path, rule) for rule in allowed
