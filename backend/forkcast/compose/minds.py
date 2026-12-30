@@ -20,15 +20,17 @@ from ..connectors import (
     lookup_command,
 )
 from ..contracts.interfaces import CodingAgent, LifecycleError, LifecycleProvider, PlanModel
-from ..contracts.models import SandboxRef
+from ..contracts.models import ConnectorEvidence, SandboxRef
 from ..lifecycle import SpritesLifecycle, SpritesSettings, run_policy
 from ..planner.models import ChatPlanModel, CliPlanModel, MessagesPlanModel
 from ..planner.planner import PlannerError
 from ..planner.sandboxed import SandboxPlanModel
+from ..security.hashing import sha256_bytes
+from ..security.redact import redact
 from ..settings import Settings
 from ..workers.adapters import ADAPTERS, AdapterName, CliOptions
 from ..workers.agent import CliCodingAgent
-from ..workers.chat import ChatError, ChatModel, ChatOptions, Price, RequestLog
+from ..workers.chat import ChatError, ChatModel, ChatOptions, Price, Receipt, RequestLog
 from ..workers.loop import ADAPTER, LoopCodingAgent, contract_knows_the_loop
 
 # For local mode, where there is no gateway to ask.
@@ -105,7 +107,12 @@ def local_minds(settings: Settings, lifecycle: LifecycleProvider, env: Mapping[s
     return Minds(planner, agent)
 
 
-def sprites_minds(settings: Settings, lifecycle: SpritesLifecycle, gateway: ModelGateway) -> Minds:
+def sprites_minds(
+    settings: Settings,
+    lifecycle: SpritesLifecycle,
+    gateway: ModelGateway,
+    record: Callable[[ConnectorEvidence], None],
+) -> Minds:
     """Nothing is looked up here, so a connector that is added later needs no restart."""
     if settings.coding_agent == ADAPTER:
         kind = _chat_kind(settings)
@@ -119,7 +126,20 @@ def sprites_minds(settings: Settings, lifecycle: SpritesLifecycle, gateway: Mode
                     "set its name prefix to forkcast-hub."
                 ) from exc
 
-        return _loop(settings, lifecycle, look_up, {})
+        def receipt(status: int, body: bytes) -> None:
+            record(
+                ConnectorEvidence(
+                    provider="model",
+                    operation="ask the model",
+                    status_code=status,
+                    outcome="ok" if status == 200 else "error",
+                    resource_id=redact(settings.model or "", 160),
+                    response_sha256=sha256_bytes(body),
+                    via="sprites_gateway",
+                )
+            )
+
+        return _loop(settings, lifecycle, look_up, {}, receipt=receipt)
     planner: PlanModel | None = None
     agent: CodingAgent | None = None
     if settings.coding_agent != "none":
@@ -265,6 +285,7 @@ def _loop(
     headers: Mapping[str, str],
     *,
     trust_env: bool = False,
+    receipt: Receipt | None = None,
 ) -> Minds:
     if not contract_knows_the_loop():
         raise SetupError(
@@ -287,10 +308,12 @@ def _loop(
         per_minute=settings.model_rpm,
         per_day=settings.model_rpd,
     )
-    chat = ChatModel(options, requests, locate, trust_env=trust_env)
+    chat = ChatModel(options, requests, locate, trust_env=trust_env, receipt=receipt)
     planner = None
     if settings.planner == "loop":
         thinking = replace(options, model=_planning_model(settings))
-        planner = ChatPlanModel(ChatModel(thinking, requests, locate, trust_env=trust_env))
+        planner = ChatPlanModel(
+            ChatModel(thinking, requests, locate, trust_env=trust_env, receipt=receipt)
+        )
     agent = LoopCodingAgent(chat, lifecycle, requests=settings.loop_requests)
     return Minds(planner, agent, requests, chat)

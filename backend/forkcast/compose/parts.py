@@ -316,7 +316,7 @@ async def _sprites(settings: Settings, env: Mapping[str, str], store: Store) -> 
         ),
         evaluator=evaluator,
         capabilities=capabilities,
-        minds=sprites_minds(settings, lifecycle, connected.model),
+        minds=sprites_minds(settings, lifecycle, connected.model, record),
         awake=Awake(wanted.sprite_env),
         issues=connected.issues,
         memory=connected.memory,

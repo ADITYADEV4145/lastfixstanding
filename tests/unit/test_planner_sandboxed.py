@@ -75,10 +75,8 @@ async def test_it_is_destroyed_when_the_caller_goes_away(fake: FakeSprites, tmp_
     model = planner(fake.lifecycle(), tmp_path, "hang")
     task = asyncio.create_task(model.complete("s", "p", 30))
     async with asyncio.timeout(10):
-        while not any("claude" in p or b.get("argv", [""])[-1] == "1" for _, p, b in fake.requests):
+        while not any("fake-agent" in str(body) for _, _, body in fake.requests):  # noqa: ASYNC110
             await asyncio.sleep(0.05)
-            if any("timeout" in str(b) and "fake-agent" in str(b) for _, _, b in fake.requests):
-                break
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task

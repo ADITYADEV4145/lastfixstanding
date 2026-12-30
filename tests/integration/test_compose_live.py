@@ -15,7 +15,7 @@ from typing import Any
 import httpx
 import pytest
 from forkcast.compose.calibrate import calibrate, describe, project
-from forkcast.compose.live import Live
+from forkcast.compose.live import Live, Stop
 from forkcast.compose.minds import Minds
 from forkcast.compose.probe import Rig, head_commit
 from forkcast.connectors.gateway import ConnectorFinder
@@ -175,6 +175,38 @@ async def test_it_stops_at_the_first_failure_with_a_fix(
     assert fix in desk.said[failed + 1]
     assert not any(line.startswith("[") for line in desk.said[failed:])
     assert fake.sprites == {} and not desk.receipt()["passed"]
+
+
+async def test_a_program_in_the_candidate_needs_a_connector_closed_to_the_hub(
+    rig: Rig, tmp_path: Path
+) -> None:
+    desk = Desk(
+        tmp_path,
+        rig,
+        FORKCAST_CODING_AGENT="claude-code",
+        FORKCAST_MODEL_KIND="openrouter",
+    )
+    with pytest.raises(Stop) as caught:
+        await desk.live.connectors()
+    assert "admits forkcast-hub" in caught.value.problem and "fcx-cand-" in caught.value.fix
+    desk = Desk(tmp_path, rig, FORKCAST_CODING_AGENT="claude-code")
+    desk.connect("openrouter", False)
+    assert "closed to forkcast-hub, as it should be" in await desk.live.connectors()
+
+    class Planner:
+        model_id: str | None = "some-model"
+        answer = "ready"
+
+        async def complete(self, system: str, prompt: str, timeout_s: float) -> str:
+            return self.answer
+
+    planner = Planner()
+    desk.live.minds = Minds(planner=planner)
+    assert "some-model answered" in await desk.live.model()
+    assert "model connector from a candidate" in desk.live.settled
+    planner.answer = " "
+    with pytest.raises(Stop, match="answered with nothing"):
+        await desk.live.model()
 
 
 async def test_a_hub_that_cannot_be_reached_names_the_setting(

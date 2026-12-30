@@ -284,6 +284,8 @@ class Conversation:
 
 
 Locate = Callable[[], Awaitable[str]]
+# Told the HTTP status and the bytes of each answer, for a receipt.
+Receipt = Callable[[int, bytes], None]
 
 
 class ChatModel:
@@ -298,8 +300,10 @@ class ChatModel:
         transport: httpx.AsyncBaseTransport | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         trust_env: bool = False,
+        receipt: Receipt | None = None,
     ) -> None:
         self.options = options
+        self._receipt = receipt
         self.requests = requests
         self._locate = locate
         self._transport = transport
@@ -325,6 +329,8 @@ class ChatModel:
             purse.take(worst)
             await self.requests.admit(deadline)
             status, headers, raw = await self._post(body, min(left, self.options.timeout_s))
+            if self._receipt is not None and status:
+                self._receipt(status, raw)
             failure = _failure(status, raw)
             if failure is None:
                 return self._accept(raw, purse, worst)

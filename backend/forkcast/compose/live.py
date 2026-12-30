@@ -19,7 +19,7 @@ from ..connectors import ConnectorConfig
 from ..connectors.gateway import ConnectorFinder
 from ..connectors.model import ModelGateway, connectors_for
 from ..contracts.interfaces import LifecycleError, PlanModel, PreparedTemplate
-from ..contracts.models import ExperimentSpec, SandboxRef, Verdict, utcnow
+from ..contracts.models import ConnectorEvidence, ExperimentSpec, SandboxRef, Verdict, utcnow
 from ..evaluation import InfrastructureError
 from ..lifecycle.errors import AccessDenied
 from ..lifecycle.names import HUB, PREFIX
@@ -409,6 +409,10 @@ async def _listener(port: int, nonce: str) -> AsyncIterator[None]:
         yield
 
 
+def _ignore(_: ConnectorEvidence) -> None:
+    """The receipts of a check are its own file, not the database of a running server."""
+
+
 def _rule(rule: Mapping[str, Any]) -> tuple[Any, Any]:
     return rule.get("domain"), rule.get("action")
 
@@ -419,7 +423,7 @@ async def examine_live(
     stop_on_signals()
     rig = build_rig(settings, env)
     finder = ConnectorFinder(ConnectorConfig.from_env(env).sprite_env)
-    minds = sprites_minds(settings, rig.lifecycle, ModelGateway(finder, lambda _: None))
+    minds = sprites_minds(settings, rig.lifecycle, ModelGateway(finder, _ignore), _ignore)
     try:
         return await Live(settings, env, rig, minds, finder, say).run(yes=yes)
     finally:

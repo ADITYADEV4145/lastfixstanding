@@ -172,6 +172,15 @@ async def test_a_busy_provider_is_asked_again_and_each_try_counts(busy: Any, wai
     assert purse.used == 2
 
 
+async def test_each_answer_leaves_a_receipt_and_silence_leaves_none() -> None:
+    end = Endpoint(httpx.ConnectError("gone"), httpx.Response(429, json={}), openai_text())
+    model, seen = end.model(), []
+    model._receipt = lambda status, body: seen.append((status, len(body) > 0))
+    talk = Conversation(model.options, "", [])
+    await model.ask(talk, Purse(5), soon())
+    assert seen == [(429, True), (200, True)]
+
+
 @pytest.mark.parametrize(
     ("answer", "says"),
     [
