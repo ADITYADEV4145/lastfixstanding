@@ -30,11 +30,11 @@ export function Wide({
   const [width, watch] = useWidth(1280);
   const plot = widePlot(run, width, low);
   const words = modeWords[view.spec.mode];
-  const over = run.decided || run.lanes.every((l) => l.testing !== "active" && l.writing !== "active");
   const { across: line } = plot.trunk;
   const checkpoint = view.checkpoint?.checkpoint_id ?? view.spec.checkpoint_id;
   const kept = run.decided ? untouched(view) : null;
   const bottom = plot.lanes.at(-1)?.across ?? 0;
+  const first = plot.lanes.at(-1)?.test.leave ?? 0;
   return (
     <div ref={watch} className="relative" style={{ height: plot.across }} data-lines="wide">
       <Drawing run={run} plot={plot} />
@@ -59,19 +59,18 @@ export function Wide({
         {run.lanes.map((lane, i) => {
           const { across, write, test } = plot.lanes[i] ?? { across: 0, write: { leave: 0, patch: 0 }, test: { leave: 0, ring: 0 } };
           const control = lane.lane.id === "control";
-          const visible = control ? lane.forks.length > 0 || (over && run.planned) : run.planned;
           const size = patchSize(lane);
           return (
-            <li key={lane.lane.id} data-board={lane.lane.id} className={visible ? "" : "invisible"}>
+            <li key={lane.lane.id} data-board={lane.lane.id} className={run.planned ? "" : "invisible"}>
               <Pick
                 id={`write:${lane.lane.id}`}
                 picking={picking}
                 className="group absolute z-10 grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-2 text-left"
-                style={px(plot.tag, across - 14, (control ? test.leave : write.patch) - plot.tag - 20)}
+                style={px(plot.tag, across - 14, control || low ? first - plot.tag - 16 : write.patch - plot.tag - 20)}
               >
                 <LaneTag tag={lane.lane.tag} tone={lane.lane.tone} />
                 <span className={`block ${control ? "" : "mt-6"}`}>
-                  <span className="line-clamp-2 leading-5 font-bold">{lane.lane.title}</span>
+                  <span className={`${low ? "line-clamp-1" : "line-clamp-2"} leading-5 font-bold`}>{lane.lane.title}</span>
                   <span className="block text-note text-dim">{laneNote(lane)}</span>
                 </span>
               </Pick>
@@ -95,7 +94,7 @@ export function Wide({
               {run.stages.map((stage, s) => {
                 const marks = lane.marks.slice(stage.from, stage.from + stage.count);
                 const { ran, passed } = tallyOf(marks);
-                if (ran === 0 && (!over || lane.reach + lane.forks.length === 0)) return null;
+                if (ran === 0 && (!run.over || lane.reach + lane.forks.length === 0)) return null;
                 return (
                   <p
                     key={stage.id}

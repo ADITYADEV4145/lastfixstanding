@@ -4,7 +4,7 @@ import Link from "next/link";
 import { api } from "@/api/client";
 import type { DemoReport, WorkloadCase } from "@/api/types";
 import { useLoad } from "@/hooks/use-load";
-import { formatMoment, plural, shortHash } from "@/lib/format";
+import { formatMoment, lowerFirst, plural, shortHash } from "@/lib/format";
 import { type Lane, lanesOf } from "@/lib/lanes";
 import { brokenBy, headlineCase } from "@/lib/outcomes";
 import { isRehearsal, writerOf } from "@/lib/provenance";
@@ -193,7 +193,7 @@ export function Story({ report }: { report: DemoReport }) {
           </h2>
           <p className="mt-3 max-w-[72ch]">
             After the planned tests come scenarios the plan left out, chosen from what was tested so
-            far. In this one: {describeScenario(broke.workload.params)}
+            far. In this one, {lowerFirst(describeScenario(broke.workload.params))}
           </p>
           <p className="mt-1 text-note text-dim">{scenarioFacts(broke.workload.params)}</p>
           <div className="mt-6">

@@ -2,6 +2,7 @@ import type { ExperimentView } from "@/api/types";
 import { describeObjective } from "@/lib/decision";
 import { formatMoment, formatSeconds, plainText, plural, sentence } from "@/lib/format";
 import { lanesOf } from "@/lib/lanes";
+import { isRehearsal } from "@/lib/provenance";
 import { describeScenario, invariantWords, modeWords, scenarioFacts, spell } from "@/lib/words";
 import { LaneTag } from "../glyphs";
 import { Code, Facts, Heading, Nothing } from "../states";
@@ -11,10 +12,17 @@ export function allowanceOf(view: ExperimentView): string[] {
   const { budget, hypotheses, trials, initial_cases, allowed_paths } = view.spec;
   const list = [
     `Keep up to ${plural(budget?.max_live_sandboxes ?? 3, words.one, words.many)} alive at a time, the saved one included.`,
-    `Let a coding agent write ${plural(hypotheses.length, "fix", "fixes")}, with up to ${formatSeconds(
-      budget?.per_worker_seconds ?? 300,
-    )} for each.`,
-    `Let the agents change only ${allowed_paths.join(", ")}.`,
+    ...(isRehearsal(view)
+      ? [
+          `Use ${plural(hypotheses.length, "fix", "fixes")} prepared in advance. No coding agent runs.`,
+          `Accept changes only in ${allowed_paths.join(", ")}.`,
+        ]
+      : [
+          `Let a coding agent write ${plural(hypotheses.length, "fix", "fixes")}, with up to ${formatSeconds(
+            budget?.per_worker_seconds ?? 300,
+          )} for each.`,
+          `Let the agents change only ${allowed_paths.join(", ")}.`,
+        ]),
     `Run ${plural(initial_cases.length, "planned test")} ${plural(trials, "time")} each on every timeline, then scenarios the plan leaves out, then the held-out tests.`,
     `Stop after ${formatSeconds(budget?.wall_clock_seconds ?? 900)} in total.`,
   ];

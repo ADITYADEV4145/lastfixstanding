@@ -41,7 +41,7 @@ export function Memory() {
         </Nothing>
       )}
       {project && (
-        <form onSubmit={search} className="grid max-w-3xl grid-cols-1 items-end gap-4 sm:grid-cols-[14rem_minmax(0,1fr)_auto]">
+        <form onSubmit={search} className="grid max-w-3xl grid-cols-1 items-end gap-4 sm:grid-cols-[18rem_minmax(0,1fr)_auto]">
           <label className="block min-w-0">
             <span className="mb-1.5 block font-bold">Project</span>
             <select

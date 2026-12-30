@@ -47,7 +47,7 @@ export function Strip({
         tone={lane.lane.tone}
         still={still && to === end}
       />
-      <Marks run={lane} at={marks} across={across} pitch={pitch} size={size} over={run.decided} />
+      <Marks run={lane} at={marks} across={across} pitch={pitch} size={size} over={run.over} />
     </svg>
   );
 }
@@ -97,7 +97,7 @@ export function Rows({ run }: { run: Run }) {
               <p className="relative mt-1 h-5 text-note text-dim">
                 {run.stages.map((stage, i) => {
                   const marks = lane.marks.slice(stage.from, stage.from + stage.count);
-                  if (!run.decided && marks.every((m) => !m.worst)) return null;
+                  if (!run.over && marks.every((m) => !m.worst)) return null;
                   return (
                     <span key={stage.id} className="absolute top-0 whitespace-nowrap" style={{ left: bounds[i] }}>
                       <span className="sr-only">{stage.name}: </span>

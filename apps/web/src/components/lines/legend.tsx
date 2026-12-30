@@ -35,7 +35,7 @@ export function Legend({ run }: { run: Run }) {
       sample(three("fail")),
       marks.some((m) => m.worst === "fail"),
     ],
-    ["Failed after it had broken", sample(three("fail", true)), marks.some((m) => m.late && m.worst === "fail")],
+    ["Failed too, after the line had stopped", sample(three("fail", true)), marks.some((m) => m.late && m.worst === "fail")],
     [
       "Could not run",
       sample(three("infra_error")),
@@ -43,8 +43,8 @@ export function Legend({ run }: { run: Run }) {
     ],
     [
       "Not run",
-      <path key="n" d="M10.5 11.5h3" stroke="var(--color-edge)" strokeWidth="1.5" />,
-      run.decided && marks.some((m) => m.worst === null),
+      <path key="n" d="M8 11.5h8" stroke="var(--color-edge)" strokeWidth="1.5" />,
+      run.over && run.lanes.some((l) => l.reach + l.forks.length > 0 && l.marks.some((m) => !m.worst)),
     ],
   ];
   const used = keys.filter(([, , on]) => on);

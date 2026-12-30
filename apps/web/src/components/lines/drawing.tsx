@@ -63,7 +63,6 @@ function Patch({ at, across, refused, turned }: { at: number; across: number; re
 export function Drawing({ run, plot, upright = false }: { run: Run; plot: Plot; upright?: boolean }) {
   const { trunk } = plot;
   const [width, height] = upright ? [plot.across, plot.along] : [plot.along, plot.across];
-  const over = run.decided || run.lanes.every((l) => l.testing !== "active" && l.writing !== "active");
   const lowest = (test: (l: LaneRun) => boolean) =>
     plot.lanes[run.lanes.findLastIndex(test)]?.across ?? trunk.across;
   const ringAt = (bound: number) => bound - 12.5;
@@ -136,7 +135,7 @@ export function Drawing({ run, plot, upright = false }: { run: Run; plot: Plot; 
           const { leave, patch } = spot.write;
           const path = branchPath(trunk.across, leave, spot.across, patch);
           const done = lane.writing === "done" || lane.writing === "refused";
-          const to = done ? patch : patch - 40;
+          const to = done ? patch : patch - (upright ? 6 : 40);
           return (
             <g key={lane.lane.id}>
               <Line d={path.d} halo={path.clear} length={path.length} shown={path.until(to)} tone={lane.lane.tone} />
@@ -176,7 +175,7 @@ export function Drawing({ run, plot, upright = false }: { run: Run; plot: Plot; 
                 shown={path.until(head)}
                 tone={lane.lane.tone}
               />
-              <Marks run={lane} at={plot.marks} across={spot.across} pitch={plot.pitch} over={over} />
+              <Marks run={lane} at={plot.marks} across={spot.across} pitch={plot.pitch} over={run.over} />
               {rings.map((at, n) => {
                 return (
                   <circle

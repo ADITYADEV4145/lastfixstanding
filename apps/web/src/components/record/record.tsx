@@ -27,7 +27,7 @@ export const titleOf = (view: ExperimentView) => {
 
 /** What the bug is called, and what became of the experiment. */
 export const RecordTitle = ({ view, state = true }: { view: ExperimentView; state?: boolean }) => (
-  <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-8">
+  <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-8 gap-y-1">
     <h1 className="figure text-head-m">{titleOf(view)}</h1>
     {state && <p className="text-note text-dim">{experimentStateWords[view.state]}</p>}
   </div>

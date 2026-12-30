@@ -46,7 +46,7 @@ export function SpeedChart({
       </figcaption>
       <ul className="space-y-5">
         {scale.rows.map((row) => (
-          <li key={row.lane.id} className="grid grid-cols-[2rem_minmax(0,1fr)] gap-x-4">
+          <li key={row.lane.id} className="grid grid-cols-[2rem_minmax(0,1fr)] gap-x-4 pr-3">
             <LaneTag tag={row.lane.tag} tone={row.lane.tone} size="lg" />
             <div className="min-w-0">
               <p className="mb-1.5 flex flex-wrap justify-between gap-x-4 text-note">
@@ -98,7 +98,7 @@ export function SpeedChart({
           </li>
         ))}
       </ul>
-      <div className="mt-2 grid grid-cols-[2rem_minmax(0,1fr)] gap-x-4" aria-hidden="true">
+      <div className="mt-2 grid grid-cols-[2rem_minmax(0,1fr)] gap-x-4 pr-3" aria-hidden="true">
         <span />
         <div className="relative h-5 text-note text-dim tabular-nums">
           {scale.ticks.map((tick, i) => (

@@ -86,6 +86,8 @@ export function MarkShape({
   const bar = (size - gap * (trials.length - 1)) / trials.length;
   const wide = Math.max(3, Math.min(pitch > 14 ? pitch - 5 : pitch * 0.8, size + 1));
   const top = across - size / 2;
+  // Blocks side by side leave no room for the line. With more room it comes back between them.
+  const back = pitch > 30 ? wide + 8 : pitch;
   const color = late ? "var(--color-edge)" : toneColor[tone];
   if (worst === "pass" && trials.every((t) => t === "pass"))
     return (
@@ -96,7 +98,8 @@ export function MarkShape({
     );
   const cell = (verdict: Verdict | null, i: number) => {
     const y = top + i * (bar + gap);
-    if (verdict === null) return null;
+    if (verdict === null)
+      return <path key={i} d={`M${at - 3} ${y + bar / 2}h6`} stroke="var(--color-edge)" strokeWidth="1" opacity="0.6" />;
     if (verdict === "pass")
       return <rect key={i} className="settle" x={at - 1.5} y={y} width="3" height={bar} fill={color} />;
     const box = { x: at - wide / 2, y, width: wide, height: bar };
@@ -119,7 +122,7 @@ export function MarkShape({
   };
   return (
     <g>
-      <rect x={at - pitch / 2} y={top - 1} width={pitch} height={size + 2} fill="var(--color-ink)" />
+      <rect x={at - back / 2} y={top - 1} width={back} height={size + 2} fill="var(--color-ink)" />
       {trials.map(cell)}
     </g>
   );

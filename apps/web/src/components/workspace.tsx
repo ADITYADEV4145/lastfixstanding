@@ -407,7 +407,7 @@ export function Workspace() {
             <h1 id="experiments" className="figure text-head-l">
               Experiments
             </h1>
-            <a href="#new" className="button">
+            <a href="#new" className="button whitespace-nowrap">
               Start with a bug
             </a>
           </div>

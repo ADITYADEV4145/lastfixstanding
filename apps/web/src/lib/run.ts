@@ -8,7 +8,7 @@ import type {
   Verdict,
   WorkloadCase,
 } from "@/api/types";
-import { sentence } from "./format";
+import { sentence, timesEach } from "./format";
 import { type Lane, lanesOf } from "./lanes";
 import { caseName, isTerminal } from "./words";
 
@@ -108,6 +108,8 @@ export interface Run {
   planned: boolean;
   saved: boolean;
   decided: boolean;
+  /** Nothing more will come. */
+  over: boolean;
   results: CaseResult[];
 }
 
@@ -148,6 +150,7 @@ export function runOf(
   const has = (type: ForkcastEvent["type"], id?: string) =>
     shown.some((e) => e.type === type && (id === undefined || e.candidate_id === id));
   const columns = columnsOf(comparison?.cases ?? view.spec.initial_cases, events);
+  const groups = stagesOf(columns);
   const indexOf = new Map(columns.map((c, i) => [c.workload.case_id, i]));
   const arrived = new Set(shown.filter(isResult).map((e) => e.data?.result_id));
   const all = comparison?.results ?? [];
@@ -168,8 +171,15 @@ export function runOf(
     const made = shown
       .filter((e) => e.type === "sprite.forked" && e.candidate_id === lane.id && roles.includes(String(e.data?.role)))
       .map((e) => {
-        const next = events.find((r) => r.seq > e.seq && isResult(r) && r.candidate_id === lane.id);
-        return { name: String(e.data?.sandbox_name ?? ""), before: indexOf.get(String(next?.data?.case_id)) ?? -1 };
+        const own = events.filter((r) => isResult(r) && r.candidate_id === lane.id);
+        const at = (r: ForkcastEvent) => indexOf.get(String(r.data?.case_id)) ?? -1;
+        const next = own.find((r) => r.seq > e.seq);
+        const index = next ? at(next) : -1;
+        // Lanes may take the tests of a group in another order, so a fork made for the group
+        // stands before all of it.
+        const group = groups.find((s) => index >= s.from && index < s.from + s.count);
+        const begun = group && own.some((r) => r.seq < e.seq && at(r) >= group.from && at(r) < group.from + group.count);
+        return { name: String(e.data?.sandbox_name ?? ""), before: group && !begun ? group.from : index };
       });
     const known = [lane.worker, ...lane.evaluations].filter((t) => t && roles.includes(t.role));
     // Without its events, a page still knows the last fork of each timeline.
@@ -247,13 +257,14 @@ export function runOf(
 
   return {
     columns,
-    stages: stagesOf(columns),
+    stages: groups,
     lanes,
     planned: whole ? view.spec.hypotheses.length > 0 : has("plan.ready"),
     saved: whole
       ? Boolean(view.checkpoint ?? view.spec.checkpoint_id)
       : has("checkpoint.created") || has("template.ready"),
     decided,
+    over,
     results,
   };
 }
@@ -294,11 +305,10 @@ function outcomeOf(
     const recommended = decision.recommended_candidate === lane.id;
     const tied = (decision.tied_candidates ?? []).includes(lane.id);
     if (recommended || tied || summary?.qualified) {
-      const trials = view.spec.trials ?? 3;
       return {
         tone: "pass",
         title: recommended ? "Recommended" : tied ? "Tied" : "Qualified",
-        detail: `Passed all ${ran}, ${trials === 1 ? "once" : `${trials} times`} each`,
+        detail: `Passed all ${ran}, ${timesEach(view.spec.trials ?? 3)}`,
       };
     }
   }

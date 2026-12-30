@@ -87,31 +87,31 @@ export function framesOf(report: DemoReport): Frame[] {
         break;
       case "plan.ready":
         show({ id: "plan", chapter: "plan", kind: "plan" });
-        hold = 4000;
+        hold = 3600;
         break;
       case "plan.approved":
         show({ id: "plan", chapter: "plan", kind: "plan" });
-        hold = 1600;
+        hold = 1000;
         break;
       case "template.ready":
         show({ id: "saved", chapter: "saved", kind: "saved" });
-        hold = 900;
+        hold = 600;
         break;
       case "checkpoint.created":
         show({ id: "saved", chapter: "saved", kind: "saved" });
-        hold = 3400;
+        hold = 2600;
         break;
       case "sprite.forked":
         // With few computers allowed at once, later fixes are forked after earlier ones are written.
         if (event.data?.role === "candidate") {
           if (!shown.has("writing")) show({ id: "forks", chapter: "forks", kind: "forks" });
-          hold = shown.has("forks") ? 900 : 1800;
+          hold = shown.has("forks") ? 500 : 1600;
           shown.add("forks");
         }
         break;
       case "worker.started":
         if (!shown.has("writing")) show({ id: "writing", chapter: "patches", kind: "writing" });
-        hold = shown.has("writing") ? 500 : 2600;
+        hold = shown.has("writing") ? 300 : 2200;
         shown.add("writing");
         break;
       case "worker.log":
@@ -120,7 +120,9 @@ export function framesOf(report: DemoReport): Frame[] {
       case "patch.ready":
       case "patch.rejected":
         show({ id: `patch-${candidate}`, chapter: "patches", kind: "patch", candidateId: candidate });
-        hold = 3200;
+        // The first one shows what a patch is. The others only have to be seen.
+        hold = shown.has("patch") ? 2400 : 3200;
+        shown.add("patch");
         break;
       case "evaluation.case.completed": {
         const origin = originOf(event);

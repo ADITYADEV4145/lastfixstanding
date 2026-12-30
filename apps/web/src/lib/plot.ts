@@ -39,7 +39,7 @@ export function spreadColumns(columns: Column[], from: number, pitch: number, ga
   return { marks, bounds, end: at };
 }
 
-export const WIDE = { frame: 44, trunk: 22.5, label: 36, outcome: 188 };
+export const WIDE = { frame: 44, trunk: 22.5, label: 36, outcome: 188, outcomeLow: 264 };
 
 export function widePlot(run: Run, width: number, low: boolean): Plot & { label: number; outcome: number; tag: number } {
   const n = run.lanes.length;
@@ -48,7 +48,7 @@ export function widePlot(run: Run, width: number, low: boolean): Plot & { label:
   const row = low ? 68 : wordy ? 98 : 80;
   const count = run.columns.length;
   const gaps = Math.max(0, run.stages.length - 1);
-  const outcome = width - WIDE.outcome;
+  const outcome = width - (low && width > 1200 ? WIDE.outcomeLow : WIDE.outcome);
   const branch = 176.5;
   const tag = branch + Math.max(1, fixes) * 8 + 8;
   const label = tag + WIDE.label;

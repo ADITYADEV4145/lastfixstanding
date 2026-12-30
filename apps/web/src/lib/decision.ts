@@ -7,7 +7,7 @@ import type {
   MetricValue,
   Objective,
 } from "@/api/types";
-import { joinWords } from "./format";
+import { joinWords, timesEach } from "./format";
 import { lanesOf } from "./lanes";
 import { failuresOf, withNames } from "./names";
 import { metricWords } from "./words";
@@ -32,7 +32,7 @@ export function explain(view: ExperimentView, comparison: ComparisonView | null)
   if (decision.outcome === "recommended")
     for (const { tag } of passed)
       lines.push(
-        `Fix ${tag} passed all ${comparison.cases.length} tests, ${view.spec.trials ?? 3} times each.`,
+        `Fix ${tag} passed all ${comparison.cases.length} tests, ${timesEach(view.spec.trials ?? 3)}.`,
       );
   if (decision.outcome === "tie")
     lines.push(

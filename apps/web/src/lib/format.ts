@@ -83,9 +83,17 @@ export function joinWords(items: string[]): string {
 
 export const sentence = (text: string) => (text ? `${text[0]?.toUpperCase()}${text.slice(1)}` : text);
 
+export const timesEach = (n: number) => `${n === 1 ? "once" : n === 2 ? "twice" : `${n} times`} each`;
+
+export const lowerFirst = (text: string) => (text ? `${text[0]?.toLowerCase()}${text.slice(1)}` : text);
+
 /** Issues are written in Markdown. This drops the marks and keeps every word. */
 export const plainText = (markdown: string) =>
-  markdown.replace(/\*\*(.+?)\*\*/g, "$1").replace(/^#{1,6}\s+/gm, "");
+  markdown
+    .replace(/\*\*(.+?)\*\*/g, "$1")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/`([^`\n]+)`/g, "$1")
+    .replace(/^[-*] /gm, "\u2022 ");
 
 /** Whole sentences from the start of a text, as many as fit. Never a cut one, unless it is the first. */
 export function opening(text: string, most: number): string {
