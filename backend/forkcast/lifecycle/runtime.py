@@ -8,96 +8,92 @@ import tempfile
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 import httpx
 
 from ..contracts.interfaces import ExecResult, LifecycleError
 from ..contracts.models import ExecutionMode, SandboxRef, StoreState
+from ..evaluation.assets import HarnessAssets
+from ..evaluation.errors import ApplicationStartError, InfrastructureError
+from ..evaluation.runtime import read_store, verify_clean_store
+from ..evaluation.trial import direct_client
 from ..security.redact import redact
+from . import trialkit
+from .names import HUB
+from .network import AUTHORISER_PORT, app_service, authoriser_url, service_url
 from .sprites import SpritesLifecycle
-from .template import SUBTREE
+from .template import SUBTREE, source_digest
 
-READY_LINE = "Application startup complete"
 APP_MARKER = "FORKCAST_APP"
 MAX_DATABASE = 5_000_000
-
-# Reads the trial's database files, not the application's opinion of them.
-_PACK = """
-cd -- "$1" || exit 1
-set -- lastdrop.db
-for extra in lastdrop.db-wal lastdrop.db-journal; do [ -f "$extra" ] && set -- "$@" "$extra"; done
-exec tar -cf - -- "$@"
-"""
+_KIT = Path(trialkit.__file__).read_text()
 _LAUNCH = 'log=$1; shift; exec "$@" >"$log" 2>&1'
-_WAIT_READY = """
-turns=0
-while [ $turns -lt "$3" ]; do
-  [ "$(grep -c -- "$4" "$1" 2>/dev/null)" -ge "$2" ] 2>/dev/null && exit 0
-  sleep 0.1
-  turns=$((turns + 1))
-done
-exit 1
-"""
-
-
-class ApplicationStartError(LifecycleError):
-    """The patched application did not build or did not become healthy."""
-
-    code = "application_start"
 
 
 @dataclass(frozen=True, slots=True)
 class RuntimeSettings:
-    service: str = "lastdrop"
-    port: int = 8000
+    lanes: int = 1
     # The service proxy may not reach a loopback listener. Grants decide who can connect.
     bind_host: str = "0.0.0.0"  # noqa: S104
+    # The Sprite's own interpreter. The application's could have been changed by the patch.
+    python: str = "python3"
     start_timeout_s: float = 30.0
     lifetime_s: float = 570.0
-    # Raised classes, so the evaluator can keep telling a broken patch from broken machinery.
+    service: Callable[[int], tuple[str, int]] = app_service
     application_error: type[Exception] = ApplicationStartError
-    infrastructure_error: type[Exception] = LifecycleError
+    infrastructure_error: type[Exception] = InfrastructureError
 
 
 StoreReader = Callable[[Path, int], StoreState]
+TreeDigest = Callable[[SandboxRef], Awaitable[str]]
+HttpFactory = Callable[[str], httpx.AsyncClient]
 
 
 class SpritesRuntimeFactory:
     """Runs the patched application in its evaluation fork. Not yet exercised on Fly.io.
 
-    `read_store` parses a database copy on the controller. The charges stay with the evaluator,
-    which owns the authoriser's ledger.
+    The charges stay with the evaluator, which owns the authoriser's ledger.
     """
 
     def __init__(
         self,
         lifecycle: SpritesLifecycle,
         *,
-        read_store: StoreReader,
-        tree_digest: Callable[[SandboxRef], Awaitable[str]],
+        assets: HarnessAssets | None = None,
+        read_store: StoreReader | None = None,
+        tree_digest: TreeDigest | None = None,
         settings: RuntimeSettings | None = None,
-        http: Callable[[], httpx.AsyncClient] | None = None,
+        http: HttpFactory | None = None,
     ) -> None:
-        self._lifecycle = lifecycle
-        self._read_store = read_store
-        self._tree_digest = tree_digest
-        self._settings = settings or RuntimeSettings()
-        self._http = http or (lambda: httpx.AsyncClient(timeout=5, trust_env=False))
+        self.lifecycle = lifecycle
+        self.settings = settings or RuntimeSettings()
+        self.fixture = (assets or HarnessAssets()).fixture()
+        self.read_store = read_store or self._read
+        self.tree_digest = tree_digest or partial(
+            source_digest, lifecycle, python=self.settings.python
+        )
+        self.http = http or direct_client
+        self._busy: set[tuple[str, int]] = set()
+
+    def _read(self, path: Path, stock: int) -> StoreState:
+        return read_store(path, self.fixture, stock)
 
     async def open(self, sandbox: SandboxRef, authoriser_url: str) -> SpritesRuntime:
         """`authoriser_url` has to be an address the fork can reach, see `hub_service_url`."""
         if sandbox.mode is not ExecutionMode.SPRITES:
-            raise self._settings.infrastructure_error("this runtime only opens Sprites")
-        return SpritesRuntime(
-            self._lifecycle,
-            sandbox,
-            authoriser_url,
-            await self._tree_digest(sandbox),
-            self._read_store,
-            self._settings,
-            self._http,
-        )
+            raise self.settings.infrastructure_error("this runtime only opens Sprites")
+        digest = await self.tree_digest(sandbox)
+        lanes = range(self.settings.lanes)
+        lane = next((n for n in lanes if (sandbox.name, n) not in self._busy), None)
+        if lane is None:
+            raise self.settings.infrastructure_error(f"all {len(lanes)} lanes are in use")
+        self._busy.add((sandbox.name, lane))
+        return SpritesRuntime(self, sandbox, authoriser_url, digest, lane)
+
+    def release(self, sandbox: SandboxRef, lane: int) -> None:
+        self._busy.discard((sandbox.name, lane))
 
 
 class SpritesRuntime:
@@ -105,55 +101,47 @@ class SpritesRuntime:
 
     def __init__(
         self,
-        lifecycle: SpritesLifecycle,
+        owner: SpritesRuntimeFactory,
         sandbox: SandboxRef,
         authoriser_url: str,
         source_tree_sha256: str,
-        read_store: StoreReader,
-        settings: RuntimeSettings,
-        http: Callable[[], httpx.AsyncClient],
+        lane: int,
     ) -> None:
-        self._lifecycle = lifecycle
+        self._owner = owner
+        self._lifecycle = owner.lifecycle
+        self._settings = owner.settings
         self._ref = sandbox
         self._authoriser_url = authoriser_url
-        self._read_store = read_store
-        self._settings = settings
-        self._http = http
+        self._lane = lane
+        service, self._port = self._settings.service(lane)
         self._app = f"{sandbox.workdir}/{SUBTREE}"
         self._python = f"{self._app}/.venv/bin/python"
-        self._run_dir = f"{sandbox.workdir.rsplit('/', 1)[0]}/trials"
-        self._trial = ""
+        self._folder = f"{sandbox.workdir.rsplit('/', 1)[0]}/trials/{secrets.token_hex(6)}"
+        self._database = ""
         self._stock = 0
         self._workers = 1
         self._marker = ""
         self._server: asyncio.Task[ExecResult] | None = None
         self.source_tree_sha256 = source_tree_sha256
-        self.base_url = service_url(settings.service, sandbox.name)
+        self.base_url = service_url(service, sandbox.name)
 
     async def start(self, *, initial_stock: int, server_workers: int) -> None:
         await self.stop()
         self._stock, self._workers = initial_stock, server_workers
-        self._trial = f"{self._run_dir}/{secrets.token_hex(6)}"
-        await self._helper(["mkdir", "-p", self._trial], "make the trial folder")
-        seeded = await self._lifecycle.exec(
-            self._ref,
-            [self._python, "-m", "app.initdb", "--stock", str(initial_stock)],
-            cwd=self._app,
-            env=self._env(),
-            timeout_s=self._settings.start_timeout_s,
+        clean = f"{self._folder}/clean-{initial_stock}/lastdrop.db"
+        self._database = f"{self._folder}/{secrets.token_hex(6)}/lastdrop.db"
+        prepared, self.source_tree_sha256 = await asyncio.gather(
+            self._kit("prepare", clean, self._database, self._python, str(initial_stock)),
+            self._owner.tree_digest(self._ref),
         )
-        database = await self._lifecycle.exec(self._ref, ["test", "-f", self._env()["LASTDROP_DB"]])
-        if seeded.exit_code != 0 or database.exit_code != 0:
-            tail = redact(seeded.stderr.decode(errors="replace").strip(), 400)
+        if prepared.exit_code == 3:
+            tail = redact(prepared.stderr.decode(errors="replace").strip(), 400)
             raise self._settings.application_error(f"the shop could not be seeded: {tail}")
-        packed = await self._pack()
+        packed = self._checked(prepared, "prepare the store")
         try:
-            state = await asyncio.to_thread(self._parse, packed)
-        except Exception as error:
-            detail = f"the seeded shop is unusable: {error}"
-            raise self._settings.application_error(detail) from error
-        if state.stock != initial_stock or state.orders:
-            raise self._settings.application_error("the seeded shop is not the approved one")
+            await asyncio.to_thread(self._verify, packed)
+        except ApplicationStartError as error:
+            raise self._settings.application_error(str(error)) from error
         await self._launch()
 
     async def kill_and_restart(self) -> None:
@@ -163,30 +151,26 @@ class SpritesRuntime:
         await self._launch()
 
     async def read_state(self) -> StoreState:
-        return await asyncio.to_thread(self._parse, await self._pack())
-
-    async def _pack(self) -> bytes:
-        """Two equal copies in a row mean that nothing was written in between."""
-        previous = b""
-        for _ in range(6):
-            packed = await self._helper(["sh", "-c", _PACK, "sh", self._trial], "copy the store")
-            if packed == previous:
-                return packed
-            previous = packed
-        raise self._settings.infrastructure_error("the store kept changing while it was copied")
+        """Read from the database files, not from the application's account of them."""
+        packed = self._checked(await self._kit("copy", self._database), "copy the store")
+        return await asyncio.to_thread(self._parse, packed)
 
     async def stop(self) -> None:
         if self._server is not None:
             await self._kill()
 
+    async def close(self) -> None:
+        try:
+            await self.stop()
+        finally:
+            self._owner.release(self._ref, self._lane)
+
     async def _launch(self) -> None:
         self._marker = f"{APP_MARKER}={secrets.token_hex(12)}"
-        log = f"{self._trial}/server.log"
-        await self._helper(["rm", "-f", log], "clear the log")
-        argv = [self._python, "-m", "uvicorn", "app.main:app", "--host", self._settings.bind_host]
-        argv += ["--port", str(self._settings.port), "--workers", str(self._workers)]
-        argv += ["--no-access-log"]
         key, value = self._marker.split("=")
+        log = f"{self._database.rsplit('/', 1)[0]}/{value}.log"
+        argv = [self._python, "-m", "uvicorn", "app.main:app", "--host", self._settings.bind_host]
+        argv += ["--port", str(self._port), "--workers", str(self._workers), "--no-access-log"]
         # The open exec also keeps the Sprite awake for as long as the trial runs.
         self._server = asyncio.create_task(
             self._lifecycle.exec(
@@ -205,14 +189,8 @@ class SpritesRuntime:
 
     async def _wait_healthy(self, server: asyncio.Task[ExecResult], log: str) -> None:
         limit = self._settings.start_timeout_s
-        turns = str(int(limit * 10))
-        waiting = asyncio.create_task(
-            self._lifecycle.exec(
-                self._ref,
-                ["sh", "-c", _WAIT_READY, "sh", log, str(self._workers), turns, READY_LINE],
-                timeout_s=limit + 10,
-            )
-        )
+        arguments = (log, str(self._workers), str(self._port), self._marker, str(limit))
+        waiting = asyncio.create_task(self._kit("ready", *arguments, timeout_s=limit + 10))
         try:
             await asyncio.wait({waiting, server}, return_when=asyncio.FIRST_COMPLETED)
         finally:
@@ -221,15 +199,25 @@ class SpritesRuntime:
                 await asyncio.wait({waiting})
         if server.done():
             server.result()
-        if server.done() or waiting.result().exit_code != 0:
-            tail = await self._lifecycle.exec(self._ref, ["tail", "-c", "2000", log])
-            detail = redact(tail.stdout.decode(errors="replace").strip(), 400)
+        code = 0 if waiting.cancelled() else waiting.result().exit_code
+        tail = b""
+        if server.done() or code != 0:
+            tail = (await self._lifecycle.exec(self._ref, ["tail", "-c", "2000", log])).stdout
+        if code == 5 or b"address already in use" in tail.lower():
+            raise self._settings.infrastructure_error(f"another program holds port {self._port}")
+        if code == 6:
+            raise self._settings.infrastructure_error("the application's port cannot be checked")
+        if server.done() or code != 0:
+            detail = redact(tail.decode(errors="replace").strip(), 400)
             raise self._settings.application_error(f"the application did not start: {detail}")
+        await self._reach(limit)
+
+    async def _reach(self, limit: float) -> None:
         deadline = time.monotonic() + limit
-        async with self._http() as client:
+        async with self._owner.http(self.base_url) as client:
             while time.monotonic() < deadline:
                 try:
-                    if (await client.get(f"{self.base_url}/health")).status_code == 200:
+                    if (await client.get("/health", timeout=5)).status_code == 200:
                         return
                 except httpx.HTTPError:
                     pass
@@ -250,47 +238,57 @@ class SpritesRuntime:
         if not gone:
             raise self._settings.infrastructure_error("the application could not be killed")
 
-    async def _helper(self, argv: list[str], what: str) -> bytes:
-        done = await self._lifecycle.exec(
-            self._ref, argv, timeout_s=30, max_output_bytes=MAX_DATABASE
+    async def _kit(self, *arguments: str, timeout_s: float = 45) -> ExecResult:
+        return await self._lifecycle.exec(
+            self._ref,
+            [self._settings.python, "-I", "-c", _KIT, *arguments],
+            cwd=self._app,
+            env=self._env(),
+            timeout_s=timeout_s,
+            max_output_bytes=MAX_DATABASE,
         )
+
+    def _checked(self, done: ExecResult, what: str) -> bytes:
         if done.exit_code != 0 or done.truncated:
             detail = redact(done.stderr.decode(errors="replace").strip(), 300)
-            raise self._settings.infrastructure_error(f"could not {what}: {detail}")
+            text = f"could not {what} (exit {done.exit_code}): {detail}"
+            raise self._settings.infrastructure_error(text)
         return done.stdout
+
+    def _verify(self, packed: bytes) -> None:
+        with tempfile.TemporaryDirectory(prefix="forkcast-store-") as scratch:
+            verify_clean_store(self._unpack(packed, scratch), self._owner.fixture, self._stock)
 
     def _parse(self, packed: bytes) -> StoreState:
         with tempfile.TemporaryDirectory(prefix="forkcast-store-") as scratch:
-            with tarfile.open(fileobj=io.BytesIO(packed)) as tar:
-                for member in tar:
-                    source = tar.extractfile(member) if member.isreg() else None
-                    if source is None or not member.name.startswith("lastdrop.db"):
-                        raise self._settings.infrastructure_error("the copy holds a strange entry")
-                    Path(scratch, Path(member.name).name).write_bytes(source.read())
-            return self._read_store(Path(scratch, "lastdrop.db"), self._stock)
+            return self._owner.read_store(self._unpack(packed, scratch), self._stock)
+
+    def _unpack(self, packed: bytes, scratch: str) -> Path:
+        with tarfile.open(fileobj=io.BytesIO(packed)) as tar:
+            for member in tar:
+                source = tar.extractfile(member) if member.isreg() else None
+                if source is None or not member.name.startswith("lastdrop.db"):
+                    raise self._settings.infrastructure_error("the copy holds a strange entry")
+                Path(scratch, Path(member.name).name).write_bytes(source.read())
+        return Path(scratch, "lastdrop.db")
 
     def _env(self) -> dict[str, str]:
         return {
-            "LASTDROP_DB": f"{self._trial}/lastdrop.db",
+            "LASTDROP_DB": self._database,
             "LASTDROP_AUTHORISER_URL": self._authoriser_url,
             "LASTDROP_AUTHORISER_TIMEOUT_MS": "2000",
             "PYTHONDONTWRITEBYTECODE": "1",
         }
 
 
-def service_url(service: str, sprite: str) -> str:
-    """The documented address of an HTTP service on another Sprite. It only works with a grant."""
-    return f"http://{service}--{sprite}.sprite.internal"
-
-
 def hub_service_url(
-    hub: str = "forkcast-hub", *, port: int = 9100, service: str = "authoriser"
+    hub: str = HUB, *, port: int = AUTHORISER_PORT
 ) -> Callable[[SandboxRef, int], Awaitable[str]]:
     """Gives the evaluator the address at which a fork can reach its authoriser."""
 
     async def address(_: SandboxRef, listening: int) -> str:
         if listening != port:
             raise LifecycleError(f"the authoriser has to listen on {port}, not {listening}")
-        return service_url(service, hub)
+        return authoriser_url(hub)
 
     return address

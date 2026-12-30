@@ -4,7 +4,8 @@
     uv run python infrastructure/smoke.py          says what it would do
     uv run python infrastructure/smoke.py --yes    does it, for a few cents of credit
 
-It removes only the Sprites it created. The receipt on stdout holds ids and results, no secrets.
+It removes only the Sprites it created. The receipt on stdout holds ids, results and how long each
+kind of call took, no secrets. The times go into the estimate in docs/SPRITES_RUNBOOK.md.
 """
 
 from __future__ import annotations
@@ -17,7 +18,9 @@ import secrets
 import sys
 import tempfile
 import time
+from collections.abc import Awaitable
 from pathlib import Path
+from statistics import median
 from typing import Any
 
 from forkcast.contracts.models import CheckpointRef, SandboxRef
@@ -35,11 +38,12 @@ class Smoke:
         self._limit = plan_limit
         self._experiment = f"exp_smoke{secrets.token_hex(4)}"
         self._started = time.monotonic()
+        self._times: dict[str, list[float]] = {}
         self.receipt: dict[str, Any] = {
             "experiment_id": self._experiment,
             "sprites": [],
             "checks": {},
-            "observed": {},
+            "observed": {"seconds": {}},
         }
 
     async def run(self) -> dict[str, Any]:
@@ -59,13 +63,15 @@ class Smoke:
 
     async def _steps(self, together: bool) -> None:
         life = self._life
-        source = await life.create(name="template", experiment_id=self._experiment, labels=[])
+        source = await self._timed(
+            "create", life.create(name="template", experiment_id=self._experiment, labels=[])
+        )
         self._note(source)
         await life.set_network_policy(source, run_policy())
         await life.put_file(source, SENTINEL, b"original")
         await self._exec_behaviour(source)
         before = await self._digest(source)
-        saved = await life.checkpoint(source, "smoke test")
+        saved = await self._timed("checkpoint", life.checkpoint(source, "smoke test"))
         self.receipt["checkpoint_id"] = saved.checkpoint_id
 
         seen = {}
@@ -75,7 +81,7 @@ class Smoke:
             forks.append(fork)
             seen[name] = await life.get_file(fork, SENTINEL)
             if not together:
-                await life.destroy(fork)
+                await self._timed("destroy", life.destroy(fork))
         if together:
             seen = {f.name[-1]: await life.get_file(f, SENTINEL) for f in forks}
         self._check("forks_differ", seen == {"a": b"changed in a", "b": b"changed in b"})
@@ -86,7 +92,9 @@ class Smoke:
         self._check("source_file", await life.get_file(source, SENTINEL) == b"original")
 
     async def _fork(self, source: SandboxRef, saved: CheckpointRef, name: str) -> SandboxRef:
-        fork = await self._life.fork(source, saved, name=name, role="candidate", labels=[])
+        fork = await self._timed(
+            "fork", self._life.fork(source, saved, name=name, role="candidate", labels=[])
+        )
         self._note(fork)
         self._check(f"fork_{name}_starts_clean", await self._read(fork) == b"original")
         await self._life.put_file(fork, SENTINEL, f"changed in {name}".encode())
@@ -99,6 +107,8 @@ class Smoke:
         return fork
 
     async def _exec_behaviour(self, ref: SandboxRef) -> None:
+        for _ in range(9):
+            await self._timed("exec", self._life.exec(ref, ["true"]))
         where = await self._life.exec(ref, ["pwd"])
         self._check("exec_uses_the_folder", where.stdout.decode().strip() == ref.workdir)
         raw = await self._life.exec(ref, ["printf", r"\377\000"])
@@ -126,6 +136,15 @@ class Smoke:
         self.receipt["observed"]["lifecycle_api_from_a_fork"] = code
         self._check("fork_cannot_list_sprites", not code.startswith("2"))
 
+    async def _timed[T](self, what: str, call: Awaitable[T]) -> T:
+        started = time.monotonic()
+        result = await call
+        self._times.setdefault(what, []).append(time.monotonic() - started)
+        self.receipt["observed"]["seconds"] = {
+            name: round(median(seen), 3) for name, seen in self._times.items()
+        }
+        return result
+
     async def _digest(self, ref: SandboxRef) -> str:
         done = await self._life.exec(ref, ["python3", "-I", "-c", DIGEST, ref.workdir])
         if done.exit_code != 0:
@@ -138,7 +157,7 @@ class Smoke:
     async def _clean(self) -> None:
         owned = await self._life.list_owned(self._experiment)
         for ref in sorted(owned, key=lambda r: r.role == "template"):
-            await self._life.destroy(ref)
+            await self._timed("destroy", self._life.destroy(ref))
         gone = [not await self._life.exists(r) for r in owned]
         self._check("cleaned_up", all(gone))
         self.receipt["left_behind"] = await self._life.unrecorded(self._experiment)

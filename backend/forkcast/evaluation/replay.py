@@ -15,6 +15,8 @@ from .workload import Buyer, Trace
 GAVE_UP: Final = "gave_up"
 NO_ANSWER: Final = "no_answer"
 DISCONNECTED: Final = "disconnected"
+# The report does not say who set the limit, the impatient client of the case or the harness.
+_REPORTED = {GAVE_UP: "timeout", NO_ANSWER: "timeout"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,7 +40,8 @@ class Replay:
     duration_ms: float = 0.0
 
     def status_counts(self) -> dict[str, int]:
-        return dict(sorted(Counter(a.outcome for a in self.answers).items()))
+        counts = Counter(_REPORTED.get(a.outcome, a.outcome) for a in self.answers)
+        return dict(sorted(counts.items()))
 
     def latencies(self) -> list[float]:
         return [a.latency_ms for a in self.answers if a.status is not None]

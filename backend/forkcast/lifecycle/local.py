@@ -255,7 +255,7 @@ class LocalLifecycle:
     def _new_ref(
         self, name: str, experiment_id: str, role: str, labels: Sequence[str]
     ) -> SandboxRef:
-        full = sandbox_name(name, experiment_id)
+        full = sandbox_name(role, experiment_id, name)
         return SandboxRef.model_validate(
             {
                 "name": full,

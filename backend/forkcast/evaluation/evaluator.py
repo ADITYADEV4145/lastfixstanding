@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import inspect
 from collections import deque
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -30,6 +29,7 @@ from .errors import ApplicationStartError, InfrastructureError
 from .invariants import same_verdict, worst
 from .metrics import summarise_latency
 from .patches import DirectorySource, GitSource, SourceProvider, validate_patch
+from .quiet import Quiet
 from .runtime import LocalRuntimeFactory
 from .trial import ClientFactory, Trial, TrialOutcome, plain_client
 from .workload import HarnessTiming, build_trace
@@ -37,8 +37,6 @@ from .workload import HarnessTiming, build_trace
 Item = tuple[WorkloadCase, int]
 
 START_ATTEMPTS = 2
-# The contract requires a digest even when the sandbox never opened and nothing could be hashed.
-NOT_MEASURED = "0" * 64
 
 
 class LastDropEvaluator:
@@ -67,7 +65,12 @@ class LastDropEvaluator:
         self._client_factory = client_factory
         self._lanes = lanes or (2 if isinstance(self._runtimes, LocalRuntimeFactory) else 1)
         self._fixture = self._assets.fixture()
+        self._quiet = Quiet()
         self.version = f"lastdrop-1.0.0+{self._assets.evaluator_digest()[:12]}"
+
+    async def close(self) -> None:
+        """Ends the authoriser. Call it once no evaluation is running."""
+        await self._authoriser.close()
 
     @property
     def fixture_id(self) -> str:
@@ -207,7 +210,7 @@ class _Run:
                         await self._trial(*rest.popleft(), runtime, channel)
                 finally:
                     if runtime is not None:
-                        await _close(runtime)
+                        await runtime.close()
         except ApplicationStartError as exc:
             self._build_error = _short(exc)
         except (InfrastructureError, LifecycleError, OSError) as exc:
@@ -249,7 +252,10 @@ class _Run:
         try:
             await self._start(case, runtime, channel)
             trace = build_trace(case, self._seed(case, number), owner._timing)
-            async with owner._client_factory(runtime) as client:
+            async with (
+                owner._client_factory(runtime) as client,
+                owner._quiet.trial(timed=case.latency_eligible),
+            ):
                 outcome = await Trial(
                     case, trace, runtime, channel, owner._fixture, owner._timing, client
                 ).run()
@@ -314,7 +320,7 @@ class _Run:
             duration_ms=round(replay.duration_ms, 2),
             infrastructure_error=infrastructure,
             evidence=[redact(line, 1_000) for line in outcome.evidence],
-            source_tree_sha256=runtime.source_tree_sha256 if runtime else NOT_MEASURED,
+            source_tree_sha256=runtime.source_tree_sha256 if runtime else None,
             fixture_digest=self._owner.fixture_digest,
             workload_digest=build_trace(case, seed, self._owner._timing).digest,
             evaluator_version=self._owner.version,
@@ -324,13 +330,6 @@ class _Run:
         async with self._reporting:
             self.results.append(result)
             await self._on_result(result)
-
-
-async def _close(runtime: TargetRuntime) -> None:
-    await runtime.stop()
-    close = getattr(runtime, "close", None)
-    if close is not None and inspect.iscoroutinefunction(close):
-        await close()
 
 
 def _short(exc: BaseException) -> str:

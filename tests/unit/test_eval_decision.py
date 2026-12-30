@@ -11,7 +11,7 @@ from forkcast.contracts.models import (
     Verdict,
 )
 from forkcast.evaluation.decision import BUILD_FAILURE
-from forkcast.evaluation.metrics import decode_samples, encode_samples, summarise_latency
+from forkcast.evaluation.metrics import summarise_latency
 
 from tests.unit.test_eval_support import evaluator, full_run, make_patch, make_spec
 
@@ -127,11 +127,77 @@ def test_close_times_tie_and_patch_size_breaks_the_tie() -> None:
     results = control(spec) + full_run(spec, "a", ms=100) + full_run(spec, "b", ms=95)
     made = evaluator().decide(spec, results, patches("a", "b", lines={"a": 5, "b": 50}), [])
     assert made.recommended_candidate == "a"
-    assert "counts as a tie" in made.explanation and "patch_lines" in made.explanation
+    assert "b and a differ by less than the approved 10%" in made.explanation
+    assert "patch_lines, decides for a" in made.explanation
 
     made = evaluator().decide(spec, results, patches("a", "b"), [])
     assert made.outcome is DecisionOutcome.TIE
     assert made.recommended_candidate is None and set(made.tied_candidates) == {"a", "b"}
+
+
+def by_trial(spec: ExperimentSpec, name: str, *times: float, **kwargs: object) -> list[CaseResult]:
+    """Synthetic results whose steady-sale trials take these times."""
+    results = full_run(spec, name, **kwargs)  # type: ignore[arg-type]
+    return [
+        r.model_copy(update={"latency": summarise_latency([times[r.trial - 1]] * 40)})
+        if r.latency
+        else r
+        for r in results
+    ]
+
+
+def test_overlapping_trials_tie_however_far_apart_the_pooled_values_are() -> None:
+    spec = make_spec("a", "b")
+    results = (
+        control(spec) + by_trial(spec, "a", 100, 110, 200) + by_trial(spec, "b", 190, 300, 310)
+    )
+    made = evaluator().decide(spec, results, patches("a", "b", lines={"a": 50, "b": 5}), [])
+    pooled = {c.candidate_id: c.metrics[0].value for c in made.candidates}
+    assert pooled == {"a": 200, "b": 310}
+    assert made.recommended_candidate == "b"
+    assert "The single trials of a and b overlap on p95_latency_ms" in made.explanation
+    assert "(100 to 200 and 190 to 310 ms)" in made.explanation
+    assert "patch_lines, decides for b" in made.explanation
+
+    made = evaluator().decide(spec, results, patches("a", "b"), [])
+    assert made.outcome is DecisionOutcome.TIE and set(made.tied_candidates) == {"a", "b"}
+    assert "so this is a tie" in made.explanation
+
+
+def test_separate_trials_and_a_gap_beyond_the_noise_floor_decide() -> None:
+    spec = make_spec("a", "b")
+    results = (
+        control(spec) + by_trial(spec, "a", 100, 110, 120) + by_trial(spec, "b", 130, 140, 150)
+    )
+    made = evaluator().decide(spec, results, patches("a", "b", lines={"a": 50, "b": 5}), [])
+    assert made.recommended_candidate == "a"
+    assert "a is clearly ahead on p95_latency_ms" in made.explanation
+
+
+def test_a_tie_is_judged_against_the_leader_only() -> None:
+    spec = make_spec("a", "b", "c")
+    results = control(spec) + by_trial(spec, "a", 100, 110, 150)
+    results += by_trial(spec, "b", 140, 200, 230) + by_trial(spec, "c", 220, 300, 310)
+    lines = {"a": 5, "b": 5, "c": 1}
+    made = evaluator().decide(spec, results, patches("a", "b", "c", lines=lines), [])
+    assert set(made.tied_candidates) == {"a", "b"}
+
+
+def test_a_failing_baseline_is_not_a_speed_target() -> None:
+    spec = make_spec("one")
+    results = control(spec, ms=10) + full_run(spec, "one", ms=500)
+    made = evaluator().decide(spec, results, patches("one"), [])
+    assert made.recommended_candidate == "one"
+    assert "so its speed is not a target" in made.explanation
+
+
+def test_a_candidate_within_reach_of_a_passing_baseline_is_not_recommended() -> None:
+    spec = make_spec("a", "b")
+    results = by_trial(spec, "control", 100, 200, 210)
+    results += by_trial(spec, "a", 60, 70, 80) + by_trial(spec, "b", 75, 76, 105)
+    made = evaluator().decide(spec, results, patches("a", "b", lines={"a": 90, "b": 1}), [])
+    assert made.recommended_candidate == "a", "b overlaps the baseline, so it is no improvement"
+    assert "The baseline passes every case too" in made.explanation
 
 
 def test_a_clear_lead_beats_patch_size() -> None:
@@ -153,7 +219,7 @@ def test_the_approved_direction_is_respected() -> None:
 
 def test_unmeasured_primary_metric_is_inconclusive() -> None:
     spec = make_spec("one")
-    bare = [r.model_copy(update={"evidence": []}) for r in full_run(spec, "one")]
+    bare = [r.model_copy(update={"latency": None}) for r in full_run(spec, "one")]
     made = evaluator().decide(spec, control(spec) + bare, patches("one"), [])
     assert made.outcome is DecisionOutcome.INCONCLUSIVE
 
@@ -186,10 +252,11 @@ def test_patch_gates() -> None:
     assert not judge.summarise(spec, "one", results, make_patch(b"")).qualified
     refused = judge.summarise(spec, "one", results, make_patch(b"", accepted=False))
     assert refused.gate_verdict is Verdict.FAIL
-    results[0] = results[0].model_copy(update={"source_tree_sha256": "e" * 64})
-    assert "not the validated patch" in str(
-        judge.summarise(spec, "one", results, good).rejection_reasons
-    )
+    for tree in ("e" * 64, None):
+        results[0] = results[0].model_copy(update={"source_tree_sha256": tree})
+        assert "not the validated patch" in str(
+            judge.summarise(spec, "one", results, good).rejection_reasons
+        )
 
 
 def test_results_of_another_evaluator_do_not_count() -> None:
@@ -222,4 +289,4 @@ def test_percentiles_need_samples() -> None:
     some = summarise_latency([float(i) for i in range(1, 41)])
     assert (some.p50_ms, some.p95_ms, some.low_confidence) == (20.0, 38.0, True)
     assert not summarise_latency([1.0] * 100).low_confidence
-    assert decode_samples(["other", encode_samples([1.25, 30.0])]) == [1.2, 30.0]
+    assert summarise_latency([30.004, 1.25]).values_ms == [30.0, 1.25]

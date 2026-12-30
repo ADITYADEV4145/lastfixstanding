@@ -3,6 +3,7 @@
 # ruff: noqa: ASYNC110, ASYNC240, S603, S607
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import subprocess
@@ -10,7 +11,8 @@ from pathlib import Path
 
 import httpx
 import pytest
-from forkcast.contracts.models import ExecutionMode, SandboxRef, StoreState
+from forkcast.contracts.models import ExecutionMode, SandboxRef
+from forkcast.evaluation import ApplicationStartError, InfrastructureError
 from forkcast.lifecycle import (
     BuiltTemplate,
     LocalLifecycle,
@@ -24,6 +26,7 @@ from forkcast.lifecycle.treehash import tree_digest
 
 from tests.unit.test_lifecycle_support import (
     FakeSprites,
+    LinkedUv,
     alive,
     commit_all,
     make_repo,
@@ -131,24 +134,6 @@ async def test_links_and_changed_plans_are_refused(tmp_path: Path, repo: Path) -
     assert await life.list_owned("exp_00aa") == []
 
 
-def read_store(path: Path, initial_stock: int) -> StoreState:
-    out = subprocess.run(
-        ["python3", "-c", _DUMP, str(path)], capture_output=True, text=True, check=True
-    )
-    stock, orders = json.loads(out.stdout)
-    return StoreState(initial_stock=initial_stock, stock=stock, orders=orders, charges=[])
-
-
-_DUMP = """
-import json, sqlite3, sys
-db = sqlite3.connect(sys.argv[1])
-rows = db.execute("select order_id, request_id, buyer_id, quantity, status from orders").fetchall()
-names = ("order_id", "request_id", "buyer_id", "quantity", "status")
-print(json.dumps([db.execute("select stock from items").fetchone()[0],
-                  [dict(zip(names, r)) for r in rows]]))
-"""
-
-
 async def prepared_on_the_mock(
     fake: FakeSprites, repo: Path, commit: str
 ) -> tuple[RepositoryTemplateBuilder, SandboxRef]:
@@ -160,20 +145,6 @@ async def prepared_on_the_mock(
     return builder, fork
 
 
-class LinkedUv(RepositoryTemplateBuilder):
-    """Uses this machine's uv in place of installing one from PyPI."""
-
-    async def _do(self, ref: SandboxRef, argv, what: str, **kwargs):  # type: ignore[no-untyped-def]
-        if what == "install uv":
-            import shutil
-
-            uv = shutil.which("uv")
-            assert uv is not None
-            target = argv[0].rsplit("/", 1)[0] + "/uv"
-            argv = ["ln", "-s", uv, target]
-        return await super()._do(ref, argv, what, **kwargs)
-
-
 async def test_mocked_sprites_template_closes_the_network_before_the_checkpoint(
     tmp_path: Path, repo: Path
 ) -> None:
@@ -182,12 +153,25 @@ async def test_mocked_sprites_template_closes_the_network_before_the_checkpoint(
     commit = make_repo(repo)
     _, fork = await prepared_on_the_mock(fake, repo, commit)
     calls = [(m, p.rsplit("/", 1)[-1], b) for m, p, b in fake.requests]
-    policies = [b["rules"] for m, p, b in calls if p == "network"]
+    saved = [p for _, p, _ in calls].index("checkpoint")
+    policies = [b["rules"] for _, p, b in calls[:saved] if p == "network"]
     assert policies[0][0] == {"include": "package-registries"}
     assert policies[-1] == [{"domain": "*", "action": "deny"}]
-    order = [p for _, p, _ in calls]
-    assert order.index("checkpoint") > max(i for i, p in enumerate(order) if p == "network")
     assert fork.role == "evaluation"
+
+
+class ToLoopback(httpx.AsyncHTTPTransport):
+    """Stands in for Fly.io's service addresses."""
+
+    def __init__(self, port: int, asked: list[str]) -> None:
+        super().__init__()
+        self._port = port
+        self._asked = asked
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        self._asked.append(request.url.host)
+        request.url = request.url.copy_with(host="127.0.0.1", port=self._port)
+        return await super().handle_async_request(request)
 
 
 async def test_mocked_sprites_runtime_starts_crashes_and_reads_state(
@@ -199,31 +183,26 @@ async def test_mocked_sprites_runtime_starts_crashes_and_reads_state(
     life = builder._lifecycle
     asked: list[str] = []
 
-    class ToLoopback(httpx.AsyncHTTPTransport):
-        async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
-            asked.append(request.url.host)
-            request.url = request.url.copy_with(host="127.0.0.1", port=unused_tcp_port)
-            return await super().handle_async_request(request)
-
-    def http() -> httpx.AsyncClient:
-        return httpx.AsyncClient(transport=ToLoopback())
+    def http(base_url: str) -> httpx.AsyncClient:
+        return httpx.AsyncClient(base_url=base_url, transport=ToLoopback(unused_tcp_port, asked))
 
     async def pid() -> int:
-        async with http() as client:
-            return int((await client.get(f"{runtime.base_url}/pid")).json()["pid"])
+        async with http(runtime.base_url) as client:
+            return int((await client.get("/pid")).json()["pid"])
 
     factory = SpritesRuntimeFactory(
         life,  # type: ignore[arg-type]
-        read_store=read_store,
-        tree_digest=builder.tree_digest,
         settings=RuntimeSettings(
-            port=unused_tcp_port, start_timeout_s=10, infrastructure_error=RuntimeError
+            service=lambda lane: ("lastdrop", unused_tcp_port), start_timeout_s=10
         ),
         http=http,
     )
     address = await hub_service_url()(fork, 9100)
     assert address == "http://authoriser--forkcast-hub.sprite.internal"
     runtime = await factory.open(fork, address)
+    assert runtime.source_tree_sha256 == await builder.tree_digest(fork)
+    with pytest.raises(InfrastructureError, match="lanes are in use"):
+        await factory.open(fork, address)
     await runtime.start(initial_stock=3, server_workers=2)
     assert set(asked) == {f"lastdrop--{fork.name}.sprite.internal"}
     assert (await runtime.read_state()).stock == 3
@@ -236,10 +215,42 @@ async def test_mocked_sprites_runtime_starts_crashes_and_reads_state(
     await runtime.stop()
     with pytest.raises(httpx.ConnectError):
         await pid()
-    with pytest.raises(RuntimeError, match="not running"):
+    with pytest.raises(InfrastructureError, match="not running"):
         await runtime.kill_and_restart()
 
+    # An answer on the port is no proof. Here a stranger gives a perfectly healthy one.
+    asked.clear()
+    stranger = subprocess.Popen(  # noqa: ASYNC220
+        [f"{_app(fake, fork)}/.venv/bin/python", "-m", "uvicorn", "app.main:app"]
+        + ["--host", "127.0.0.1", "--port", str(unused_tcp_port)],
+        cwd=_app(fake, fork),
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        while not await _answers(http(runtime.base_url)):
+            await asyncio.sleep(0.05)
+        asked.clear()
+        with pytest.raises(InfrastructureError, match="another program holds port"):
+            await runtime.start(initial_stock=1, server_workers=1)
+        assert asked == []
+    finally:
+        stranger.kill()
+        stranger.wait()
+
     await life.put_file(fork, "demo/lastdrop/app/broken", b"")
-    with pytest.raises(Exception, match="broken on purpose") as caught:
+    with pytest.raises(ApplicationStartError, match="broken on purpose"):
         await runtime.start(initial_stock=1, server_workers=1)
-    assert getattr(caught.value, "code", "") == "application_start"
+    await runtime.close()
+    await (await factory.open(fork, address)).close()
+
+
+def _app(fake: FakeSprites, fork: SandboxRef) -> Path:
+    return fake.home(fork.name) / "repo/demo/lastdrop"
+
+
+async def _answers(client: httpx.AsyncClient) -> bool:
+    async with client:
+        try:
+            return (await client.get("/health")).status_code == 200
+        except httpx.HTTPError:
+            return False

@@ -75,7 +75,10 @@ async def test_setup_can_be_repeated_and_grants_stay_narrow(
         for g in fake.grants
     }
     assert routes == {
-        "lastdrop": (["forkcast-controller"], ["forkcast-sandbox"]),
+        **{
+            f"lastdrop{lane}": (["forkcast-controller"], ["forkcast-sandbox"])
+            for lane in ("", "-2", "-3", "-4")
+        },
         "authoriser": (["forkcast-sandbox"], ["forkcast-controller"]),
     }
 
@@ -90,23 +93,24 @@ async def test_setup_leaves_a_stranger_with_our_name_alone(fake: FakeSprites) ->
 async def test_teardown_removes_only_our_own(
     fake: FakeSprites, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    fake.add("forkcast-exp-1-template", ["forkcast-sandbox"])
+    fake.add("fcx-tmpl-exp-1", ["forkcast-sandbox"])
     fake.add(HUB, ["forkcast-controller"])
-    fake.add("forkcast-exp-1-a", ["forkcast-sandbox"])
-    fake.add("forkcast-notes", [])
+    fake.add("fcx-cand-exp-1-1", ["forkcast-sandbox"])
+    fake.add("fcx-notes", [])
     fake.add("somebody", ["forkcast-sandbox"])
     fake.grants = [*sprites_admin.grants(False), {"id": "theirs", "service_name": "db"}]
     api = fake.lifecycle().api
 
     await sprites_admin.teardown(api, yes=False, keep_hub=False)
-    assert len(fake.sprites) == 5 and len(fake.grants) == 3
+    assert len(fake.sprites) == 5 and len(fake.grants) == 6
     await sprites_admin.teardown(api, yes=True, keep_hub=True)
-    assert set(fake.sprites) == {HUB, "forkcast-notes", "somebody"} and len(fake.grants) == 3
+    assert set(fake.sprites) == {HUB, "fcx-notes", "somebody"}
+    assert len(fake.grants) == 6
     await sprites_admin.teardown(api, yes=True, keep_hub=False)
-    assert set(fake.sprites) == {"forkcast-notes", "somebody"}
+    assert set(fake.sprites) == {"fcx-notes", "somebody"}
     assert [g["id"] for g in fake.grants] == ["theirs"]
     deleted = [p.rsplit("/", 1)[-1] for m, p, _ in fake.requests if m == "DELETE"]
-    names = [d for d in deleted if d.startswith("forkcast-exp") or d == HUB]
-    assert names == ["forkcast-exp-1-a", "forkcast-exp-1-template", HUB]
+    names = [d for d in deleted if d.startswith("fcx-") or d == HUB]
+    assert names == ["fcx-cand-exp-1-1", "fcx-tmpl-exp-1", HUB]
     await sprites_admin.teardown(api, yes=True, keep_hub=False)
     assert "nothing of Forkcast's" in capsys.readouterr().out

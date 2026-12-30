@@ -13,7 +13,6 @@ from .assets import Fixture
 from .authoriser import AuthoriserChannel, Ledger
 from .errors import ApplicationStartError, StoreContractError
 from .invariants import Observation, check, same_verdict
-from .metrics import encode_samples
 from .replay import Answer, Replay, Replayer, loses_answers
 from .workload import HarnessTiming, Trace
 
@@ -32,14 +31,18 @@ _DRAIN_LIMIT_S = 10
 _POLL_S = 0.02
 
 
-def plain_client(runtime: TargetRuntime) -> httpx.AsyncClient:
+def direct_client(base_url: str) -> httpx.AsyncClient:
     """A new connection for every request, so several workers all get a share of them."""
     return httpx.AsyncClient(
-        base_url=runtime.base_url,
+        base_url=base_url,
         limits=httpx.Limits(max_connections=None, max_keepalive_connections=0),
         trust_env=False,
-        verify=runtime.base_url.startswith("https"),
+        verify=base_url.startswith("https"),
     )
+
+
+def plain_client(runtime: TargetRuntime) -> httpx.AsyncClient:
+    return direct_client(runtime.base_url)
 
 
 @dataclass(slots=True)
@@ -107,9 +110,7 @@ class Trial:
                 else r
                 for r in results
             ]
-        if self._case.latency_eligible:
-            evidence.append(encode_samples(replay.latencies()))
-        return TrialOutcome(results, replay, state, [line for line in evidence if line])
+        return TrialOutcome(results, replay, state, evidence)
 
     def _observe(self, state: StoreState, replay: Replay, problems: Sequence[str]) -> Observation:
         return Observation(

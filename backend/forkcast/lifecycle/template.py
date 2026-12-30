@@ -23,6 +23,7 @@ from ..security.hashing import sha256_bytes
 from ..security.redact import redact
 from . import treehash
 from .errors import TemplateError
+from .network import BUILD_POLICY, run_policy
 from .sprites import SpritesLifecycle
 
 log = logging.getLogger("forkcast.lifecycle")
@@ -30,11 +31,6 @@ log = logging.getLogger("forkcast.lifecycle")
 SUBTREE = "demo/lastdrop"
 UV_VERSION = "0.11.32"
 MAX_ARCHIVE = 8_000_000
-
-BUILD_POLICY: tuple[Mapping[str, Any], ...] = (
-    {"include": "package-registries"},
-    {"include": "source-hosting"},
-)
 
 _SECRET_TEXT = re.compile(
     rb"gh[pousr]_[A-Za-z0-9]{30,}|github_pat_\w{30,}|sk-[A-Za-z0-9_-]{24,}|pcsk_[\w-]{20,}"
@@ -91,12 +87,6 @@ class BuiltTemplate(PreparedTemplate):
     lockfile_digest: str
 
 
-def run_policy(allowed_hosts: Sequence[str] = ()) -> list[dict[str, str]]:
-    """Nothing leaves the sandbox except to the hosts named here."""
-    rules = [{"domain": "*", "action": "deny"}]
-    return rules + [{"domain": host, "action": "allow"} for host in allowed_hosts]
-
-
 def read_subtree(repo: Path, commit: str, subtree: str = SUBTREE) -> bytes:
     """The subtree of one commit as a tar, without history. Uncommitted work never gets in."""
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
@@ -116,6 +106,19 @@ def read_subtree(repo: Path, commit: str, subtree: str = SUBTREE) -> bytes:
 def lockfile_digest(repo: Path, commit: str, subtree: str = SUBTREE) -> str:
     """What `ExperimentSpec.lockfile_digest` has to be for this commit."""
     return sha256_bytes(_git(repo, "show", f"{commit}:{subtree}/uv.lock"))
+
+
+async def source_digest(
+    lifecycle: LifecycleProvider, ref: SandboxRef, *, python: str, subtree: str = SUBTREE
+) -> str:
+    """The evaluator's tree digest of the application, computed where the application is."""
+    argv = [python, "-I", "-c", _TREEHASH, f"{ref.workdir}/{subtree}"]
+    done = await lifecycle.exec(ref, argv, timeout_s=60)
+    digest = done.stdout.decode(errors="replace").strip()
+    if done.exit_code != 0 or not re.fullmatch(r"[0-9a-f]{64}", digest):
+        detail = redact(done.stderr.decode(errors="replace").strip(), 300)
+        raise TemplateError(f"could not digest the source (exit {done.exit_code}): {detail}")
+    return digest
 
 
 class RepositoryTemplateBuilder:
@@ -171,11 +174,7 @@ class RepositoryTemplateBuilder:
             raise
 
     async def tree_digest(self, ref: SandboxRef) -> str:
-        argv = [self._python, "-I", "-c", _TREEHASH, self._app(ref)]
-        digest = (await self._do(ref, argv, "digest the source")).stdout.decode().strip()
-        if not re.fullmatch(r"[0-9a-f]{64}", digest):
-            raise TemplateError("the sandbox returned no digest")
-        return digest
+        return await source_digest(self._lifecycle, ref, python=self._python, subtree=self._subtree)
 
     async def _build(
         self, ref: SandboxRef, spec: ExperimentSpec, archive: bytes, expected: str, lock: str
@@ -257,7 +256,8 @@ class RepositoryTemplateBuilder:
         # Relocatable, because a local fork lives in another folder than its template.
         venv = [uv, "venv", "--quiet", "--relocatable", "--python", self._app_python, ".venv"]
         await self._do(ref, venv, "make the environment", cwd=app, env=env, timeout_s=300)
-        sync = [uv, "sync", "--quiet", "--frozen", "--no-config"]
+        # Every trial starts the application anew and may not write bytecode, so it is made here.
+        sync = [uv, "sync", "--quiet", "--frozen", "--no-config", "--compile-bytecode"]
         await self._do(ref, sync, "install the locked packages", cwd=app, env=env, timeout_s=500)
         await self._do(ref, ["rm", "-rf", cache], "remove the package cache")
 

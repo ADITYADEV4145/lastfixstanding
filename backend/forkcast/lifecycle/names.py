@@ -1,38 +1,67 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 
 from ..contracts.interfaces import LifecycleError
 from ..contracts.models import SandboxRef
 
-PREFIX = "forkcast-"
+HUB = "forkcast-hub"
+PREFIX = "fcx-"
+SHORT: Mapping[str, str] = {
+    "template": "tmpl",
+    "control": "ctrl",
+    "candidate": "cand",
+    "evaluation": "eval",
+}
+MAX_NAME = 63
 
 
 def slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
 
 
-def experiment_prefix(experiment_id: str) -> str:
+def _experiment(experiment_id: str) -> str:
     part = slug(experiment_id)
     if not part:
         raise LifecycleError("the experiment id has no usable characters")
-    return f"{PREFIX}{part}"
+    return part
 
 
-def sandbox_name(name: str, experiment_id: str) -> str:
-    """The project prefix, the experiment, then whatever the caller called it."""
-    prefix = experiment_prefix(experiment_id)
+def experiment_label(experiment_id: str) -> str:
+    return f"forkcast-{_experiment(experiment_id)}"
+
+
+def role_prefix(role: str, experiment_id: str) -> str:
+    return f"{PREFIX}{SHORT[role]}-{_experiment(experiment_id)}"
+
+
+def sandbox_name(role: str, experiment_id: str, name: str = "") -> str:
+    """Role first, so that a connector policy can admit candidates by prefix and nobody else.
+
+    `name` is either the whole name, which then has to carry this role and experiment, or only
+    its last part.
+    """
+    prefix = role_prefix(role, experiment_id)
     wanted = slug(name)
-    if wanted == prefix or wanted.startswith(f"{prefix}-"):
+    if wanted in ("", prefix, slug(role)):
+        full = prefix
+    elif wanted.startswith(f"{prefix}-"):
         full = wanted
+    elif wanted.startswith(PREFIX) or wanted == HUB:
+        raise LifecycleError(f"{wanted} is not a name for a {role} of {experiment_id}")
     else:
-        rest = wanted.removeprefix(PREFIX).removeprefix(slug(experiment_id)).strip("-")
-        full = f"{prefix}-{rest}" if rest else prefix
-    if len(full) > 63:
-        raise LifecycleError(f"the sandbox name is longer than 63 characters: {full}")
+        full = f"{prefix}-{wanted}"
+    if len(full) > MAX_NAME:
+        raise LifecycleError(f"the sandbox name is longer than {MAX_NAME} characters: {full}")
     return full
 
 
 def in_namespace(ref: SandboxRef) -> bool:
-    prefix = experiment_prefix(ref.experiment_id)
-    return ref.name == prefix or ref.name.startswith(f"{prefix}-")
+    return belongs(ref.name, ref.experiment_id, ref.role)
+
+
+def belongs(name: str, experiment_id: str, role: str | None = None) -> bool:
+    roles = [role] if role else list(SHORT)
+    prefixes = [role_prefix(r, experiment_id) for r in roles]
+    return any(name == p or name.startswith(f"{p}-") for p in prefixes)

@@ -22,8 +22,9 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from forkcast.contracts.models import ExecutionMode, ExperimentSpec
+from forkcast.contracts.models import ExecutionMode, ExperimentSpec, SandboxRef
 from forkcast.lifecycle import (
+    RepositoryTemplateBuilder,
     SpritesApi,
     SpritesApiConfig,
     SpritesLifecycle,
@@ -42,7 +43,8 @@ STORE_APP = {
         "db.executescript('CREATE TABLE items(item_id, name, stock, price_cents);'\n"
         "  'CREATE TABLE orders(order_id, item_id, buyer_id, request_id, quantity, status,'\n"
         "  ' created_at);')\n"
-        "db.execute('INSERT INTO items VALUES (?,?,?,?)', ('drop', 'Drop', int(sys.argv[2]), 1))\n"
+        "db.execute('INSERT INTO items VALUES (?,?,?,?)', \n"
+        "  ('last-drop', 'Last Drop Hoodie', int(sys.argv[2]), 4900))\n"
         "db.commit()\n"
     ),
     "app/main.py": "app = None\n",
@@ -77,6 +79,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pass
 
 server = http.server.ThreadingHTTPServer((args.host, args.port), Handler)
+print("Uvicorn running on this port", file=sys.stderr)
 print("Application startup complete.\\n" * args.workers, file=sys.stderr, flush=True)
 server.serve_forever()
 """
@@ -178,6 +181,17 @@ def refusal(status: int, code: str, **headers: str) -> httpx.Response:
     return httpx.Response(status, json=body, headers=headers)
 
 
+class LinkedUv(RepositoryTemplateBuilder):
+    """Uses this machine's uv in place of installing one from PyPI."""
+
+    async def _do(self, ref: SandboxRef, argv: Any, what: str, **kwargs: Any) -> Any:
+        if what == "install uv":
+            uv = shutil.which("uv")
+            assert uv is not None
+            argv = ["ln", "-s", uv, argv[0].rsplit("/", 1)[0] + "/uv"]
+        return await super()._do(ref, argv, what, **kwargs)
+
+
 class FakeSprites:
     def __init__(self, root: Path) -> None:
         self.root = root
@@ -189,6 +203,8 @@ class FakeSprites:
         self.readers: set[asyncio.Task[Any]] = set()
         self.grants: list[dict[str, Any]] = []
         self.count = 0
+        # Addresses that only exist inside Fly.io, and what stands in for them here.
+        self.aliases: dict[str, str] = {}
 
     def plan(self, method: str, path: str, answer: Answer | httpx.Response) -> None:
         """The next matching request gets this answer and never reaches the fake."""
@@ -295,6 +311,8 @@ class FakeSprites:
             if body["id"] not in sprite["checkpoints"]:
                 return refusal(404, "not_found")
             self.add(new, list(sprite["labels"]), self.root / "saved" / body["id"])
+            if "policy" in sprite:
+                self.sprites[new]["policy"] = sprite["policy"]
             return ndjson(
                 {"type": "sprite_status", "status": "booting"},
                 {"type": "fork", "sprite_name": new, "sprite": self.view(new)},
@@ -319,8 +337,12 @@ class FakeSprites:
             process.send_signal(signal.SIGKILL)
 
     async def exec(self, name: str, body: dict[str, Any]) -> httpx.Response:
+        aliases = {**self.aliases, HOME: str(self.home(name))}
+
         def here(text: str) -> str:
-            return text.replace(HOME, str(self.home(name)))
+            for documented, local in aliases.items():
+                text = text.replace(documented, local)
+            return text
 
         folder = here(body.get("dir") or HOME)
         Path(folder).mkdir(parents=True, exist_ok=True)
