@@ -87,13 +87,13 @@ export function Excerpt({ text, most }: { text: string; most?: number }) {
   );
 }
 
-/** Keeps the indentation of a line when it wraps. */
+/** Keeps the indentation of a line when it wraps. At full width, rounding can push it below its sign. */
 function hang(text: string) {
   const deep = text.search(/\S/);
   return deep <= 0 ? (
     text || " "
   ) : (
-    <span className="inline-block w-full indent-0 align-top" style={{ paddingLeft: `${deep}ch` }}>
+    <span className="inline-block w-[calc(100%-1px)] indent-0 align-top" style={{ paddingLeft: `${deep}ch` }}>
       {text.trimStart()}
     </span>
   );
