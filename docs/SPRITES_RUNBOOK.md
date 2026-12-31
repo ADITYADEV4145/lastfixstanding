@@ -236,18 +236,18 @@ Each message names what was being done, the Sprite, Fly.io's own code and the ne
 
 ## Unconfirmed
 
-`doctor --live --yes` settles most of these and prints the answers under the names in the first column. Put them here with the date.
+`doctor --live --yes` settles most of these and prints the answers under the names in the first column. Put them here with the date. The rows marked settled come from the run on December 31, 2026.
 
 | Question | What the code does | Settled by |
 | --- | --- | --- |
-| package registries during the build: do the presets cover PyPI and uv's Python downloads? | `BUILD_POLICY` | step 4 |
-| own checkpoint id: does it come back in the `ID:` line? The SSH guide says yes | Reads the line, then checks the list | step 4 |
-| working folder field: the schema says `dir`, the prose `cwd` | Sends `dir` | step 4 |
+| package registries during the build: do the presets cover PyPI and uv's Python downloads? | `BUILD_POLICY` | Settled on December 31, 2026: It covers PyPI and Python, with GitHub's release host added |
+| own checkpoint id: does it come back in the `ID:` line? The SSH guide says yes | Reads the line, then checks the list | Settled on December 31, 2026: It is kept |
+| working folder field: the schema says `dir`, the prose `cwd` | Sends `dir` | Settled on December 31, 2026: `dir` works |
 | silent commands: does the answer to `POST /exec` survive minutes of silence? | One long read | step 4, only with a program in the candidate. The built-in agent has no long commands |
-| network rules on a fork: do new ones apply in place? The documentation says yes, and that open connections may be cut or the Sprite restarted instead | Assumes so | step 5 |
-| closed rules and Fly.io's own network: does deny-all also block `*.sprite.internal`? | Assumes not. `LASTFIX_INTERNAL_HOSTS` opens hosts for templates and measuring forks | step 6 |
-| services on a fork: does it keep the four of its template? The documentation says yes, they are part of the checkpoint | Assumes so. `LASTFIX_FORK_SERVICES=true` makes them again on each fork | step 7 |
-| service endpoint: does it reach the application? | Listens on `0.0.0.0` | step 7 |
+| network rules on a fork: do new ones apply in place? The documentation says yes, and that open connections may be cut or the Sprite restarted instead | Assumes so | Settled on December 31, 2026: New rules apply without a restart |
+| closed rules and Fly.io's own network: does deny-all also block `*.sprite.internal`? | Assumes not. `LASTFIX_INTERNAL_HOSTS` opens hosts for templates and measuring forks | Settled on December 31, 2026: Services stay reachable |
+| services on a fork: does it keep the four of its template? The documentation says yes, they are part of the checkpoint | Assumes so. `LASTFIX_FORK_SERVICES=true` makes them again on each fork | Settled on December 31, 2026: A fork keeps the ones of its template |
+| service endpoint: does it reach the application? | Listens on `0.0.0.0` | Settled on December 31, 2026: It reaches a listener on `0.0.0.0` |
 | model connector from a candidate: is the lookup possible under closed rules, and is the gateway at `sprite.internal`? | Allows that host only | step 3, with a program in the candidate |
 | Python, `venv`, Git and the coding programs in the image | `python` and `app_python` are parameters of the builder | step 4, `tools` in the receipt |
 | Whether a killed command leaves children | Never relies on it, see above | `infrastructure/smoke.py`, `nothing_left_running` |
