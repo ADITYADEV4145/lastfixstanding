@@ -477,6 +477,14 @@ async def test_what_left_the_shops_environment_ends_with_it(
     assert pid not in running("60")
 
 
+async def test_an_empty_argument_arrives(fake: FakeSprites) -> None:
+    life = fake.lifecycle()
+    ref = await template(life)
+    words = ["", "two words", "", '$HOME `x` "q"', *map(str, range(12)), ""]
+    done = await life.exec(ref, ["printf", "[%s]", *words])
+    assert done.stdout.decode() == "".join(f"[{w}]" for w in words)
+
+
 async def test_a_sandbox_without_its_services_is_removed(fake: FakeSprites) -> None:
     fake.plan("PUT", rf"/sprites/{NAME}/services/lastdrop-2", refusal(403, "forbidden"))
     with pytest.raises(AccessDenied):

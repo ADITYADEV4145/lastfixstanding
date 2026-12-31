@@ -221,7 +221,7 @@ Each message names what was being done, the Sprite, Fly.io's own code and the ne
 | `POST /sprites` with `name`, `labels`, `services`, `config` (`max_cpus`, `max_ram_gb`), 201. 402, 409 and 429 for limits and names | [Create](https://docs.fly.io/sprites/api/2026-12-01/sprites/create-a-sprite.md) |
 | `DELETE /sprites/{name}`, 204, finishes in the background | [Delete](https://docs.fly.io/sprites/api/2026-12-01/sprites/delete-a-sprite.md), [Troubleshooting](https://docs.fly.io/sprites/sprites-2/troubleshooting.md) |
 | `GET /sprites` filters by name prefix only, not by label | [List](https://docs.fly.io/sprites/api/2026-12-01/sprites/list-sprites.md) |
-| `POST .../exec` with `argv`, `dir`, `env`, `user`, `timeout_ms` to 600000. NDJSON ending in `exec` with `exit_status`, or `error` with `exec_timeout`. No stdin | [Run a command](https://docs.fly.io/sprites/api/2026-12-01/exec/run-a-command.md) |
+| `POST .../exec` with `argv`, `dir`, `env`, `user`, `timeout_ms` to 600000. NDJSON ending in `exec` with `exit_status`, or `error` with `exec_timeout`. No stdin. An empty argument is refused with `invalid_argv` | [Run a command](https://docs.fly.io/sprites/api/2026-12-01/exec/run-a-command.md) |
 | `output_encoding: base64`, `stream: false`, 10 MiB of output at most, one `exec` line with base64 `stdout` | [OpenAPI](https://api.sprites.dev/openapi.json?version=2026-12-01), [Getting started](https://docs.fly.io/sprites/sprites-2/getting-started) |
 | 128 arguments of 8192 bytes at most. No read endpoint. Files written by the API belong to root | [SDKs](https://docs.fly.io/sprites/sprites-2/sdks.md) |
 | `PUT .../fs/write?path=&mode=`, 16 MiB, marked deprecated | [Write a file](https://docs.fly.io/sprites/api/2026-12-01/filesystem/write-a-file.md) |

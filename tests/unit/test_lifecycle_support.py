@@ -357,6 +357,9 @@ class FakeSprites:
             process.send_signal(signal.SIGKILL)
 
     async def exec(self, name: str, body: dict[str, Any]) -> httpx.Response:
+        if not all(body["argv"]):
+            return refusal(400, "invalid_argv")
+
         def here(text: str) -> str:
             return self.local(name, text)
 

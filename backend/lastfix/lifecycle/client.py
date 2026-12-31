@@ -239,6 +239,7 @@ class SpritesApi:
         timeout_s: float = 30,
         max_output_bytes: int = 1_048_576,
     ) -> ExecResult:
+        argv = without_empty(argv)
         check_argv(argv)
         if timeout_s > MAX_EXEC_SECONDS:
             raise LifecycleError(f"a Sprite runs a command for {MAX_EXEC_SECONDS} s at most")
@@ -488,6 +489,16 @@ def check_argv(argv: Sequence[str]) -> None:
         raise LifecycleError(
             f"an argument is longer than {MAX_ARGUMENT_BYTES} bytes, send it as stdin or a file"
         )
+
+
+def without_empty(argv: Sequence[str]) -> list[str]:
+    """The same command, written so that no argument is empty. Fly.io answers `invalid_argv` to one."""
+    if all(argv):
+        return list(argv)
+    given = [a for a in argv if a]
+    places = iter(range(1, len(given) + 1))
+    words = [f'"${{{next(places)}}}"' if a else '""' for a in argv]
+    return ["sh", "-c", f"exec {' '.join(words)}", "sh", *given]
 
 
 def _error_fields(body: Any) -> tuple[str, str]:
