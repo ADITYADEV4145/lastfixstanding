@@ -2,7 +2,9 @@
 
 import type { StreamSource } from "../src/api/events";
 import type { Capability, ExperimentView } from "../src/api/types";
+import type { Challenge, ChallengeCreate, TitleView } from "../src/api/types";
 import { records, type SampleName, samples, SENTINEL, toDemo } from "./build";
+import { challenges, INVITE, titles } from "./title";
 
 const names = [...Object.keys(samples), "empty", "error", "offline"] as const;
 type Choice = SampleName | "empty" | "error" | "offline";
@@ -27,6 +29,13 @@ const viewOf = (name: SampleName): ExperimentView => {
   const { view } = samples[name];
   return { ...view, ...changes.get(view.spec.experiment_id ?? "") };
 };
+
+const titleFor: Partial<Record<Choice, TitleView>> = {
+  "no-winner": titles.vacant,
+  single: titles.fresh,
+  mixed: titles.mixed,
+};
+let queue: Challenge[] = challenges;
 
 const states: [Capability["name"], Capability["state"]][] = [
   ["sprites", "not_configured"],
@@ -79,6 +88,33 @@ export const send: typeof fetch = async (input, init) => {
     });
   if (path === "/api/projects")
     return method === "POST" ? json(project, 201) : json(pick === "empty" ? [] : [project]);
+  if (path.startsWith("/api/title"))
+    return pick === "empty"
+      ? refuse("no_title", "No title has been published yet.", 404)
+      : json(titleFor[pick] ?? titles.full);
+  if (path === "/api/challenges") {
+    if (method !== "POST") return json(pick === "empty" ? [] : queue);
+    const body = JSON.parse(String(init?.body)) as ChallengeCreate;
+    if (body.invite === "sample-closed") return refuse("challenges_closed", "No invite code is configured.", 404);
+    if (body.invite === "sample-full") return refuse("challenges_full", "The daily limit is reached.", 429);
+    if (body.invite !== INVITE) return refuse("invite", "Wrong code.", 403);
+    const added: Challenge = {
+      challenge_id: `chl_sample_${queue.length}`,
+      text: body.text,
+      name: body.name ?? null,
+      at: new Date().toISOString(),
+      state: "waiting",
+      experiment_id: null,
+    };
+    queue = [added, ...queue];
+    return json(added, 201);
+  }
+  const asked = /^\/api\/challenges\/([^/]+)\/(plan|decline)$/.exec(path);
+  if (asked?.[2] === "plan") return json(viewOf("approval"), 201);
+  if (asked) {
+    queue = queue.map((c) => (c.challenge_id === asked[1] ? { ...c, state: "declined" } : c));
+    return json(queue.find((c) => c.challenge_id === asked[1]));
+  }
   if (path.endsWith("/issue-import")) return json(samples.win.view.spec.issue);
   if (path === "/api/experiments/plan") return json(viewOf("approval"), 201);
   if (path === "/api/experiments")

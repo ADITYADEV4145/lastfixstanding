@@ -75,6 +75,7 @@ def manifest_json(
                     "patch_id": p.patch_id,
                     "sha256": p.sha256,
                     "base_commit": p.base_commit,
+                    "origin": p.origin,
                     "accepted": bool(p.validation and p.validation.accepted),
                     "applied_tree_sha256": p.validation.applied_tree_sha256
                     if p.validation

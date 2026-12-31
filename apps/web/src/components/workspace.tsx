@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { api, type ApiError, toApiError } from "@/api/client";
-import type { Budget, Capabilities, ExperimentView, IssueRef, Project } from "@/api/types";
+import type { Capabilities, ExperimentView, IssueRef, Project } from "@/api/types";
 import { useLoad } from "@/hooks/use-load";
 import { NAME } from "@/lib/brand";
 import { headlineOf } from "@/lib/decision";
@@ -12,7 +12,9 @@ import { formatMoment, plainText } from "@/lib/format";
 import { isRehearsal } from "@/lib/provenance";
 import { recordHref } from "@/lib/tabs";
 import { capabilityWords, connectionWords, experimentStateWords, isTerminal } from "@/lib/words";
+import { Challenges } from "./challenges";
 import { VerdictGlyph } from "./glyphs";
+import { Labelled, Limits, startingBudget } from "./limits";
 import { SketchOf } from "./lines/sketch";
 import { titleOf } from "./record/record";
 import { Heading, Loading, Nothing, Problem } from "./states";
@@ -120,24 +122,6 @@ const Waiting = ({ live }: { live: boolean }) => (
   </svg>
 );
 
-function Labelled({
-  label,
-  hint,
-  children,
-}: {
-  label: string;
-  hint?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <label className="block min-w-0">
-      <span className="block font-bold">{label}</span>
-      {hint && <span className="block text-note text-dim">{hint}</span>}
-      <span className="mt-1.5 block">{children}</span>
-    </label>
-  );
-}
-
 function AddProject({ onAdded }: { onAdded: (project: Project) => void }) {
   const [form, setForm] = useState({ repo_owner: "", repo_name: "", allowed_revision: "" });
   const [error, setError] = useState<ApiError | null>(null);
@@ -188,31 +172,6 @@ function AddProject({ onAdded }: { onAdded: (project: Project) => void }) {
     </form>
   );
 }
-
-const startingBudget: Budget = {
-  max_candidates: 2,
-  max_refinement_rounds: 0,
-  max_live_sandboxes: 3,
-  max_concurrent_workers: 2,
-  per_worker_seconds: 300,
-  wall_clock_seconds: 900,
-  max_model_usd: 0,
-};
-
-const limits: {
-  key: keyof Budget;
-  label: string;
-  min: number;
-  max: number;
-  step?: string;
-}[] = [
-  { key: "max_candidates", label: "Fixes to try", min: 1, max: 3 },
-  { key: "max_live_sandboxes", label: "Computers at once", min: 1, max: 8 },
-  { key: "max_concurrent_workers", label: "Agents at once", min: 1, max: 3 },
-  { key: "per_worker_seconds", label: "Seconds for each agent", min: 30, max: 580 },
-  { key: "wall_clock_seconds", label: "Seconds in total", min: 60, max: 3600 },
-  { key: "max_model_usd", label: "Model spending limit, US dollars", min: 0, max: 20, step: "0.01" },
-];
 
 function NewExperiment({ projects, onProject }: { projects: Project[]; onProject: () => void }) {
   const router = useRouter();
@@ -360,25 +319,7 @@ function NewExperiment({ projects, onProject }: { projects: Project[]; onProject
         />
       </Labelled>
 
-      <details className="border-y border-rule">
-        <summary className="flex min-h-12 items-center font-bold">Limits</summary>
-        <div className="grid grid-cols-1 gap-4 pt-1 pb-5 sm:grid-cols-2">
-          {limits.map(({ key, label, min, max, step }) => (
-            <Labelled key={key} label={label} hint={`${min} to ${max.toLocaleString("en-US")}`}>
-              <input
-                className="field"
-                type="number"
-                required
-                min={min}
-                max={max}
-                step={step}
-                value={budget[key]}
-                onChange={(e) => setBudget({ ...budget, [key]: e.target.valueAsNumber || 0 })}
-              />
-            </Labelled>
-          ))}
-        </div>
-      </details>
+      <Limits budget={budget} onChange={setBudget} />
 
       {error && <Problem error={error} />}
       <div>
@@ -403,7 +344,7 @@ export function Workspace() {
     <div className="grid grid-cols-1 gap-x-14 gap-y-16 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="min-w-0 space-y-16">
         <section aria-labelledby="experiments">
-          <div className="mb-5 flex items-center justify-between gap-4">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <h1 id="experiments" className="figure text-head-l">
               Experiments
             </h1>
@@ -415,6 +356,7 @@ export function Workspace() {
           {experiments.error && <Problem error={experiments.error} retry={experiments.reload} />}
           {experiments.data && <ExperimentList experiments={experiments.data} />}
         </section>
+        <Challenges projects={projects.data ?? known} />
         <section aria-labelledby="new" className="max-w-2xl scroll-mt-16">
           <Heading id="new">Start with a bug</Heading>
           {projects.loading && known.length === 0 && <Loading what="projects" />}

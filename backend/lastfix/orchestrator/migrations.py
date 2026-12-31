@@ -135,4 +135,15 @@ MIGRATIONS: tuple[str, ...] = (
     ) STRICT;
     CREATE INDEX failures_by_project ON failure_records(project_id);
     """,
+    """
+    CREATE TABLE challenges (
+        challenge_id TEXT PRIMARY KEY,
+        text TEXT NOT NULL,
+        name TEXT,
+        at TEXT NOT NULL,
+        state TEXT NOT NULL CHECK (state IN ('waiting', 'planned', 'declined')),
+        experiment_id TEXT REFERENCES experiments(experiment_id)
+    ) STRICT;
+    CREATE INDEX challenges_by_time ON challenges(at);
+    """,
 )

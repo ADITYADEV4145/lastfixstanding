@@ -75,7 +75,8 @@
     "origin": {
       "enum": [
         "coding_agent",
-        "test_only"
+        "test_only",
+        "replayed"
       ],
       "title": "Origin",
       "type": "string"

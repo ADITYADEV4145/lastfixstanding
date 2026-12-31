@@ -21,6 +21,8 @@ from ..contracts.interfaces import (
 )
 from ..contracts.models import (
     TERMINAL_EXPERIMENT_STATES,
+    BoutRequest,
+    Budget,
     Capability,
     ConnectionState,
     ConnectorEvidence,
@@ -105,7 +107,35 @@ class LimitedEngine(LastFixEngine):
         self._plan_model = parts.plan_model
 
     async def plan(self, body: PlanRequest) -> ExperimentView:
-        budget, limits = body.budget, self._limits
+        self._check_limits(body.budget)
+        self._check_planner(body.budget.max_candidates)
+        await self._stay_awake()
+        return await super().plan(body)
+
+    async def plan_defence(self, body: BoutRequest) -> ExperimentView:
+        self._check_limits(body.budget)
+        self._check_planner(1)
+        await self._stay_awake()
+        return await super().plan_defence(body)
+
+    async def plan_challenge(self, challenge_id: str, body: BoutRequest) -> ExperimentView:
+        if self._limits.mode is Mode.REHEARSAL:
+            raise EngineError(
+                "rehearsal",
+                "A rehearsal has no coding agent, so it cannot write a visitor's fix. "
+                "Use local or sprites mode.",
+                409,
+            )
+        self._check_limits(body.budget)
+        await self._stay_awake()
+        return await super().plan_challenge(challenge_id, body)
+
+    async def _stay_awake(self) -> None:
+        if self._awake is not None:
+            await self._awake.hold()
+
+    def _check_limits(self, budget: Budget) -> None:
+        limits = self._limits
         if budget.max_model_usd > limits.max_model_usd:
             raise EngineError(
                 "over_limit",
@@ -120,17 +150,17 @@ class LimitedEngine(LastFixEngine):
                 "The operator can change LASTFIX_MAX_SANDBOXES.",
                 422,
             )
-        if limits.planner != "none" and self._plan_model is not None:
+
+    def _check_planner(self, candidates: int) -> None:
+        if self._limits.planner != "none" and self._plan_model is not None:
             self._check_planning()
-            self._check_requests(PLANNING_REQUESTS, budget.max_candidates)
-        if self._awake is not None:
-            await self._awake.hold()
-        return await super().plan(body)
+            self._check_requests(PLANNING_REQUESTS, candidates)
 
     async def run(self, experiment_id: str, idempotency_key: str) -> ExperimentView:
         before = await self.get(experiment_id)
         if before.state is ExperimentState.APPROVED and self._requests is not None:
-            self._check_requests(0, len(before.spec.hypotheses))
+            written = [h for h in before.spec.hypotheses if h.replay is None]
+            self._check_requests(0, len(written))
         view = await super().run(experiment_id, idempotency_key)
         if self._awake is not None:
             self._awake.follow(lambda: self._busy(experiment_id))
@@ -240,7 +270,9 @@ def _engine(settings: Settings, store: Store, place: _Place, commit: str) -> Las
         requirements=place.requirements,
         exporter=place.exporter,
         config=EngineConfig(
-            wall_clock_cap_s=settings.max_run_seconds, worker_cap_s=settings.max_agent_seconds
+            wall_clock_cap_s=settings.max_run_seconds,
+            worker_cap_s=settings.max_agent_seconds,
+            challenges_per_day=settings.challenges_per_day,
         ),
     )
     return LimitedEngine(

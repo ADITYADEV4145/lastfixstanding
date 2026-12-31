@@ -84,6 +84,25 @@ Ranking uses the approved objective, on latency-eligible cases only (cases with 
 
 The owner approves the SHA-256 of the canonical plan (`security/hashing.py`). A changed plan needs a new approval. Nothing that costs money or creates a sandbox runs before `approved`, with one exception: writing the plan itself needs a model. That stays off until the owner sets a planning budget (`LASTFIX_PLANNING_USD`).
 
+## The title
+
+`artifacts/title.py` works out who holds the title from finished experiments each time it is asked. Nothing about it is stored. The champion's `experiment_id` and `patch_id` always name the run in which its patch was written.
+
+| Outcome | When |
+| --- | --- |
+| `crowned` | the title was free and a fix is recommended |
+| `defended` | the champion took part and is still recommended |
+| `dethroned` | the champion took part and another fix is recommended, or the champion failed a gate. In the second case `champion_after` is null when nobody else is recommended |
+| `undecided` | everything else. Also when infrastructure stopped the champion or all of its rivals, because that is neither a win nor a loss |
+
+Two patches with the same SHA-256 are the same fix. A grave copies its case, invariant and observation from the first recorded failure. A fix that never started has no such failure and gets no grave.
+
+In a bout the champion's `Hypothesis` has a `replay`, which names the recorded patch and its SHA-256, so the approval covers it. No agent is asked. The patch has origin `replayed` and its run has adapter `replay`; both are new values. It is validated and measured like any other, and a rehearsal's patch still marks the bout as a rehearsal. A plan without a replay keeps the digest it had before the field existed. The run is refused when the base commit differs, the recorded file changed, or the fix no longer holds the title.
+
+A challenge is one sentence from a visitor with an invite code. It is redacted, stored and shown to the owner. It reaches a model only after the owner planned and approved it, inside the envelope for outside text. The planning model is not asked. `LASTFIX_INVITE_SHA256` opens the form, `LASTFIX_CHALLENGES_PER_DAY` limits it over 24 hours, and 30 wrong codes within an hour pause it for visitors with 429 `invite_paused`. The owner's routes and a signed-in owner are not affected.
+
+`GET /api/title` serves only `public/title.json`, which `python -m lastfix publish-title --yes` writes.
+
 ## Events
 
 `seq` starts at 1 for each experiment and has no gaps. State changes and their events commit in one SQLite transaction. SSE sends `id: <seq>`, event name `lastfix`, then `end` once the experiment is terminal and drained. Clients resume with `Last-Event-ID` or `?after=` and drop anything they have already seen.

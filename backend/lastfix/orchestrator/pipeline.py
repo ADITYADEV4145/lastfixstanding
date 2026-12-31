@@ -37,6 +37,7 @@ from ..contracts.models import (
     Hypothesis,
     PatchArtifact,
     PatchValidation,
+    Replay,
     SandboxRef,
     Timeline,
     TimelineRole,
@@ -49,7 +50,7 @@ from ..planner.planner import model_share
 from ..security.hashing import sha256_bytes
 from ..security.redact import redact
 from .config import EngineConfig
-from .evidence import keep, keep_evidence
+from .evidence import keep, keep_evidence, recorded_patch
 from .patches import PatchProblem, SandboxGit, describe
 from .sandboxes import Janitor, with_retries
 from .slots import NoCapacity, OverlapMeter, SlotPool
@@ -83,6 +84,7 @@ class _Candidate:
     timeline_id: str
     patch: PatchArtifact | None = None
     body: bytes = b""
+    # The git tree the agent left. A replayed patch has none, only its validated digest.
     tree: str = ""
     evaluated_digest: str = ""
     infrastructure: str | None = None
@@ -432,8 +434,11 @@ class ExperimentRun:
         """One candidate from fork to verdict on its patch. Its failure stays its own."""
         name = candidate.hypothesis.candidate_id
         try:
-            async with self._workers, self._fork_for(candidate) as ref:
-                await self._implement_one(candidate, ref)
+            if candidate.hypothesis.replay is not None:
+                await self._replay(candidate, candidate.hypothesis.replay)
+            else:
+                async with self._workers, self._fork_for(candidate) as ref:
+                    await self._implement_one(candidate, ref)
             if candidate.patch is not None:
                 await self._validate(candidate)
         except PatchProblem as exc:
@@ -460,6 +465,53 @@ class ExperimentRun:
         self._advance(candidate.timeline_id, CandidateState.PROVISIONING, started_at=utcnow())
         async with self._fork("candidate", candidate.timeline_id) as ref:
             yield ref
+
+    async def _replay(self, candidate: _Candidate, replay: Replay) -> None:
+        """The recorded patch, byte for byte. No agent and no sandbox are needed to have it.
+
+        It is validated again next, and measured on fresh forks like every other patch.
+        """
+        name = candidate.hypothesis.candidate_id
+        source = f"patch {replay.patch_id} of experiment {replay.experiment_id}"
+        started = time.monotonic()
+        self._advance(candidate.timeline_id, CandidateState.PROVISIONING, started_at=utcnow())
+        self._advance(
+            candidate.timeline_id,
+            CandidateState.IMPLEMENTING,
+            f"{name}: replaying {source}, no coding agent is asked",
+        )
+        body = recorded_patch(self._store, self._p.files, replay, self._spec.base_commit)
+        facts = await describe(body)
+        patch = PatchArtifact(
+            experiment_id=self.experiment_id,
+            candidate_id=name,
+            base_commit=self._spec.base_commit,
+            sha256=replay.patch_sha256,
+            size_bytes=len(body),
+            changed_paths=facts.changed_paths,
+            lines_added=facts.lines_added,
+            lines_removed=facts.lines_removed,
+            has_binary=facts.has_binary,
+            origin="replayed",
+        )
+        run = AgentRun(
+            experiment_id=self.experiment_id,
+            candidate_id=name,
+            adapter="replay",
+            duration_seconds=round(time.monotonic() - started, 3),
+            notes=f"Replayed {source}. No coding agent worked on this fix in this run.",
+        )
+        self._keep("patch", f"{name}.patch", "text/x-diff", body)
+        with self._store.tx() as tx:
+            tx.save_patch(patch)
+            tx.add_agent_run(run)
+            tx.update_timeline(
+                candidate.timeline_id,
+                to=CandidateState.PATCH_READY,
+                patch_id=patch.patch_id,
+                agent_run_id=run.agent_run_id,
+            )
+        candidate.patch, candidate.body = patch, body
 
     async def _implement_one(self, candidate: _Candidate, ref: SandboxRef) -> None:
         name = candidate.hypothesis.candidate_id
@@ -706,7 +758,7 @@ class ExperimentRun:
 
     async def _apply(self, candidate: _Candidate, ref: SandboxRef) -> None:
         tree = await self._git.apply(ref, candidate.body, self._base)
-        if tree != candidate.tree:
+        if candidate.tree and tree != candidate.tree:
             raise PatchProblem("the patch did not reproduce the tree it was taken from")
         digest = candidate.evaluated_digest = await with_retries(
             lambda: self._p.templates.tree_digest(ref), self._p.config

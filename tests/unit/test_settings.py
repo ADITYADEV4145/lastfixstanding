@@ -8,7 +8,7 @@ import pytest
 from lastfix.__main__ import main
 from lastfix.compose import passphrase
 from lastfix.contracts.models import ExecutionMode
-from lastfix.security.auth import OwnerAuth
+from lastfix.security.auth import InviteGate, OwnerAuth
 from lastfix.settings import REPO_ROOT, VARIABLES, Mode, Settings, SettingsError
 
 MODELS = sorted((REPO_ROOT / "infrastructure" / "models").glob("*.env"))
@@ -163,4 +163,26 @@ def test_hashing_a_given_passphrase_does_not_repeat_it(
 
     monkeypatch.setattr(passphrase, "read", lambda: "short")
     assert main(["hash-passphrase", "--stdin"]) == 2
+    assert "short" not in "".join(capsys.readouterr())
+
+
+def test_an_invite_code_opens_only_the_challenges(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["hash-passphrase", "--invite"]) == 0
+    out = capsys.readouterr().out
+    code = re.findall(r"Invite code, shown only now: (\S+)", out)[0]
+    digest = re.findall(r"^LASTFIX_INVITE_SHA256=([0-9a-f]{64})$", out, re.M)[0]
+    assert "OWNER" not in out and 8 <= len(code) <= 64
+    settings = Settings.from_env({"LASTFIX_INVITE_SHA256": digest})
+    assert InviteGate(settings.invite_sha256).admits(code)
+    assert digest not in repr(settings)
+    assert settings.challenges_per_day == 5
+    assert "hunter2" not in "".join(problems(INVITE_SHA256="hunter2"))
+    assert problems(CHALLENGES_PER_DAY="0")
+
+
+def test_a_short_invite_code_is_refused(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(passphrase, "read", lambda: "short")
+    assert main(["hash-passphrase", "--invite", "--stdin"]) == 2
     assert "short" not in "".join(capsys.readouterr())

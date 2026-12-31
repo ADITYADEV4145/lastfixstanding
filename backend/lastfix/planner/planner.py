@@ -21,10 +21,11 @@ from ..contracts.models import (
 )
 from ..security.redact import redact
 from .profile import ApprovedRequirement, TargetProfile
-from .prompt import Envelope, planning_prompt, repair_prompt, system_prompt
+from .prompt import Envelope, Tried, planning_prompt, repair_prompt, system_prompt
 
 MAX_REPAIRS = 2
 MAX_ANSWER = 100_000
+CHALLENGED_BY = "a visitor's challenge, no planning model was asked"
 _WORD = re.compile(r"[a-z0-9]+")
 _STOP = frozenset(
     "a an and are as at be before by can each every for from if in into is it its of on one only "
@@ -75,20 +76,23 @@ def extract_object(text: str) -> object:
     return value
 
 
-def _terms(draft: HypothesisDraft) -> frozenset[str]:
+Design = HypothesisDraft | Hypothesis | Tried
+
+
+def _terms(draft: Design) -> frozenset[str]:
     words = _WORD.findall(f"{draft.title} {draft.approach}".lower())
     return frozenset(w.rstrip("s") for w in words if w not in _STOP)
 
 
 def near_duplicates(drafts: Sequence[HypothesisDraft]) -> list[tuple[str, str]]:
-    pairs = []
-    for left, right in combinations(drafts, 2):
-        a, b = _terms(left), _terms(right)
-        shared = len(a & b)
-        smaller = min(len(a), len(b)) or 1
-        if shared / (len(a | b) or 1) >= 0.6 or shared / smaller >= 0.85:
-            pairs.append((left.title, right.title))
-    return pairs
+    return [(a.title, b.title) for a, b in combinations(drafts, 2) if _alike(a, b)]
+
+
+def _alike(left: Design, right: Design) -> bool:
+    a, b = _terms(left), _terms(right)
+    shared = len(a & b)
+    smaller = min(len(a), len(b)) or 1
+    return shared / (len(a | b) or 1) >= 0.6 or shared / smaller >= 0.85
 
 
 def _slug(title: str, taken: set[str]) -> str:
@@ -98,6 +102,19 @@ def _slug(title: str, taken: set[str]) -> str:
         slug, n = f"{base}-{n}", n + 1
     taken.add(slug)
     return slug
+
+
+def challenger_from(text: str, taken: set[str]) -> Hypothesis:
+    """A visitor's sentence as it is. Nothing is made up about what it might be good for."""
+    title = text if len(text) <= 120 else f"{text[:117].rstrip()}..."
+    return Hypothesis(
+        candidate_id=_slug(title, taken),
+        title=title,
+        approach=text,
+        rationale="A visitor suggested this in one sentence. Nobody has judged it yet.",
+        expected_strength="Not stated.",
+        differs_by="Not known before it is written.",
+    )
 
 
 def model_share(max_model_usd: float, candidates: int) -> float:
@@ -147,6 +164,25 @@ class Planner:
         hypotheses = await self._hypotheses(
             self._model, request, issue=issue, requirements=requirements, memory=memory
         )
+        return self.spec(
+            project=project,
+            request=request,
+            mode=mode,
+            issue=issue,
+            hypotheses=hypotheses,
+            planner_model=self._model.model_id,
+        )
+
+    def spec(
+        self,
+        *,
+        project: Project,
+        request: PlanRequest,
+        mode: ExecutionMode,
+        issue: IssueRef | None,
+        hypotheses: list[Hypothesis],
+        planner_model: str | None,
+    ) -> ExperimentSpec:
         profile = self._profile
         suite_version, suite_digest = self._evaluator.heldout_digest()
         return ExperimentSpec(
@@ -169,8 +205,38 @@ class Planner:
             allowed_paths=list(profile.allowed_paths),
             forbidden_paths=list(profile.forbidden_paths),
             budget=request.budget,
-            planner_model=self._model.model_id,
+            planner_model=planner_model,
         )
+
+    async def challenger(
+        self,
+        *,
+        request: PlanRequest,
+        champion: Hypothesis,
+        tried: Sequence[Tried],
+        issue: IssueRef | None = None,
+        requirements: Sequence[ApprovedRequirement] = (),
+        memory: Sequence[FailureMatch] = (),
+    ) -> tuple[Hypothesis, str | None]:
+        """One new design against the champion, preferably one that was never measured."""
+        self.check_budget(request)
+        assert self._model is not None  # noqa: S101
+        offered = await self._hypotheses(
+            self._model,
+            request,
+            issue=issue,
+            requirements=requirements,
+            memory=memory,
+            tried=[Tried(champion.title, champion.approach), *tried],
+            count=(1, 3),
+        )
+        rivals = [h for h in offered if not _alike(h, champion)]
+        if not rivals:
+            raise PlanRejected("The planning model only offered the champion's own design again.")
+        fresh = [h for h in rivals if not any(_alike(h, t) for t in tried)]
+        chosen = (fresh or rivals)[0]
+        candidate_id = _slug(chosen.title, {"control", champion.candidate_id})
+        return chosen.model_copy(update={"candidate_id": candidate_id}), self._model.model_id
 
     async def _hypotheses(
         self,
@@ -180,9 +246,11 @@ class Planner:
         issue: IssueRef | None,
         requirements: Sequence[ApprovedRequirement],
         memory: Sequence[FailureMatch],
+        tried: Sequence[Tried] = (),
+        count: tuple[int, int] | None = None,
     ) -> list[Hypothesis]:
-        high = request.budget.max_candidates
-        low = min(2, high)
+        most = request.budget.max_candidates
+        low, high = count or (min(2, most), most)
         envelope = Envelope()
         system = system_prompt(envelope, PlanDraft.model_json_schema(), low, high)
         original = prompt = planning_prompt(
@@ -192,6 +260,7 @@ class Planner:
             issue=issue,
             requirements=requirements,
             memory=memory,
+            tried=tried,
         )
         problems = ""
         for _ in range(MAX_REPAIRS + 1):

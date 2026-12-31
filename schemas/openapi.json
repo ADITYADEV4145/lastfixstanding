@@ -10,7 +10,8 @@
               "codex",
               "gemini-cli",
               "lastfix-loop",
-              "fake"
+              "fake",
+              "replay"
             ],
             "title": "Adapter",
             "type": "string"
@@ -221,6 +222,111 @@
           "sha256"
         ],
         "title": "ArtifactRef",
+        "type": "object"
+      },
+      "Bout": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "challenger": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Challenger"
+          },
+          "champion_after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Champion After"
+          },
+          "champion_before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Champion Before"
+          },
+          "experiment_id": {
+            "title": "Experiment Id",
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ExecutionMode"
+          },
+          "outcome": {
+            "enum": [
+              "crowned",
+              "defended",
+              "dethroned",
+              "undecided"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "rehearsal": {
+            "title": "Rehearsal",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "experiment_id",
+          "at",
+          "mode",
+          "rehearsal",
+          "outcome",
+          "champion_before",
+          "champion_after",
+          "challenger"
+        ],
+        "title": "Bout",
+        "type": "object"
+      },
+      "BoutRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "budget": {
+            "$ref": "#/components/schemas/Budget"
+          },
+          "issue_number": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue Number"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "title": "BoutRequest",
         "type": "object"
       },
       "Budget": {
@@ -616,6 +722,159 @@
           "started_at"
         ],
         "title": "CaseResult",
+        "type": "object"
+      },
+      "Challenge": {
+        "additionalProperties": false,
+        "description": "One sentence from a visitor. It is data, and nothing happens to it until the owner acts.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "challenge_id": {
+            "title": "Challenge Id",
+            "type": "string"
+          },
+          "experiment_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Experiment Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "state": {
+            "enum": [
+              "waiting",
+              "planned",
+              "declined"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 400,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "name",
+          "state",
+          "experiment_id"
+        ],
+        "title": "Challenge",
+        "type": "object"
+      },
+      "ChallengeCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "invite": {
+            "maxLength": 64,
+            "minLength": 8,
+            "title": "Invite",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "text": {
+            "maxLength": 400,
+            "minLength": 20,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "invite"
+        ],
+        "title": "ChallengeCreate",
+        "type": "object"
+      },
+      "Champion": {
+        "additionalProperties": false,
+        "description": "The fix that holds the title, as recorded in the experiment that crowned it.",
+        "properties": {
+          "candidate_id": {
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "defences": {
+            "minimum": 0.0,
+            "title": "Defences",
+            "type": "integer"
+          },
+          "experiment_id": {
+            "title": "Experiment Id",
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ExecutionMode"
+          },
+          "patch_id": {
+            "title": "Patch Id",
+            "type": "string"
+          },
+          "patch_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Patch Sha256",
+            "type": "string"
+          },
+          "rehearsal": {
+            "title": "Rehearsal",
+            "type": "boolean"
+          },
+          "since": {
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "experiment_id",
+          "candidate_id",
+          "title",
+          "patch_id",
+          "patch_sha256",
+          "mode",
+          "rehearsal",
+          "since",
+          "defences"
+        ],
+        "title": "Champion",
         "type": "object"
       },
       "CheckpointRef": {
@@ -1550,6 +1809,81 @@
         "title": "FailureRecord",
         "type": "object"
       },
+      "Grave": {
+        "additionalProperties": false,
+        "description": "A fix that broke. The cause of death is copied from one recorded case result.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "candidate_id": {
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "case_id": {
+            "title": "Case Id",
+            "type": "string"
+          },
+          "case_title": {
+            "title": "Case Title",
+            "type": "string"
+          },
+          "experiment_id": {
+            "title": "Experiment Id",
+            "type": "string"
+          },
+          "invariant": {
+            "$ref": "#/components/schemas/InvariantId"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ExecutionMode"
+          },
+          "observed": {
+            "title": "Observed",
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/CaseOrigin"
+          },
+          "passed_planned": {
+            "minimum": 0.0,
+            "title": "Passed Planned",
+            "type": "integer"
+          },
+          "planned": {
+            "minimum": 0.0,
+            "title": "Planned",
+            "type": "integer"
+          },
+          "rehearsal": {
+            "title": "Rehearsal",
+            "type": "boolean"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "experiment_id",
+          "candidate_id",
+          "title",
+          "at",
+          "mode",
+          "rehearsal",
+          "passed_planned",
+          "planned",
+          "case_id",
+          "case_title",
+          "origin",
+          "invariant",
+          "observed"
+        ],
+        "title": "Grave",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1645,6 +1979,16 @@
             "maxLength": 2000,
             "title": "Rationale",
             "type": "string"
+          },
+          "replay": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Replay"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "risks": {
             "items": {
@@ -1985,7 +2329,8 @@
           "origin": {
             "enum": [
               "coding_agent",
-              "test_only"
+              "test_only",
+              "replayed"
             ],
             "title": "Origin",
             "type": "string"
@@ -2236,6 +2581,47 @@
           "allowed_revision"
         ],
         "title": "ProjectCreate",
+        "type": "object"
+      },
+      "Replay": {
+        "additionalProperties": false,
+        "description": "An accepted patch of an earlier experiment that is measured again, byte for byte.\n\n`origin` says who wrote it then. In the run that replays it, no coding agent is asked.",
+        "properties": {
+          "candidate_id": {
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "experiment_id": {
+            "title": "Experiment Id",
+            "type": "string"
+          },
+          "origin": {
+            "enum": [
+              "coding_agent",
+              "test_only"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "patch_id": {
+            "title": "Patch Id",
+            "type": "string"
+          },
+          "patch_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Patch Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "experiment_id",
+          "candidate_id",
+          "patch_id",
+          "patch_sha256",
+          "origin"
+        ],
+        "title": "Replay",
         "type": "object"
       },
       "RunRequest": {
@@ -2607,6 +2993,44 @@
         "title": "TimelineRole",
         "type": "string"
       },
+      "TitleView": {
+        "additionalProperties": false,
+        "properties": {
+          "bouts": {
+            "items": {
+              "$ref": "#/components/schemas/Bout"
+            },
+            "maxItems": 50,
+            "title": "Bouts",
+            "type": "array"
+          },
+          "champion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Champion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "graves": {
+            "items": {
+              "$ref": "#/components/schemas/Grave"
+            },
+            "maxItems": 50,
+            "title": "Graves",
+            "type": "array"
+          }
+        },
+        "required": [
+          "champion",
+          "bouts",
+          "graves"
+        ],
+        "title": "TitleView",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -2753,6 +3177,183 @@
           }
         },
         "summary": "Capabilities"
+      }
+    },
+    "/api/challenges": {
+      "get": {
+        "operationId": "challenges_api_challenges_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Challenge"
+                  },
+                  "title": "Response Challenges Api Challenges Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Challenges"
+      },
+      "post": {
+        "description": "Queues the text and nothing else. Only the owner can turn it into an experiment.",
+        "operationId": "challenge_api_challenges_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChallengeCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Challenge"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "summary": "Challenge"
+      }
+    },
+    "/api/challenges/{challenge_id}/decline": {
+      "post": {
+        "operationId": "decline_api_challenges__challenge_id__decline_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "challenge_id",
+            "required": true,
+            "schema": {
+              "title": "Challenge Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Challenge"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decline"
+      }
+    },
+    "/api/challenges/{challenge_id}/plan": {
+      "post": {
+        "operationId": "plan_challenge_api_challenges__challenge_id__plan_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "challenge_id",
+            "required": true,
+            "schema": {
+              "title": "Challenge Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BoutRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Plan Challenge"
       }
     },
     "/api/demo/latest": {
@@ -3605,6 +4206,52 @@
           }
         },
         "summary": "Sign In"
+      }
+    },
+    "/api/title": {
+      "get": {
+        "operationId": "title_api_title_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TitleView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Title"
+      }
+    },
+    "/api/title/live": {
+      "get": {
+        "operationId": "live_title_api_title_live_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TitleView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Live Title"
       }
     },
     "/health": {

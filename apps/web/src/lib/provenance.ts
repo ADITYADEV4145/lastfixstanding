@@ -5,7 +5,8 @@ import { sentence } from "./format";
 export const isRehearsal = (view: ExperimentView): boolean =>
   (view.spec.planner_model ?? "").startsWith("rehearsal") ||
   (view.patches ?? []).some((p) => p.origin === "test_only") ||
-  (view.agent_runs ?? []).some((r) => r.adapter === "fake");
+  (view.agent_runs ?? []).some((r) => r.adapter === "fake") ||
+  view.spec.hypotheses.some((h) => h.replay?.origin === "test_only");
 
 export const REHEARSAL =
   "Rehearsal: these fixes were prepared in advance, not written during this run.";
@@ -23,6 +24,7 @@ export function writerOf(view: ExperimentView, candidateId: string): string | nu
   const patch = (view.patches ?? []).findLast((p) => p.candidate_id === candidateId);
   if (!patch) return null;
   if (patch.origin === "test_only") return "Prepared in advance";
+  if (patch.origin === "replayed") return "The champion's patch, from an earlier run";
   const run = (view.agent_runs ?? []).findLast((r) => r.candidate_id === candidateId);
   if (!run || run.adapter === "fake") return "Written by a coding agent";
   return `Written by ${agentNames[run.adapter] ?? run.adapter}`;

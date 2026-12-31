@@ -119,7 +119,9 @@ function Details({
         "Coding agent",
         run.adapter === "fake"
           ? "None, a prepared patch was applied"
-          : `${run.adapter}, ${run.model ?? "model not reported"}, ${formatSeconds(run.duration_seconds)}${run.timed_out ? ", ran out of time" : ""}`,
+          : run.adapter === "replay"
+            ? "None, the champion's patch from an earlier run was applied"
+            : `${run.adapter}, ${run.model ?? "model not reported"}, ${formatSeconds(run.duration_seconds)}${run.timed_out ? ", ran out of time" : ""}`,
       ]);
     if (patch && !testing)
       rows.push(["Patch", `${patch.lines_added} added, ${patch.lines_removed} removed in ${joinWords(patch.changed_paths)}`]);

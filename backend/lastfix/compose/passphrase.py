@@ -9,6 +9,8 @@ import sys
 ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
 SHORTEST = 12
 LONGEST = 200
+INVITE_SHORTEST = 8
+INVITE_LONGEST = 64
 
 
 def generate() -> str:
@@ -22,7 +24,15 @@ def digest(passphrase: str) -> str:
     return hashlib.sha256(passphrase.encode()).hexdigest()
 
 
+def invite_digest(code: str) -> str:
+    if not INVITE_SHORTEST <= len(code) <= INVITE_LONGEST:
+        raise ValueError(
+            f"The invite code has to have {INVITE_SHORTEST} to {INVITE_LONGEST} characters."
+        )
+    return hashlib.sha256(code.encode()).hexdigest()
+
+
 def read() -> str:
     if sys.stdin.isatty():
-        return getpass.getpass("Passphrase: ")
+        return getpass.getpass("Not shown while you type: ")
     return sys.stdin.readline().rstrip("\r\n")

@@ -185,6 +185,15 @@ class SampleEngine:
     async def latest_demo(self) -> m.DemoReport | None:
         return self.reports[self.demo] if self.demo else None
 
+    async def title(self) -> m.TitleView:
+        return m.TitleView(champion=None, bouts=[], graves=[])
+
+    async def published_title(self) -> m.TitleView | None:
+        return None
+
+    async def list_challenges(self) -> list[m.Challenge]:
+        return []
+
 
 def main() -> None:
     parser = argparse.ArgumentParser()

@@ -139,6 +139,17 @@
           "title": "Rationale",
           "type": "string"
         },
+        "replay": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Replay"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "risks": {
           "items": {
             "maxLength": 500,
@@ -293,6 +304,47 @@
         }
       },
       "title": "Objective",
+      "type": "object"
+    },
+    "Replay": {
+      "additionalProperties": false,
+      "description": "An accepted patch of an earlier experiment that is measured again, byte for byte.\n\n`origin` says who wrote it then. In the run that replays it, no coding agent is asked.",
+      "properties": {
+        "candidate_id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "experiment_id": {
+          "title": "Experiment Id",
+          "type": "string"
+        },
+        "origin": {
+          "enum": [
+            "coding_agent",
+            "test_only"
+          ],
+          "title": "Origin",
+          "type": "string"
+        },
+        "patch_id": {
+          "title": "Patch Id",
+          "type": "string"
+        },
+        "patch_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Patch Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "experiment_id",
+        "candidate_id",
+        "patch_id",
+        "patch_sha256",
+        "origin"
+      ],
+      "title": "Replay",
       "type": "object"
     },
     "ScenarioParams": {

@@ -1,9 +1,11 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
 import { samples, SENTINEL } from "../../fixtures/build";
+import { challenges, INVITE, titles } from "../../fixtures/title";
 
-const out = new URL("../../out", import.meta.url).pathname;
+const out = fileURLToPath(new URL("../../out", import.meta.url));
 const files: { path: string; body: string }[] = [];
 
 beforeAll(() => {
@@ -24,7 +26,7 @@ const holding = (needle: string | RegExp) =>
 
 describe("the production build", () => {
   it("has every page as a plain file", () => {
-    for (const page of ["index", "evidence", "workspace", "experiment", "memory", "404"])
+    for (const page of ["index", "evidence", "workspace", "experiment", "memory", "title", "404"])
       expect(files.map((f) => f.path)).toContain(`/${page}.html`);
   });
 
@@ -36,6 +38,9 @@ describe("the production build", () => {
       "Sample data",
       "sample-owner",
       ...Object.values(samples).flatMap((s) => s.view.spec.hypotheses.map((h) => h.title)),
+      INVITE,
+      ...challenges.map((c) => c.text),
+      ...Object.values(titles).flatMap((t) => [...t.graves, ...(t.champion ? [t.champion] : [])].map((g) => g.title)),
     ];
     for (const needle of needles) expect(holding(needle), needle).toEqual([]);
   });

@@ -9,6 +9,8 @@ from collections import deque
 COOKIE = "lastfix_session"
 CSRF_HEADER = "x-lastfix-request"
 SESSION_SECONDS = 12 * 3600
+WRONG_INVITES = 30
+WRONG_INVITES_WINDOW_S = 3600
 
 
 class OwnerAuth:
@@ -59,3 +61,38 @@ class OwnerAuth:
     def sign_out(self, token: str | None) -> None:
         if token:
             self._sessions.pop(hashlib.sha256(token.encode()).hexdigest(), None)
+
+
+class InviteLimit(Exception):
+    """Too many wrong codes came in lately, so no more are checked for a while."""
+
+
+class InviteGate:
+    """The code that lets a visitor queue a challenge. It opens nothing else.
+
+    Wrong codes are counted for everybody together, because an address behind a proxy proves
+    nothing. Guessing therefore pauses the public form only. The owner's session and the owner's
+    routes never pass through here, and a signed-in owner skips the pause.
+    """
+
+    def __init__(self, invite_sha256: str | None) -> None:
+        self._hash = invite_sha256.lower() if invite_sha256 else None
+        self._wrong: deque[float] = deque(maxlen=WRONG_INVITES)
+
+    @property
+    def open(self) -> bool:
+        return self._hash is not None
+
+    def admits(self, code: str, *, owner: bool = False) -> bool:
+        if self._hash is None:
+            return False
+        now = time.monotonic()
+        while self._wrong and now - self._wrong[0] > WRONG_INVITES_WINDOW_S:
+            self._wrong.popleft()
+        if not owner and len(self._wrong) >= WRONG_INVITES:
+            raise InviteLimit
+        if hmac.compare_digest(hashlib.sha256(code.encode()).hexdigest(), self._hash):
+            return True
+        if not owner:
+            self._wrong.append(now)
+        return False

@@ -16,7 +16,10 @@ from ..contracts.interfaces import Engine, EngineError
 from ..contracts.models import (
     TERMINAL_EXPERIMENT_STATES,
     ApproveRequest,
+    BoutRequest,
     Capabilities,
+    Challenge,
+    ChallengeCreate,
     ComparisonView,
     ConnectorEvidence,
     Contract,
@@ -32,8 +35,16 @@ from ..contracts.models import (
     ProjectCreate,
     RunRequest,
     Timeline,
+    TitleView,
 )
-from ..security.auth import COOKIE, CSRF_HEADER, SESSION_SECONDS, OwnerAuth
+from ..security.auth import (
+    COOKIE,
+    CSRF_HEADER,
+    SESSION_SECONDS,
+    InviteGate,
+    InviteLimit,
+    OwnerAuth,
+)
 from ..security.hashing import spec_digest
 
 log = logging.getLogger("lastfix.api")
@@ -75,6 +86,7 @@ def create_app(
     engine: Engine,
     auth: OwnerAuth,
     *,
+    invites: InviteGate | None = None,
     web_dir: Path | None = None,
     secure_cookies: bool = True,
     lifespan: Any = None,
@@ -128,6 +140,7 @@ def create_app(
             raise EngineError("unauthorized", "Sign in as the owner first.", 401)
         return auth.owner_id
 
+    gate = invites or InviteGate(None)
     public = APIRouter()
     private = APIRouter(dependencies=[Depends(owner)])
 
@@ -151,6 +164,32 @@ def create_app(
         if report is None:
             raise EngineError("no_demo", "No finished experiment has been published yet.", 404)
         return report
+
+    @public.get("/api/title", responses={404: {"model": ErrorBody}})
+    async def title() -> TitleView:
+        published = await engine.published_title()
+        if published is None:
+            raise EngineError("no_title", "No title has been published yet.", 404)
+        return published
+
+    @public.post(
+        "/api/challenges",
+        status_code=201,
+        responses={code: {"model": ErrorBody} for code in (403, 404, 429)},
+    )
+    async def challenge(body: ChallengeCreate, request: Request) -> Challenge:
+        """Queues the text and nothing else. Only the owner can turn it into an experiment."""
+        if not gate.open:
+            raise EngineError("challenges_closed", "Challenges are not open here.", 404)
+        try:
+            admitted = gate.admits(body.invite, owner=is_owner(request))
+        except InviteLimit as exc:
+            raise EngineError(
+                "invite_paused", "Too many wrong invite codes were tried. Try again later.", 429
+            ) from exc
+        if not admitted:
+            raise EngineError("invite", "That invite code is not right.", 403)
+        return await engine.add_challenge(body.text, body.name)
 
     @public.get("/api/session")
     async def session(request: Request) -> SessionView:
@@ -223,6 +262,22 @@ def create_app(
     @private.post("/api/experiments/{experiment_id}/cancel", status_code=202)
     async def cancel(experiment_id: str) -> ExperimentView:
         return await engine.cancel(experiment_id)
+
+    @private.get("/api/title/live")
+    async def live_title() -> TitleView:
+        return await engine.title()
+
+    @private.get("/api/challenges")
+    async def challenges() -> list[Challenge]:
+        return await engine.list_challenges()
+
+    @private.post("/api/challenges/{challenge_id}/decline")
+    async def decline(challenge_id: str) -> Challenge:
+        return await engine.decline_challenge(challenge_id)
+
+    @private.post("/api/challenges/{challenge_id}/plan", status_code=201)
+    async def plan_challenge(challenge_id: str, body: BoutRequest) -> ExperimentView:
+        return await engine.plan_challenge(challenge_id, body)
 
     @private.get("/api/experiments/{experiment_id}/timelines")
     async def timelines(experiment_id: str) -> list[Timeline]:

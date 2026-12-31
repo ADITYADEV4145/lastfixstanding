@@ -492,7 +492,7 @@ def check_argv(argv: Sequence[str]) -> None:
 
 
 def without_empty(argv: Sequence[str]) -> list[str]:
-    """The same command, written so that no argument is empty. Fly.io answers `invalid_argv` to one."""
+    """The same command without an empty argument, which Fly.io refuses as `invalid_argv`."""
     if all(argv):
         return list(argv)
     given = [a for a in argv if a]

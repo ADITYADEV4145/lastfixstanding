@@ -7,9 +7,11 @@ from typing import Protocol, runtime_checkable
 from .models import (
     AgentRun,
     ArtifactRef,
+    BoutRequest,
     CandidateSummary,
     Capability,
     CaseResult,
+    Challenge,
     CheckpointRef,
     ComparisonView,
     ConnectorEvidence,
@@ -30,6 +32,7 @@ from .models import (
     ProjectCreate,
     SandboxRef,
     StoreState,
+    TitleView,
     WorkloadCase,
 )
 
@@ -291,3 +294,15 @@ class Engine(Protocol):
     async def capabilities(self) -> list[Capability]: ...
 
     async def latest_demo(self) -> DemoReport | None: ...
+
+    async def title(self) -> TitleView: ...
+
+    async def published_title(self) -> TitleView | None: ...
+
+    async def add_challenge(self, text: str, name: str | None) -> Challenge: ...
+
+    async def list_challenges(self) -> list[Challenge]: ...
+
+    async def decline_challenge(self, challenge_id: str) -> Challenge: ...
+
+    async def plan_challenge(self, challenge_id: str, body: BoutRequest) -> ExperimentView: ...

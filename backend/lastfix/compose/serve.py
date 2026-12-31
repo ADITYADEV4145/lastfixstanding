@@ -9,7 +9,7 @@ import uvicorn
 from fastapi import FastAPI
 
 from ..api.app import create_app
-from ..security.auth import OwnerAuth
+from ..security.auth import InviteGate, OwnerAuth
 from ..settings import Mode, Settings
 from .parts import Composition, compose
 
@@ -31,6 +31,7 @@ def build_app(composition: Composition) -> FastAPI:
     return create_app(
         composition.engine,
         OwnerAuth(settings.passphrase_sha256),
+        invites=InviteGate(settings.invite_sha256),
         web_dir=settings.web_dir if settings.web_dir.is_dir() else None,
         secure_cookies=settings.secure_cookies,
         lifespan=lifespan,

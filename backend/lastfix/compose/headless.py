@@ -15,6 +15,7 @@ from dataclasses import dataclass
 
 from ..contracts.models import (
     TERMINAL_EXPERIMENT_STATES,
+    BoutRequest,
     Budget,
     Event,
     EventType,
@@ -38,7 +39,7 @@ _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 
 @dataclass(frozen=True, slots=True)
 class Order:
-    repo: str
+    repo: str = ""
     revision: str | None = None
     issue: int | None = None
     goal: str = GOAL
@@ -47,6 +48,8 @@ class Order:
     seconds: int = 900
     model_usd: float = 0.0
     approve: str | None = None
+    defend: bool = False
+    challenge: str | None = None
 
 
 class Refused(Exception):
@@ -85,7 +88,7 @@ async def _approved(composition: Composition, order: Order) -> ExperimentView | 
         view = await _waiting(composition, order.approve)
         show_plan(view)
     else:
-        view = await _plan(composition, order)
+        view = await (_plan_bout if order.defend else _plan)(composition, order)
         show_plan(view)
         if not sys.stdin.isatty():
             say("")
@@ -123,13 +126,30 @@ async def _plan(composition: Composition, order: Order) -> ExperimentView:
             project_id=project.project_id,
             goal=order.goal,
             issue_number=order.issue,
-            budget=Budget(
-                max_candidates=order.candidates,
-                max_live_sandboxes=order.sandboxes,
-                wall_clock_seconds=order.seconds,
-                max_model_usd=order.model_usd,
-            ),
+            budget=_budget(order),
         )
+    )
+
+
+async def _plan_bout(composition: Composition, order: Order) -> ExperimentView:
+    engine = composition.engine
+    champion = (await engine.title()).champion
+    if champion is None:
+        raise Refused("No fix holds the title yet, so there is nothing to defend.")
+    say(f"Champion: {clean(champion.title)}, {champion.defences} defences")
+    origin = await engine.get(champion.experiment_id)
+    body = BoutRequest(project_id=origin.spec.project_id, budget=_budget(order))
+    if order.challenge is not None:
+        return await engine.plan_challenge(order.challenge, body)
+    return await engine.plan_defence(body)
+
+
+def _budget(order: Order) -> Budget:
+    return Budget(
+        max_candidates=order.candidates,
+        max_live_sandboxes=order.sandboxes,
+        wall_clock_seconds=order.seconds,
+        max_model_usd=order.model_usd,
     )
 
 
@@ -187,6 +207,9 @@ def show_plan(view: ExperimentView) -> None:
     for number, hypothesis in enumerate(spec.hypotheses, start=1):
         say(f"  {number}. {clean(hypothesis.title)}")
         say(f"     {clean(hypothesis.approach)}")
+        if replay := hypothesis.replay:
+            say(f"     Not written again. This recorded patch is replayed: {replay.patch_sha256}")
+            say(f"     It comes from experiment {replay.experiment_id}")
         for risk in hypothesis.risks:
             say(f"     Risk: {clean(risk)}")
     times = "once" if spec.trials == 1 else f"{spec.trials} times"

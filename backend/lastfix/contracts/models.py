@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import secrets
+import unicodedata
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Annotated, Any, Final, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
 SCHEMA_VERSION: Final = "1.1.0"
 
@@ -156,6 +157,19 @@ class IssueRef(Contract):
     evidence_id: str | None = None
 
 
+class Replay(Contract):
+    """An accepted patch of an earlier experiment that is measured again, byte for byte.
+
+    `origin` says who wrote it then. In the run that replays it, no coding agent is asked.
+    """
+
+    experiment_id: str
+    candidate_id: Slug
+    patch_id: str
+    patch_sha256: Sha256
+    origin: Literal["coding_agent", "test_only"]
+
+
 class Hypothesis(Contract):
     hypothesis_id: str = Field(default_factory=lambda: new_id("hyp"))
     candidate_id: Slug
@@ -165,6 +179,7 @@ class Hypothesis(Contract):
     expected_strength: Annotated[str, Field(max_length=1_000)]
     risks: list[Annotated[str, Field(max_length=500)]] = Field(default_factory=list, max_length=8)
     differs_by: Annotated[str, Field(max_length=1_000)]
+    replay: Replay | None = None
 
 
 class InvariantId(StrEnum):
@@ -287,7 +302,12 @@ class ExperimentSpec(Contract):
         return self
 
     def approval_digest_payload(self) -> dict[str, Any]:
-        return self.model_dump(mode="json", exclude={"checkpoint_id"})
+        """`replay` counts only where it is set, so older plans keep the digest they had."""
+        payload = self.model_dump(mode="json", exclude={"checkpoint_id"})
+        for hypothesis in payload["hypotheses"]:
+            if hypothesis["replay"] is None:
+                del hypothesis["replay"]
+        return payload
 
 
 class Approval(Contract):
@@ -353,7 +373,7 @@ class PatchArtifact(Contract):
     lines_added: Annotated[int, Field(ge=0)]
     lines_removed: Annotated[int, Field(ge=0)]
     has_binary: bool = False
-    origin: Literal["coding_agent", "test_only"]
+    origin: Literal["coding_agent", "test_only", "replayed"]
     validation: PatchValidation | None = None
 
 
@@ -369,7 +389,7 @@ class AgentRun(Contract):
     agent_run_id: str = Field(default_factory=lambda: new_id("run"))
     experiment_id: str
     candidate_id: str
-    adapter: Literal["claude-code", "codex", "gemini-cli", "lastfix-loop", "fake"]
+    adapter: Literal["claude-code", "codex", "gemini-cli", "lastfix-loop", "fake", "replay"]
     model: str | None = None
     exit_code: int | None = None
     timed_out: bool = False
@@ -679,6 +699,90 @@ class ApproveRequest(Contract):
 
 class RunRequest(Contract):
     idempotency_key: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{8,64}$")]
+
+
+class Champion(Contract):
+    """The fix that holds the title, as recorded in the experiment that crowned it."""
+
+    experiment_id: str
+    candidate_id: str
+    title: str
+    patch_id: str
+    patch_sha256: Sha256
+    mode: ExecutionMode
+    rehearsal: bool
+    since: datetime
+    defences: Annotated[int, Field(ge=0)]
+
+
+class Bout(Contract):
+    experiment_id: str
+    at: datetime
+    mode: ExecutionMode
+    rehearsal: bool
+    outcome: Literal["crowned", "defended", "dethroned", "undecided"]
+    champion_before: str | None
+    champion_after: str | None
+    challenger: str | None
+
+
+class Grave(Contract):
+    """A fix that broke. The cause of death is copied from one recorded case result."""
+
+    experiment_id: str
+    candidate_id: str
+    title: str
+    at: datetime
+    mode: ExecutionMode
+    rehearsal: bool
+    passed_planned: Annotated[int, Field(ge=0)]
+    planned: Annotated[int, Field(ge=0)]
+    case_id: str
+    case_title: str
+    origin: CaseOrigin
+    invariant: InvariantId
+    observed: str
+
+
+class TitleView(Contract):
+    champion: Champion | None
+    bouts: Annotated[list[Bout], Field(max_length=50)]
+    graves: Annotated[list[Grave], Field(max_length=50)]
+
+
+def _one_line(value: Any) -> Any:
+    """Without line breaks, control characters or marks that reorder what is shown."""
+    if not isinstance(value, str):
+        return value
+    kept = (" " if c.isspace() else c for c in value)
+    return " ".join(
+        "".join(c for c in kept if unicodedata.category(c) not in {"Cc", "Cf", "Cs", "Co"}).split()
+    )
+
+
+class ChallengeCreate(Contract):
+    text: Annotated[str, BeforeValidator(_one_line), Field(min_length=20, max_length=400)]
+    name: Annotated[str, BeforeValidator(_one_line), Field(min_length=1, max_length=40)] | None = (
+        None
+    )
+    invite: Annotated[str, Field(min_length=8, max_length=64, repr=False)]
+
+
+class Challenge(Contract):
+    """One sentence from a visitor. It is data, and nothing happens to it until the owner acts."""
+
+    challenge_id: str = Field(default_factory=lambda: new_id("chl"))
+    text: Annotated[str, Field(max_length=400)]
+    name: Annotated[str, Field(max_length=40)] | None
+    at: datetime = Field(default_factory=utcnow)
+    state: Literal["waiting", "planned", "declined"]
+    experiment_id: str | None
+
+
+class BoutRequest(Contract):
+    project_id: str
+    budget: Budget = Field(default_factory=Budget)
+    issue_number: Annotated[int, Field(gt=0)] | None = None
 
 
 class ErrorBody(Contract):

@@ -21,6 +21,8 @@ PUBLIC = {
     ("get", "/health"),
     ("get", "/api/capabilities"),
     ("get", "/api/demo/latest"),
+    ("get", "/api/title"),
+    ("post", "/api/challenges"),
     ("get", "/api/session"),
     ("post", "/api/session"),
     ("delete", "/api/session"),

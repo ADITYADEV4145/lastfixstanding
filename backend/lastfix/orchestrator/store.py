@@ -8,6 +8,7 @@ import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal, TypeVar
 
@@ -20,6 +21,7 @@ from ..contracts.models import (
     CandidateState,
     CaseOrigin,
     CaseResult,
+    Challenge,
     CheckpointRef,
     ConnectorEvidence,
     Contract,
@@ -401,6 +403,39 @@ class Tx:
             ),
         )
 
+    def add_challenge(self, challenge: Challenge, *, since: datetime, limit: int) -> bool:
+        """False when `limit` challenges have already come in after `since`."""
+        done = self._db.execute(
+            "INSERT INTO challenges(challenge_id, text, name, at, state, experiment_id) "
+            "SELECT ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM challenges WHERE at > ?) < ?",
+            (
+                challenge.challenge_id,
+                challenge.text,
+                challenge.name,
+                challenge.at.isoformat(),
+                challenge.state,
+                challenge.experiment_id,
+                since.isoformat(),
+                limit,
+            ),
+        )
+        return done.rowcount == 1
+
+    def settle_challenge(
+        self,
+        challenge_id: str,
+        state: Literal["planned", "declined"],
+        experiment_id: str | None = None,
+    ) -> None:
+        """A challenge is answered once."""
+        done = self._db.execute(
+            "UPDATE challenges SET state = ?, experiment_id = ? "
+            "WHERE challenge_id = ? AND state = 'waiting'",
+            (state, experiment_id, challenge_id),
+        )
+        if done.rowcount != 1:
+            raise InvalidTransition(f"challenge {challenge_id} is not waiting")
+
 
 class Store:
     """One process, one connection, one writer. A lock file keeps a second controller out."""
@@ -703,6 +738,16 @@ class Store:
             evidence_id,
         )
         return found[0] if found else None
+
+    def challenges(self) -> list[Challenge]:
+        rows = self._rows("SELECT * FROM challenges ORDER BY at DESC, rowid DESC")
+        return [Challenge.model_validate(dict(r)) for r in rows]
+
+    def challenge(self, challenge_id: str) -> Challenge:
+        rows = self._rows("SELECT * FROM challenges WHERE challenge_id = ?", challenge_id)
+        if not rows:
+            raise NotFound(f"no challenge {challenge_id}")
+        return Challenge.model_validate(dict(rows[0]))
 
     def failures(self, project_id: str) -> list[FailureRecord]:
         return self._bodies(

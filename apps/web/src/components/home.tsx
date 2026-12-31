@@ -19,6 +19,7 @@ import { RunBar } from "./run-bar";
 import { RunStage } from "./stage/run-stage";
 import { Excerpt, textFor } from "./stage/scenes";
 import { Code, Loading, Nothing, Problem } from "./states";
+import { TitleTeaser } from "./title/teaser";
 
 function Lanes({
   report,
@@ -63,7 +64,7 @@ function WhoDidWhat({ report }: { report: DemoReport }) {
       .map((e) => String(e.data?.sandbox_name ?? e.seq)),
   ).size;
   const writers = new Set(
-    lanesOf(view).slice(1).flatMap((l) => writerOf(view, l.id)?.replace("Written by ", "") ?? []),
+    lanesOf(view).slice(1).flatMap((l) => writerOf(view, l.id)?.match(/^Written by (.+)/)?.[1] ?? []),
   );
   const rows: [string, React.ReactNode][] = [
     [
@@ -89,6 +90,7 @@ function WhoDidWhat({ report }: { report: DemoReport }) {
           {spec.mode === "sprites"
             ? "The agents never had the evaluator or its tests."
             : "The evaluator is a separate program, but local copies are not isolated from each other."}
+          {spec.hypotheses.some((h) => h.replay) && " The champion's patch comes from an earlier run and was not written again."}
         </>
       ),
     ],
@@ -267,7 +269,10 @@ export function Home() {
       <>
         <RunBar view={data.experiment} recordedAt={data.recorded_at} />
         <Story report={data}>
-          <BreakItSection />
+          <div>
+            <BreakItSection />
+            <TitleTeaser />
+          </div>
         </Story>
       </>
     );
@@ -292,6 +297,7 @@ export function Home() {
       </div>
       <div className="pb-24">
         <BreakItSection />
+        <TitleTeaser />
       </div>
     </>
   );

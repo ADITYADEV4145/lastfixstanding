@@ -2,13 +2,14 @@ import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createClient } from "@/api/client";
 import { followEvents, type StreamSource, type StreamStatus } from "@/api/events";
 import type { LastFixEvent } from "@/api/types";
 import { parseDiff } from "@/lib/diff";
 
-const web = new URL("../..", import.meta.url).pathname;
+const web = fileURLToPath(new URL("../..", import.meta.url));
 const root = join(web, "../..");
 const port = 18765;
 const base = `http://127.0.0.1:${port}`;
@@ -95,7 +96,7 @@ afterAll(() => {
 });
 
 it("serves every page, its scripts and its styles under the real security policy", async () => {
-  for (const path of ["/", "/evidence?tab=replay", "/workspace", "/experiment?id=x", "/memory"]) {
+  for (const path of ["/", "/evidence?tab=replay", "/workspace", "/experiment?id=x", "/memory", "/title"]) {
     const page = await fetch(base + path);
     expect(page.status, path).toBe(200);
     expect(page.headers.get("content-type")).toContain("text/html");

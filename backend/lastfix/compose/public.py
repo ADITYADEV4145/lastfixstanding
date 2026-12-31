@@ -10,13 +10,14 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from ..artifacts.demo import NotPublishable, write_demo_report
-from ..contracts.models import DemoReport, ExperimentView
+from ..artifacts.title import public_title
+from ..contracts.models import Bout, Champion, DemoReport, ExperimentView, Grave, TitleView
 from ..evaluation.assets import REPO_ROOT
 from ..orchestrator.engine import LastFixEngine
 from ..rehearsal import NOTICE, is_rehearsal
 from ..security.hashing import sha256_bytes
 from ..settings import Settings
-from .headless import Refused, say
+from .headless import Refused, clean, say
 from .parts import head_commit, open_records
 
 MAX_REPORT = 50_000_000
@@ -42,8 +43,12 @@ def _public_file(settings: Settings) -> Path:
     return settings.data_dir / "public" / "demo.json"
 
 
-def _refuse_rehearsal(record: ExperimentView | DemoReport, allowed: bool) -> None:
-    if not is_rehearsal(record):
+def _refuse_rehearsal(record: ExperimentView | DemoReport | TitleView, allowed: bool) -> None:
+    if isinstance(record, TitleView):
+        rehearsed = any(b.rehearsal for b in record.bouts)
+    else:
+        rehearsed = is_rehearsal(record)
+    if not rehearsed:
         return
     if not allowed:
         raise Refused(
@@ -70,6 +75,48 @@ async def export_demo(
         await engine.publish_demo(experiment_id, commit, confirm=True)
     say(f"Published to {_public_file(settings)}")
     return 0
+
+
+async def publish_title(settings: Settings, *, yes: bool, allow_rehearsal: bool) -> int:
+    target = _public_file(settings).with_name("title.json")
+    with _records(settings) as engine:
+        view = public_title(await engine.title())
+        if not view.bouts:
+            raise Refused("No experiment has finished yet, so there is no title to publish.")
+        _refuse_rehearsal(view, allow_rehearsal)
+        _describe_title(view)
+        if not yes:
+            say(f"Without --yes nothing was written. It would go to {target},")
+            say("where everybody who can open this server may read it.")
+            return 2
+        await engine.publish_title(confirm=True)
+    say(f"Published to {target}")
+    return 0
+
+
+def _describe_title(view: TitleView) -> None:
+    champion = view.champion
+    if champion is None:
+        say("Nobody holds the title.")
+    else:
+        say(f"Champion: {clean(champion.title)}, {_where(champion)}")
+        say(f"  since {champion.since:%Y-%m-%d %H:%M} UTC, {champion.defences} defences")
+        say(f"  patch {champion.patch_sha256}")
+    say(f"{len(view.bouts)} bouts, newest first")
+    for bout in view.bouts:
+        against = f" against {clean(bout.challenger)}" if bout.challenger else ""
+        say(f"  {bout.at:%Y-%m-%d %H:%M} {bout.outcome}{against}, {_where(bout)}")
+    say(f"{len(view.graves)} fixes that broke")
+    for grave in view.graves:
+        say(
+            f"  {clean(grave.title)}: passed {grave.passed_planned} of {grave.planned} planned "
+            f"cases, broke {grave.invariant.value} in {clean(grave.case_title)}, {_where(grave)}"
+        )
+        say(f"    {clean(grave.observed)}")
+
+
+def _where(entry: Champion | Bout | Grave) -> str:
+    return f"mode {entry.mode.value}{', a rehearsal' if entry.rehearsal else ''}"
 
 
 def import_demo(settings: Settings, source: Path, *, allow_rehearsal: bool) -> int:

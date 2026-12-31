@@ -150,6 +150,7 @@ def is_rehearsal(record: ExperimentView | DemoReport) -> bool:
     view = record.experiment if isinstance(record, DemoReport) else record
     return (
         view.spec.planner_model == PLANNED_BY
+        or any(h.replay and h.replay.origin == "test_only" for h in view.spec.hypotheses)
         or any(run.adapter == "fake" for run in view.agent_runs)
         or any(patch.origin == "test_only" for patch in view.patches)
     )

@@ -5,6 +5,7 @@ import hmac
 import logging
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
+from datetime import timedelta
 from pathlib import Path
 
 from ..artifacts.demo import (
@@ -14,6 +15,7 @@ from ..artifacts.demo import (
     write_demo_report,
 )
 from ..artifacts.files import ArtifactError, ArtifactFiles
+from ..artifacts.title import Record, read_title, title_view, write_title
 from ..contracts.interfaces import (
     CodingAgent,
     EngineError,
@@ -29,33 +31,49 @@ from ..contracts.models import (
     TERMINAL_EXPERIMENT_STATES,
     Approval,
     ArtifactRef,
+    BoutRequest,
     CandidateState,
     Capability,
+    Challenge,
+    Champion,
     ComparisonView,
     ConnectorEvidence,
     DemoReport,
     Event,
     EventType,
     ExecutionMode,
+    ExperimentSpec,
     ExperimentState,
     ExperimentView,
     FailureMatch,
     FailureRecord,
+    Hypothesis,
     IssueRef,
     PlanRequest,
     Project,
     ProjectCreate,
+    Replay,
+    TitleView,
+    utcnow,
 )
 from ..memory.local import LocalFailureMemory
-from ..planner.planner import ModelBudgetError, NoPlanModel, Planner, PlannerError
+from ..planner.planner import (
+    CHALLENGED_BY,
+    ModelBudgetError,
+    NoPlanModel,
+    Planner,
+    PlannerError,
+    challenger_from,
+)
 from ..planner.profile import ApprovedRequirement, TargetProfile
+from ..planner.prompt import Tried
 from ..security.hashing import spec_digest
 from ..security.redact import redact
 from .config import EngineConfig
-from .evidence import keep_evidence
+from .evidence import NotReplayable, keep_evidence, recorded_patch
 from .pipeline import ExperimentRun, PipelineParts, record_matches
 from .sandboxes import Janitor
-from .store import DuplicateKey, InvalidTransition, NotFound, Store
+from .store import DuplicateKey, InvalidTransition, NotFound, Store, brief
 
 log = logging.getLogger("lastfix.orchestrator")
 
@@ -68,6 +86,9 @@ ACTIVE_STATES = frozenset(
         ExperimentState.DECIDING,
     }
 )
+
+MOST_TRIED = 12
+CHALLENGE_WINDOW = timedelta(hours=24)
 
 CapabilityProvider = Callable[[], Awaitable[list[Capability]]]
 RequirementProvider = Callable[[Project], Awaitable[Sequence[ApprovedRequirement]]]
@@ -103,6 +124,7 @@ class LastFixEngine:
         self._parts = parts
         self._files = ArtifactFiles(data_dir / "artifacts")
         self._demo_path = data_dir / "public" / "demo.json"
+        self._title_path = data_dir / "public" / "title.json"
         self._memory = parts.memory or LocalFailureMemory(store, self.mode)
         self._planner = Planner(parts.plan_model, parts.profile, parts.evaluator)
         self._janitor = Janitor(store, parts.lifecycle, parts.config)
@@ -198,24 +220,12 @@ class LastFixEngine:
 
     async def plan(self, body: PlanRequest) -> ExperimentView:
         project = await self.get_project(body.project_id)
-        if body.budget.max_live_sandboxes < 2:
-            raise EngineError(
-                "budget_too_small", "An experiment needs a template and one more sandbox.", 422
-            )
+        _require_two_sandboxes(body)
         try:
             self._planner.check_budget(body)
         except PlannerError as exc:
             raise _planner_error(exc) from exc
-        issue = None
-        if body.issue_number is not None:
-            issue = self.store.issue(
-                project.project_id, body.issue_number
-            ) or await self.import_issue(project.project_id, body.issue_number)
-        text = " ".join([body.goal, issue.title if issue else "", issue.body if issue else ""])
-        matches = await self._search(project.project_id, text)
-        requirements: Sequence[ApprovedRequirement] = ()
-        if self._parts.requirements is not None:
-            requirements = await self._parts.requirements(project)
+        issue, matches, requirements = await self._background(project, body)
         try:
             spec = await self._planner.draft(
                 project=project,
@@ -227,9 +237,34 @@ class LastFixEngine:
             )
         except PlannerError as exc:
             raise _planner_error(exc) from exc
-        experiment_id = spec.experiment_id
+        return self._save_plan(spec, matches)
+
+    async def _background(
+        self, project: Project, body: PlanRequest
+    ) -> tuple[IssueRef | None, list[FailureMatch], Sequence[ApprovedRequirement]]:
+        """What a planning model may read beside the goal."""
+        issue = await self._issue(project, body.issue_number)
+        text = " ".join([body.goal, issue.title if issue else "", issue.body if issue else ""])
+        matches = await self._search(project.project_id, text)
+        requirements: Sequence[ApprovedRequirement] = ()
+        if self._parts.requirements is not None:
+            requirements = await self._parts.requirements(project)
+        return issue, matches, requirements
+
+    async def _issue(self, project: Project, number: int | None) -> IssueRef | None:
+        if number is None:
+            return None
+        known = self.store.issue(project.project_id, number)
+        return known or await self.import_issue(project.project_id, number)
+
+    def _save_plan(
+        self, spec: ExperimentSpec, matches: Sequence[FailureMatch], challenge_id: str | None = None
+    ) -> ExperimentView:
+        experiment_id, issue = spec.experiment_id, spec.issue
         with self.store.tx() as tx:
             tx.add_experiment(spec)
+            if challenge_id is not None:
+                tx.settle_challenge(challenge_id, "planned", experiment_id)
             if issue is not None and issue.evidence_id:
                 evidence = self.store.evidence_by_id(issue.evidence_id)
                 if evidence is not None:
@@ -254,6 +289,189 @@ class LastFixEngine:
             )
             tx.move(experiment_id, ExperimentState.APPROVAL_REQUIRED)
         return self.store.view(experiment_id)
+
+    async def title(self) -> TitleView:
+        """Worked out from the database each time, so it cannot disagree with the results."""
+        ids = self.store.experiment_ids()
+        return title_view(
+            [
+                Record(
+                    view, [*view.spec.initial_cases, *self.store.cases(i)], self.store.results(i)
+                )
+                for i in ids
+                if (view := self.store.view(i)).decision is not None
+            ]
+        )
+
+    async def published_title(self) -> TitleView | None:
+        return await asyncio.to_thread(read_title, self._title_path)
+
+    async def publish_title(self, *, confirm: bool, allow_fake: bool = False) -> TitleView:
+        """Replace the public title. Nothing in Last Fix Standing calls this on its own."""
+        view = await self.title()
+        try:
+            write_title(view, self._title_path, confirm=confirm, allow_fake=allow_fake)
+        except NotPublishable as exc:
+            raise EngineError("not_publishable", str(exc), 409) from exc
+        return view
+
+    async def add_challenge(self, text: str, name: str | None) -> Challenge:
+        """Queues one sentence and does nothing else with it."""
+        challenge = Challenge(
+            text=brief(text, 400),
+            name=brief(name, 40) if name else None,
+            state="waiting",
+            experiment_id=None,
+        )
+        limit = self._parts.config.challenges_per_day
+        with self.store.tx() as tx:
+            queued = tx.add_challenge(challenge, since=utcnow() - CHALLENGE_WINDOW, limit=limit)
+        if not queued:
+            raise EngineError(
+                "challenges_full", "Enough challenges came in today. Try again tomorrow.", 429
+            )
+        return challenge
+
+    async def list_challenges(self) -> list[Challenge]:
+        return self.store.challenges()
+
+    def _waiting_challenge(self, challenge_id: str) -> Challenge:
+        try:
+            challenge = self.store.challenge(challenge_id)
+        except NotFound as exc:
+            raise EngineError("not_found", "No such challenge.", 404) from exc
+        if challenge.state != "waiting":
+            raise _answered()
+        return challenge
+
+    async def decline_challenge(self, challenge_id: str) -> Challenge:
+        self._waiting_challenge(challenge_id)
+        with self.store.tx() as tx:
+            tx.settle_challenge(challenge_id, "declined")
+        return self.store.challenge(challenge_id)
+
+    async def plan_challenge(self, challenge_id: str, body: BoutRequest) -> ExperimentView:
+        """The champion against a visitor's sentence. No model is asked to write this plan."""
+        challenge = self._waiting_challenge(challenge_id)
+        project, champion, request = await self._bout(body)
+        issue = await self._issue(project, body.issue_number)
+        rival = challenger_from(challenge.text, {"control", champion.candidate_id})
+        spec = self._planner.spec(
+            project=project,
+            request=request,
+            mode=self.mode,
+            issue=issue,
+            hypotheses=[champion, rival],
+            planner_model=CHALLENGED_BY,
+        )
+        try:
+            return self._save_plan(spec, (), challenge_id)
+        except InvalidTransition as exc:
+            raise _answered() from exc
+
+    async def plan_defence(self, body: BoutRequest) -> ExperimentView:
+        """The champion against one new design from the planning model."""
+        project, champion, request = await self._bout(body)
+        try:
+            self._planner.check_budget(request)
+        except PlannerError as exc:
+            raise _planner_error(exc) from exc
+        issue, matches, requirements = await self._background(project, request)
+        try:
+            rival, model = await self._planner.challenger(
+                request=request,
+                champion=champion,
+                tried=self._measured_designs(champion),
+                issue=issue,
+                requirements=requirements,
+                memory=matches,
+            )
+        except PlannerError as exc:
+            raise _planner_error(exc) from exc
+        spec = self._planner.spec(
+            project=project,
+            request=request,
+            mode=self.mode,
+            issue=issue,
+            hypotheses=[champion, rival],
+            planner_model=model,
+        )
+        return self._save_plan(spec, matches)
+
+    async def _bout(self, body: BoutRequest) -> tuple[Project, Hypothesis, PlanRequest]:
+        """Refuses early whatever would keep this bout from being run."""
+        project = await self.get_project(body.project_id)
+        champion = (await self.title()).champion
+        if champion is None:
+            raise EngineError("no_champion", "No fix holds the title yet.", 409)
+        origin = self.store.view(champion.experiment_id)
+        if project.allowed_revision != origin.spec.base_commit:
+            raise EngineError(
+                "base_commit_mismatch",
+                f"The champion was written for commit {origin.spec.base_commit}, and this project "
+                f"starts from {project.allowed_revision}. Use a project with the same commit.",
+                409,
+            )
+        request = PlanRequest(
+            project_id=body.project_id,
+            goal=origin.spec.goal,
+            issue_number=body.issue_number,
+            budget=body.budget,
+        )
+        _require_two_sandboxes(request)
+        if body.budget.max_candidates < 2:
+            raise EngineError(
+                "budget_too_small", "A bout needs room for the champion and a challenger.", 422
+            )
+        agent = self._parts.agent
+        if agent is None:
+            raise EngineError("no_coding_agent", "No coding agent is connected.", 409)
+        if getattr(agent, "metered", True) and body.budget.max_model_usd <= 0:
+            raise EngineError(
+                "model_budget", "The coding agent costs money. Set a model budget first.", 422
+            )
+        hypothesis = self._replayed(origin, champion)
+        self._require_recorded(hypothesis.replay, origin.spec.base_commit)
+        return project, hypothesis, request
+
+    @staticmethod
+    def _replayed(origin: ExperimentView, champion: Champion) -> Hypothesis:
+        written = next(h for h in origin.spec.hypotheses if h.candidate_id == champion.candidate_id)
+        patch = next(p for p in origin.patches if p.patch_id == champion.patch_id)
+        replay = written.replay or Replay.model_validate(
+            {
+                "experiment_id": champion.experiment_id,
+                "candidate_id": champion.candidate_id,
+                "patch_id": champion.patch_id,
+                "patch_sha256": champion.patch_sha256,
+                "origin": patch.origin,
+            }
+        )
+        return Hypothesis.model_validate(
+            {**written.model_dump(exclude={"hypothesis_id"}), "replay": replay}
+        )
+
+    def _require_recorded(self, replay: Replay | None, base_commit: str) -> None:
+        if replay is None:
+            return
+        try:
+            recorded_patch(self.store, self._files, replay, base_commit)
+        except NotReplayable as exc:
+            raise EngineError(exc.code, f"The champion cannot be replayed: {exc}.", 409) from exc
+
+    def _measured_designs(self, champion: Hypothesis) -> list[Tried]:
+        """Names and mechanisms only. How a fix broke may come from a held-out case."""
+        seen = {champion.title}
+        found: list[Tried] = []
+        for experiment_id in self.store.experiment_ids():
+            view = self.store.view(experiment_id)
+            if view.decision is None:
+                continue
+            for hypothesis in view.spec.hypotheses:
+                if hypothesis.title not in seen and len(found) < MOST_TRIED:
+                    seen.add(hypothesis.title)
+                    found.append(Tried(hypothesis.title, hypothesis.approach))
+        return found
 
     async def _search(self, project_id: str, text: str) -> list[FailureMatch]:
         try:
@@ -314,6 +532,7 @@ class LastFixEngine:
         if spec_digest(spec) != view.approval.spec_sha256:
             raise EngineError("digest_mismatch", "The plan changed after it was approved.", 409)
         self._require_same_setup(view)
+        await self._require_champion(spec)
         if getattr(agent, "metered", True) and spec.budget.max_model_usd <= 0:
             raise EngineError(
                 "model_budget", "The coding agent costs money and the plan allows none.", 409
@@ -359,6 +578,18 @@ class LastFixEngine:
             raise EngineError(
                 "setup_changed", "The evaluator or setup changed since approval. Plan again.", 409
             )
+
+    async def _require_champion(self, spec: ExperimentSpec) -> None:
+        """A bout is only worth its cost while the fix it replays still holds the title."""
+        for replay in filter(None, (h.replay for h in spec.hypotheses)):
+            self._require_recorded(replay, spec.base_commit)
+            champion = (await self.title()).champion
+            if champion is None or champion.patch_sha256 != replay.patch_sha256:
+                raise EngineError(
+                    "champion_changed",
+                    "The fix in this plan no longer holds the title. Plan again.",
+                    409,
+                )
 
     def _ended(self, experiment_id: str, task: asyncio.Task[None]) -> None:
         self._runs.pop(experiment_id, None)
@@ -505,6 +736,17 @@ class LastFixEngine:
         ):
             events += batch
         return events
+
+
+def _require_two_sandboxes(body: PlanRequest) -> None:
+    if body.budget.max_live_sandboxes < 2:
+        raise EngineError(
+            "budget_too_small", "An experiment needs a template and one more sandbox.", 422
+        )
+
+
+def _answered() -> EngineError:
+    return EngineError("wrong_state", "This challenge was already answered.", 409)
 
 
 def _planner_error(exc: PlannerError) -> EngineError:

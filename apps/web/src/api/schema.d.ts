@@ -21,6 +21,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/challenges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Challenges */
+        get: operations["challenges_api_challenges_get"];
+        put?: never;
+        /**
+         * Challenge
+         * @description Queues the text and nothing else. Only the owner can turn it into an experiment.
+         */
+        post: operations["challenge_api_challenges_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/challenges/{challenge_id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decline */
+        post: operations["decline_api_challenges__challenge_id__decline_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/challenges/{challenge_id}/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Plan Challenge */
+        post: operations["plan_challenge_api_challenges__challenge_id__plan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/demo/latest": {
         parameters: {
             query?: never;
@@ -347,6 +402,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/title": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Title */
+        get: operations["title_api_title_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/title/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Live Title */
+        get: operations["live_title_api_title_live_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -374,7 +463,7 @@ export interface components {
              * Adapter
              * @enum {string}
              */
-            adapter: "claude-code" | "codex" | "gemini-cli" | "lastfix-loop" | "fake";
+            adapter: "claude-code" | "codex" | "gemini-cli" | "lastfix-loop" | "fake" | "replay";
             /** Agent Run Id */
             agent_run_id?: string;
             /** Candidate Id */
@@ -454,6 +543,38 @@ export interface components {
             sha256: string;
             /** Size Bytes */
             size_bytes: number;
+        };
+        /** Bout */
+        Bout: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Challenger */
+            challenger: string | null;
+            /** Champion After */
+            champion_after: string | null;
+            /** Champion Before */
+            champion_before: string | null;
+            /** Experiment Id */
+            experiment_id: string;
+            mode: components["schemas"]["ExecutionMode"];
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "crowned" | "defended" | "dethroned" | "undecided";
+            /** Rehearsal */
+            rehearsal: boolean;
+        };
+        /** BoutRequest */
+        BoutRequest: {
+            budget?: components["schemas"]["Budget"];
+            /** Issue Number */
+            issue_number?: number | null;
+            /** Project Id */
+            project_id: string;
         };
         /** Budget */
         Budget: {
@@ -606,6 +727,65 @@ export interface components {
             verdict: components["schemas"]["Verdict"];
             /** Workload Digest */
             workload_digest: string;
+        };
+        /**
+         * Challenge
+         * @description One sentence from a visitor. It is data, and nothing happens to it until the owner acts.
+         */
+        Challenge: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at?: string;
+            /** Challenge Id */
+            challenge_id?: string;
+            /** Experiment Id */
+            experiment_id: string | null;
+            /** Name */
+            name: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "waiting" | "planned" | "declined";
+            /** Text */
+            text: string;
+        };
+        /** ChallengeCreate */
+        ChallengeCreate: {
+            /** Invite */
+            invite: string;
+            /** Name */
+            name?: string | null;
+            /** Text */
+            text: string;
+        };
+        /**
+         * Champion
+         * @description The fix that holds the title, as recorded in the experiment that crowned it.
+         */
+        Champion: {
+            /** Candidate Id */
+            candidate_id: string;
+            /** Defences */
+            defences: number;
+            /** Experiment Id */
+            experiment_id: string;
+            mode: components["schemas"]["ExecutionMode"];
+            /** Patch Id */
+            patch_id: string;
+            /** Patch Sha256 */
+            patch_sha256: string;
+            /** Rehearsal */
+            rehearsal: boolean;
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /** Title */
+            title: string;
         };
         /** CheckpointRef */
         CheckpointRef: {
@@ -947,6 +1127,38 @@ export interface components {
             /** Verified */
             verified: boolean;
         };
+        /**
+         * Grave
+         * @description A fix that broke. The cause of death is copied from one recorded case result.
+         */
+        Grave: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Candidate Id */
+            candidate_id: string;
+            /** Case Id */
+            case_id: string;
+            /** Case Title */
+            case_title: string;
+            /** Experiment Id */
+            experiment_id: string;
+            invariant: components["schemas"]["InvariantId"];
+            mode: components["schemas"]["ExecutionMode"];
+            /** Observed */
+            observed: string;
+            origin: components["schemas"]["CaseOrigin"];
+            /** Passed Planned */
+            passed_planned: number;
+            /** Planned */
+            planned: number;
+            /** Rehearsal */
+            rehearsal: boolean;
+            /** Title */
+            title: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -990,6 +1202,7 @@ export interface components {
             hypothesis_id?: string;
             /** Rationale */
             rationale: string;
+            replay?: components["schemas"]["Replay"] | null;
             /** Risks */
             risks?: string[];
             /** Title */
@@ -1128,7 +1341,7 @@ export interface components {
              * Origin
              * @enum {string}
              */
-            origin: "coding_agent" | "test_only";
+            origin: "coding_agent" | "test_only" | "replayed";
             /** Patch Id */
             patch_id?: string;
             /** Sha256 */
@@ -1213,6 +1426,27 @@ export interface components {
             repo_name: string;
             /** Repo Owner */
             repo_owner: string;
+        };
+        /**
+         * Replay
+         * @description An accepted patch of an earlier experiment that is measured again, byte for byte.
+         *
+         *     `origin` says who wrote it then. In the run that replays it, no coding agent is asked.
+         */
+        Replay: {
+            /** Candidate Id */
+            candidate_id: string;
+            /** Experiment Id */
+            experiment_id: string;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "coding_agent" | "test_only";
+            /** Patch Id */
+            patch_id: string;
+            /** Patch Sha256 */
+            patch_sha256: string;
         };
         /** RunRequest */
         RunRequest: {
@@ -1366,6 +1600,14 @@ export interface components {
          * @enum {string}
          */
         TimelineRole: "control" | "candidate" | "evaluation";
+        /** TitleView */
+        TitleView: {
+            /** Bouts */
+            bouts: components["schemas"]["Bout"][];
+            champion: components["schemas"]["Champion"] | null;
+            /** Graves */
+            graves: components["schemas"]["Grave"][];
+        };
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -1435,6 +1677,152 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Capabilities"];
+                };
+            };
+        };
+    };
+    challenges_api_challenges_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Challenge"][];
+                };
+            };
+        };
+    };
+    challenge_api_challenges_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChallengeCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Challenge"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    decline_api_challenges__challenge_id__decline_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                challenge_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Challenge"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    plan_challenge_api_challenges__challenge_id__plan_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                challenge_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BoutRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -2095,6 +2483,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SessionView"];
+                };
+            };
+        };
+    };
+    title_api_title_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitleView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    live_title_api_title_live_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitleView"];
                 };
             };
         };

@@ -8,6 +8,7 @@ import { Mark } from "./glyphs";
 const links: { href: string; label: string; short?: string; match: string[]; wide?: boolean }[] = [
   { href: "/", label: "Recorded run", short: "Run", match: ["/", "/evidence"] },
   { href: "/#break", label: "Try to break it", match: [], wide: true },
+  { href: "/title", label: "Defend the title", short: "Title", match: ["/title"] },
   { href: "/workspace", label: "Workspace", match: ["/workspace", "/experiment", "/memory"] },
 ];
 
@@ -16,11 +17,11 @@ export function Header() {
   return (
     <header className="border-b border-rule">
       <div className="page flex h-14 items-center gap-4 sm:gap-8">
-        <Link href="/" className="figure flex items-center gap-2 whitespace-nowrap text-head-s">
+        <Link href="/" className="figure flex items-center gap-2 whitespace-nowrap text-lead sm:text-head-s">
           <Mark />
-          {NAME}
+          <span className="max-[22rem]:sr-only">{NAME}</span>
         </Link>
-        <nav aria-label="Main" className="ml-auto flex gap-6">
+        <nav aria-label="Main" className="ml-auto flex gap-3 sm:gap-6">
           {links.map(({ href, label, short, match, wide }) => (
             <Link
               key={href}

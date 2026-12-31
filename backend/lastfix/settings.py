@@ -72,6 +72,13 @@ class Settings(BaseModel):
     passphrase_sha256: str | None = Field(
         None, alias="LASTFIX_OWNER_PASSPHRASE_SHA256", pattern=r"^[0-9a-fA-F]{64}$", repr=False
     )
+    # Without it nobody can send a challenge.
+    invite_sha256: str | None = Field(
+        None, alias="LASTFIX_INVITE_SHA256", pattern=r"^[0-9a-fA-F]{64}$", repr=False
+    )
+    challenges_per_day: Annotated[int, Field(ge=1, le=100)] = Field(
+        5, alias="LASTFIX_CHALLENGES_PER_DAY"
+    )
     secure_cookies: bool = Field(True, alias="LASTFIX_SECURE_COOKIES")
 
     coding_agent: Agent = Field("none", alias="LASTFIX_CODING_AGENT")
@@ -265,6 +272,8 @@ def _problems(exc: ValidationError) -> list[str]:
         text = error["msg"].removeprefix("Value error, ")
         if "PASSPHRASE" in name:
             text = "should be the 64 hex characters that `hash-passphrase` prints"
+        elif name == "LASTFIX_INVITE_SHA256":
+            text = "should be the 64 hex characters that `hash-passphrase --invite` prints"
         elif name == "LASTFIX_MODEL_PRICE":
             text = "should be two numbers like 0.10/0.50"
         elif name == "LASTFIX_MODEL_BASE_URL":

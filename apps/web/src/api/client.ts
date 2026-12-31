@@ -1,4 +1,5 @@
 import { send as defaultSend } from "#transport";
+import type { Challenge, ChallengeCreate, BoutRequest, TitleView } from "./types";
 import type {
   Capabilities,
   ComparisonView,
@@ -70,6 +71,7 @@ export function createClient(send: typeof fetch = defaultSend, base = "") {
     ).json()) as T;
 
   const experiment = (id: string) => `/api/experiments/${encodeURIComponent(id)}`;
+  const challenge = (id: string) => `/api/challenges/${encodeURIComponent(id)}`;
 
   return {
     capabilities: (signal?: AbortSignal) => get<Capabilities>("/api/capabilities", signal),
@@ -106,6 +108,13 @@ export function createClient(send: typeof fetch = defaultSend, base = "") {
         `/api/memory/search?${new URLSearchParams({ project_id: projectId, q })}`,
         signal,
       ),
+    title: (signal?: AbortSignal) => get<TitleView>("/api/title", signal),
+    liveTitle: (signal?: AbortSignal) => get<TitleView>("/api/title/live", signal),
+    challenge: (body: ChallengeCreate) => post<Challenge>("/api/challenges", body),
+    challenges: (signal?: AbortSignal) => get<Challenge[]>("/api/challenges", signal),
+    declineChallenge: (id: string) => post<Challenge>(`${challenge(id)}/decline`),
+    planFight: (id: string, body: BoutRequest) =>
+      post<ExperimentView>(`${challenge(id)}/plan`, body),
   };
 }
 

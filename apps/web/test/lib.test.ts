@@ -138,12 +138,18 @@ describe("who wrote it", () => {
     const early = { ...real, patches: [], agent_runs: [] };
     expect(isRehearsal(early)).toBe(false);
     expect(isRehearsal({ ...early, spec: { ...view.spec, planner_model: "rehearsal, no model" } })).toBe(true);
+    const replay = { experiment_id: "e", candidate_id: "c", patch_id: "p", patch_sha256: "0".repeat(64), origin: "test_only" as const };
+    const hypotheses = view.spec.hypotheses.map((h) => ({ ...h, replay }));
+    expect(isRehearsal({ ...early, spec: { ...early.spec, hypotheses } })).toBe(true);
   });
 
   it("credits an agent only when the patch says so", () => {
     expect(writerOf(view, "atomic-decrement")).toBe("Prepared in advance");
     expect(writerOf(real, "atomic-decrement")).toBe("Written by Claude Code");
     expect(writerOf(samples.approval.view, "atomic-decrement")).toBeNull();
+    const replayed = { ...real, patches: real.patches?.map((p) => ({ ...p, origin: "replayed" as const })) };
+    expect(writerOf(replayed, "atomic-decrement")).toBe("The champion's patch, from an earlier run");
+    expect(isRehearsal(replayed)).toBe(false);
   });
 });
 

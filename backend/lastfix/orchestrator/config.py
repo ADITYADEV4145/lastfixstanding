@@ -18,3 +18,4 @@ class EngineConfig:
     max_counterexamples: int = 5
     max_patch_bytes: int = 1_000_000
     parallel_evaluation: bool | None = None
+    challenges_per_day: int = 5
