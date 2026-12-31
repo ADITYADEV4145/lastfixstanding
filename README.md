@@ -6,7 +6,7 @@ You give it a bug. Coding agents each write a different fix, in their own copy o
 
 The second picture is where most of us would merge. The third is why this exists. Both are the same patch, measured on December 30, 2026.
 
-> **Where it stands:** complete and tested on one machine. It has not run on Fly.io yet, no connector is live, and the fixes shown here were prepared in advance. No agent has written one during a run so far.
+> **Where it stands:** the hub runs on a Fly.io Sprite, reads the bug report from GitHub through a connector, and has measured the unfixed shop there: 16 orders for the last item. No whole experiment has run on Fly.io yet, and the fixes shown here were prepared in advance. No agent has written one during a run so far.
 
 ## Watch a run
 
@@ -79,10 +79,12 @@ uv run python -m lastfix run --mode rehearsal --candidates 3
 | --- | --- |
 | Shop, judge, evidence, pages | real processes, real requests, real measurements on one machine |
 | Fixes | prepared in advance. The agents are wired in and none has written a patch in a run yet |
-| Fly.io Sprites | written from the documentation and tested against a stand-in. No Sprite was ever made |
-| GitHub, model, Box, Pinecone, Deepgram | written as Sprites connectors and tested against stand-ins. Nothing is connected |
+| Fly.io Sprites | the live check passed on December 31, 2026: a Sprite was built, saved, forked, closed off from the internet, tested and deleted. No whole experiment yet |
+| Defend the title | the winning fix can be challenged with one sentence. Tested, and no fix holds the title yet |
+| GitHub and the model | connected and called from the hub, [receipts](docs/SPONSOR_EVIDENCE.md) |
+| Box, Pinecone, Deepgram | written as Sprites connectors and tested against stand-ins. Not connected |
 
-The connectors would bring in the issue from GitHub, run the agents, read requirements from Box and store the evidence there, and find similar past failures in Pinecone. Deepgram can turn a spoken request into text, and no page uses it yet. Keys stay with the gateway and never reach a Sprite.
+GitHub brings in the issue, and the model's connector runs the agents. Box would hold requirements and evidence, and Pinecone would find similar past failures. Deepgram can turn a spoken request into text, and no page uses it yet. Keys stay with the gateway and never reach a Sprite.
 
 Last Fix Standing was built with Claude Code during Fly.io Hack-mas 2026, under its owner's direction. Claude wrote most of the code, the tests, the prepared fixes and these pages. An agent that had written none of it reviewed it. [Its findings](docs/agents/qa.md) and [what became of them](docs/agents/harden.md) are here.
 
@@ -111,6 +113,6 @@ More in [LIMITATIONS.md](docs/LIMITATIONS.md) and [SECURITY.md](docs/SECURITY.md
 uv run ruff check . && uv run mypy && uv run pytest -q
 ```
 
-About 900 tests, up to a quarter of an hour on four cores. The pages have their own, in `apps/web`.
+About 960 tests, up to a quarter of an hour on four cores. The pages have their own, in `apps/web`.
 
 MIT, see [LICENSE](LICENSE).

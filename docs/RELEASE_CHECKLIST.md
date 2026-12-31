@@ -36,8 +36,8 @@ Deadline: Saturday, January 2, 2027, 1:29 PM IST (January 1, 11:59 PM Pacific). 
 - [ ] `infrastructure/smoke.py --yes` passes, receipt kept
 - [ ] From an evaluation fork the internet and the model's gateway cannot be reached
 - [ ] From a candidate the GitHub, Box and Pinecone connectors refuse
-- [ ] The unfixed shop oversells on a Sprite
-- [ ] The issue is read through the GitHub connector, receipt with `via: sprites_gateway`
+- [x] The unfixed shop oversells on a Sprite, 16 orders for 1 in stock (`doctor --live`, December 31)
+- [x] The issue is read through the GitHub connector, receipt with `via: sprites_gateway` (December 31, `SPONSOR_EVIDENCE.md`)
 - [ ] A coding agent, not a person, writes at least two patches in two forks
 - [ ] One complete experiment ends with a decision, whatever it is
 - [ ] `fly sprites list` shows only the hub afterwards

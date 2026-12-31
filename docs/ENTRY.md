@@ -2,7 +2,7 @@
 
 Written December 31, 2026, for the owner to edit. Nothing here has been posted or sent.
 
-**Today no experiment has run on Fly.io, no connector has been called, and no agent has written a fix during a run.** The entry needs all three. Everything below that depends on them is marked, and has a second version that is true without them.
+**Today the hub runs on a Fly.io Sprite and has called the GitHub and model connectors. No whole experiment has run there, and no agent has written a fix during a run.** The entry needs both. TITLE has happened, the other events have not. Everything below that depends on them is marked, and has a second version that is true without them.
 
 How to read the marks:
 
@@ -32,7 +32,7 @@ Without TITLE, end the second sentence after "in a fresh fork, and recommends on
 
 **B**, true today:
 
-> Last Fix Standing is meant to be your own agent that never trusts a fix because its tests are green. Today it is a working rehearsal on one computer: it takes fixes prepared in advance for one demo shop, tries to break them all, and recommends only what survives. It has not completed an experiment on Fly.io.
+> Last Fix Standing is meant to be your own agent that never trusts a fix because its tests are green. Today it is a working rehearsal: it takes fixes prepared in advance for one demo shop, tries to break them all, and recommends only what survives. Its hub runs on a Fly.io Sprite and reads the bug report through the GitHub connector, but no complete experiment has finished there yet.
 
 ### The other answers on the form
 
@@ -117,7 +117,7 @@ Without TITLE, the last sentence of the second paragraph becomes "It recommends 
 ```text
 You merged the fix. The tests were green. I'm building an agent that still doesn't trust it.
 
-It tries to break rival fixes for one bug. So far it's a rehearsal on my computer, with fixes prepared in advance. Not on Sprites yet.
+It tries to break rival fixes for one bug. So far it's a rehearsal on my computer, with fixes prepared in advance. The hub is on a Sprite, a full run isn't yet.
 
 For @flydotio Hack-mas: [repository]
 ```
@@ -156,7 +156,7 @@ So for Fly.io Hack-mas I started Last Fix Standing, an agent that is meant never
 
 What works today is a rehearsal on one computer. It gives each fix its own copy of the shop, and a separate judge puts them all through the same trouble, including cases the plan left out. It recommends only what survives.
 
-What does not exist yet: a complete run on Fly.io Sprites, or a fix written by an agent during a run. The fixes in this video were prepared in advance.
+The hub already runs on a Fly.io Sprite and reads the bug report through the GitHub connector. What does not exist yet: a complete run there, or a fix written by an agent during a run. The fixes in this video were prepared in advance.
 ```
 
 In LinkedIn, pick Fly.io's company page from the list while typing the tag, because plain text does not notify anyone.
@@ -190,7 +190,7 @@ Swap these lines until the event has happened:
 | Without | Use instead |
 | --- | --- |
 | RUN and PATCH | Second paragraph: "The tests are green, so you merge. Last Fix Standing keeps asking. It takes rival fixes for the same bug, gives each its own copy of the shop, and a separate judge tries to break them all. It recommends only what survives." |
-| RUN and PATCH | Status: "**Where it stands:** a complete rehearsal works on one machine. It has not run on Fly.io yet, no connector is live, and the fixes shown here were prepared in advance. No agent has written one during a run so far. It knows one demo shop." |
+| RUN and PATCH | Status: "**Where it stands:** the hub runs on a Fly.io Sprite, reads the bug report from GitHub through a connector, and has measured the unfixed shop there: 16 orders for the last item. No whole experiment has run on Fly.io yet, and the fixes shown here were prepared in advance. No agent has written one during a run so far. It knows one demo shop." |
 | TITLE | Leave out the last two sentences of the second paragraph and write "It recommends only what survives." The bold line becomes "Your own agent that never trusts a fix because its tests are green." |
 | PAGE | Leave out the row of links and "No account, nothing to install." |
 
@@ -252,9 +252,9 @@ The owner decides, and there are three honest cases:
 Submissions close January 1, 2027, 11:59 PM Pacific, which is **January 2, 1:29 PM in India**. **[owner]** marks what only the owner can do.
 
 - [ ] **[owner]** Fly.io account, spending limits, GitHub and the model connected, as in [LIVE_RUN.md](LIVE_RUN.md), steps 1 and 2
-- [ ] `doctor --live --yes` passes and the receipts are kept
+- [x] `doctor --live --yes` passed on December 31. It has to pass once more after the connectors are locked
 - [ ] **[owner]** Approve the exact plan. Then one complete experiment on Sprites, with an agent writing the fixes
-- [ ] TITLE merged and tested, or its lines left out everywhere
+- [x] TITLE merged and tested, or its lines left out everywhere
 - [ ] If there is time, one challenge. **[owner]** approves that plan as well
 - [ ] **[owner]** Read the report from start to end, then publish it
 - [ ] **[owner]** Open the page to everyone. Then try it in a private window on a computer and a phone, and time the three-minute path

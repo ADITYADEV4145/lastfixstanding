@@ -1,12 +1,12 @@
 # Limits
 
-What Last Fix Standing cannot do or has not shown, as of December 30, 2026.
+What Last Fix Standing cannot do or has not shown, as of December 31, 2026.
 
 ## Not shown yet
 
-- It has never run on Fly.io. No Sprite was created, forked or measured.
+- No whole experiment has run on Fly.io. The live check and the calibration did: they built, forked and measured the unfixed shop there.
 - No coding agent has written a patch inside an experiment. Every result so far uses patches that were prepared in advance, with the same AI assistant that helped to build the project.
-- No connector has been called.
+- Only the GitHub and model connectors have been called. Box, Pinecone and Deepgram have not.
 - Nobody has compared it with a coding agent working alone, so there is no claim that it does better.
 
 ## One application
