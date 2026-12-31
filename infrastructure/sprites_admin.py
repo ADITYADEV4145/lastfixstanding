@@ -422,10 +422,10 @@ async def _grants(api: SpritesApi, wanted: Sequence[dict[str, Any]]) -> None:
 
 
 async def _answers(api: SpritesApi) -> None:
-    """The server is only believed once it answers on its own port."""
+    """The server is only believed once it answers. Fly.io restarts it after about a minute."""
     ask = (
         "import sys, time, urllib.request\n"
-        "for _ in range(60):\n"
+        "for _ in range(240):\n"
         "    try:\n"
         "        urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)\n"
         "        sys.exit(0)\n"
