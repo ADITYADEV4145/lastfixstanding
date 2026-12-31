@@ -15,6 +15,8 @@ AUTHORISER_PORT = 9100
 BUILD_POLICY: tuple[Mapping[str, Any], ...] = (
     {"include": "package-registries"},
     {"include": "source-hosting"},
+    # Python itself comes from a GitHub release, and the preset leaves out where those are kept.
+    {"domain": "release-assets.githubusercontent.com", "action": "allow"},
 )
 
 
