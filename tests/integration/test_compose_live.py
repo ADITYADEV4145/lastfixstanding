@@ -6,6 +6,7 @@ Fly.io.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 from collections.abc import AsyncIterator
@@ -30,6 +31,7 @@ from tests.unit.test_lifecycle_support import FakeSprites, LinkedUv, refusal
 from tests.unit.test_workers_chat import Endpoint, openai_calls, openai_text
 
 pytestmark = needs_git
+GATEWAY_LIST = "http://sprite.internal/v1/gateway/list"
 FREE = {
     "LASTFIX_MODE": "sprites",
     "LASTFIX_CODING_AGENT": "lastfix-loop",
@@ -58,6 +60,9 @@ async def rig(fake: FakeSprites) -> AsyncIterator[Rig]:
     ports = free_ports(3)
     shop = {"lastdrop": ports[0], "lastdrop-2": ports[1]}
     fake.aliases[HUB] = f"http://127.0.0.1:{ports[2]}"
+    # The machine that runs the tests may be online, or be a Sprite with connectors of its own.
+    nobody = f"http://127.0.0.1:{free_ports(1)[0]}"
+    fake.aliases |= dict.fromkeys(("https://example.com", GATEWAY_LIST), nobody)
     evaluator = sprites_evaluator(
         life,
         ROOT,
@@ -207,6 +212,27 @@ async def test_a_program_in_the_candidate_needs_a_connector_closed_to_the_hub(
     planner.answer = " "
     with pytest.raises(Stop, match="answered with nothing"):
         await desk.live.model()
+
+
+@pytest.mark.parametrize(("listed", "passes"), [("github openrouter", False), ("", True)])
+async def test_a_connector_that_a_fork_could_use_stops_everything(
+    fake: FakeSprites, rig: Rig, tmp_path: Path, listed: str, passes: bool
+) -> None:
+    body = json.dumps({"available": [], "connections": [{"provider": p} for p in listed.split()]})
+
+    async def reply(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        await reader.readuntil(b"\r\n\r\n")
+        writer.write(f"HTTP/1.0 200 OK\r\nContent-Length: {len(body)}\r\n\r\n{body}".encode())
+        await writer.drain()
+        writer.close()
+
+    async with await asyncio.start_server(reply, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+        fake.aliases[GATEWAY_LIST] = f"http://127.0.0.1:{port}"
+        desk = Desk(tmp_path, rig)
+        assert await desk.live.run(yes=True) is passes, desk.text
+    assert ("can use these connectors: github, openrouter" in desk.text) is not passes
+    assert fake.sprites == {}
 
 
 async def test_a_hub_that_cannot_be_reached_names_the_setting(

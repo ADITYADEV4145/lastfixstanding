@@ -519,8 +519,11 @@ def _read_anthropic(answer: Json) -> Reply:
     if reason not in {"end_turn", "tool_use", "max_tokens"}:
         raise ChatError(f"The model stopped early ({redact(str(reason), 60)}).")
     blocks = answer["content"]
+    if reason == "max_tokens":
+        # Only finished text goes back. Claude refuses a call that gets no result.
+        blocks = [b for b in blocks if b.get("type") == "text" and b["text"].strip()]
+        blocks = blocks or [{"type": "text", "text": "(cut off)"}]
     calls = []
-    # Calls in an answer that was cut off may be incomplete, so they are not run.
     for block in blocks if reason == "tool_use" else []:
         if block.get("type") == "tool_use":
             arguments, problem = _arguments(block.get("input"))

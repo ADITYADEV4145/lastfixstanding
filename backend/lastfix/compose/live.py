@@ -57,6 +57,20 @@ except Exception as error:
     print("blocked", type(error).__name__, str(error)[:120])
 """
 
+_OPEN_CONNECTORS = """
+import json, sys, urllib.error, urllib.request
+urllib.request.install_opener(urllib.request.build_opener(urllib.request.ProxyHandler({})))
+try:
+    with urllib.request.urlopen(sys.argv[1], timeout=8) as reply:
+        found = json.load(reply).get("connections") or []
+except urllib.error.HTTPError as error:
+    print("refused", error.code)
+except OSError as error:
+    print("blocked", type(error).__name__)
+else:
+    print("open", *sorted({str(c.get("provider")) for c in found}))
+"""
+
 
 class Stop(Exception):
     def __init__(self, problem: str, fix: str) -> None:
@@ -268,10 +282,25 @@ class Live:
                 f"{fork.name} reached the internet although its rules deny everything.",
                 "Do not run a patch until this is understood. Ask Fly.io's support.",
             )
-        gateway = await self._fetch(fork, "http://sprite.internal/v1/gateway/list")
-        self.receipt["gateway_from_a_closed_fork"] = gateway.split("\n")[0][:200]
         self.settled["network rules on a fork"] = "New rules apply without a restart."
-        return f"{fork.name} cannot reach the internet."
+        # Closed rules leave Fly.io's gateway open, so only the connector itself can shut one out.
+        seen = await self._fetch(fork, "http://sprite.internal/v1/gateway/list", _OPEN_CONNECTORS)
+        self.receipt["gateway_from_a_closed_fork"] = seen.strip()[:200]
+        state, *names = seen.split() or ["silent"]
+        if state not in {"open", "refused", "blocked"}:
+            raise Stop(
+                f"{fork.name} did not say which connectors it can use.",
+                "Do not run a patch until this is understood. Look at the log above.",
+            )
+        if names and state == "open":
+            raise Stop(
+                f"{fork.name} can use these connectors: {', '.join(names)[:200]}. "
+                "Code that an agent wrote could use them too.",
+                "Dashboard, Sprites, Connectors. For each one turn off Allow all sprites, set "
+                "Name Prefix to lastfix-hub and press Save.",
+            )
+        self.settled["connectors from a fork"] = "It can use none."
+        return f"{fork.name} cannot reach the internet or use a connector."
 
     async def authoriser(self) -> str:
         fork, nonce = self._need_fork(), secrets.token_hex(8)
@@ -333,9 +362,9 @@ class Live:
         assert self._fork is not None  # noqa: S101
         return self._fork
 
-    async def _fetch(self, fork: SandboxRef, url: str) -> str:
+    async def _fetch(self, fork: SandboxRef, url: str, script: str = _FETCH) -> str:
         done = await self.rig.lifecycle.exec(
-            fork, ["python3", "-I", "-c", _FETCH, url], timeout_s=20
+            fork, ["python3", "-I", "-c", script, url], timeout_s=20
         )
         if done.exit_code != 0:
             raise Stop(

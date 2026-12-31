@@ -155,6 +155,26 @@ async def test_a_claude_answer_with_tools() -> None:
         await ask(refused, wire="anthropic")
 
 
+@pytest.mark.parametrize("text", ["I will", ""])
+async def test_a_claude_call_that_was_cut_off_is_not_sent_back(text: str) -> None:
+    said = [{"type": "text", "text": text}] if text else []
+    call = {"type": "tool_use", "id": "tu_1", "name": "read_file", "input": {}}
+    cut = {"model": "claude-x", "stop_reason": "max_tokens", "content": [*said, call]}
+    done = {**cut, "stop_reason": "end_turn", "content": [{"type": "text", "text": "done"}]}
+    end = Endpoint(cut, done)
+    model = end.model(wire="anthropic", path="v1/messages")
+    talk = Conversation(model.options, "Be brief.", [READ])
+    talk.say("Hello")
+    reply = await model.ask(talk, Purse(5), soon())
+    assert reply.cut_off and not reply.calls
+    talk.heard(reply)
+    talk.say("Go on.")
+    await model.ask(talk, Purse(5), soon())
+    assert end.bodies[1]["messages"][1]["content"] == [
+        {"type": "text", "text": text or "(cut off)"}
+    ]
+
+
 @pytest.mark.parametrize(
     ("busy", "wait"),
     [
