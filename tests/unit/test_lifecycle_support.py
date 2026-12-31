@@ -253,7 +253,11 @@ class FakeSprites:
                 self.planned.remove(item)
                 return answer(request)
         if path == "/sprites" and request.method == "POST":
-            self.add(body["name"], body["labels"])
+            # What Fly.io answered on December 31, 2026 to a token with a name prefix.
+            if body["name"].startswith("lfx-") and set(body) != {"name"}:
+                what = "labels" if "labels" in body else "cluster or provider parameters"
+                return httpx.Response(403, json={"error": f"this token cannot choose {what}"})
+            self.add(body["name"], body.get("labels", []))
             return httpx.Response(201, json=self.view(body["name"]))
         if path == "/sprites":
             prefix = request.url.params.get("prefix", "")

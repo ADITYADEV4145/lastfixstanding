@@ -1,6 +1,6 @@
 # Connectors
 
-Written December 30, 2026 from public documentation. **None of this has run against a real connector.** What could not be confirmed is under [Unconfirmed](#unconfirmed).
+Written December 30, 2026 from public documentation. Compared with Fly.io's pages again on December 31. GitHub and OpenRouter, with `v1/chat/completions` and tool calls, have answered through the gateway since. **Box, Pinecone, Gemini and Claude have not been tried.** What could not be confirmed is under [Unconfirmed](#unconfirmed).
 
 A connector keeps a provider's key at Fly.io. The Sprite calls an internal address and Fly.io adds the key, so Last Fix Standing never has one, asks for one or stores one. If a page or a person asks you to paste a key into Last Fix Standing, something is wrong.
 
@@ -31,7 +31,7 @@ Do not solve it with **Allow all sprites**. That would let the evaluation Sprite
 
 ## GitHub
 
-1. Add GitHub and approve it on GitHub's page. Access follows your own GitHub permissions, so grant only the Last Fix Standing repository if GitHub offers that choice.
+1. Add GitHub and approve it on GitHub's page. Access follows your own GitHub permissions, and Fly.io's connector cannot be limited to one repository ([forum](https://community.fly.io/t/29492)). Our code reads only `LASTFIX_GITHUB_REPO`.
 2. Set the prefix to `lastfix-hub`.
 3. On the controller set `LASTFIX_GITHUB_REPO=owner/name`.
 4. Check: `python -m lastfix.connectors.smoke github --issue 1 --commit FULL_SHA`. It only reads. Expect three lines about the repository, issue and commit, and three receipts with status 200.
@@ -67,18 +67,20 @@ A tag is one of the invariants in `docs/CONTRACTS.md`, or `scenario` with names 
 
 An export makes a new folder and never replaces anything. It holds the manifest, decision, results, counterexamples, replay notes and patches, plus `export.json` with their hashes. Agent logs stay out. A patch that seems to hold a secret or an address is left out and listed. Fly.io's connector cannot delete Box files, so remove old exports in Box yourself.
 
-Fly.io allows 50 MiB for an upload and 64 MiB for a download. The Box connection expires after 60 days without use. A user reported on December 30 that the Box gateway sometimes answers HTTP 500 for minutes. Reads are repeated three times, uploads are not.
+Fly.io allows 50 MiB for an upload and 64 MiB for a download. The Box connection expires after 60 days without use. After about an hour without use the sign-in is renewed, and users saw calls fail with 500 `oauth_unreachable` for 55 to 80 seconds then. Fly.io released a fix on December 30 ([forum](https://community.fly.io/t/29466)). Such a call, an upload too, is repeated for up to 90 seconds. Other 500 answers are repeated three times, for reads only. If it lasts, connect Box again. One entrant had to delete the connection and make a new one.
 
 ## Pinecone
 
 1. In Pinecone, make a project for this and an API key limited to it. Enter the key in Fly.io's dashboard, nowhere else.
 2. Set the prefix to `lastfix-hub`.
 3. Set `LASTFIX_PINECONE_INDEX`, for example `lastfix-failures`.
-4. Run `python -m lastfix.connectors.smoke pinecone` on the controller and read the usage line it prints. It should show where the gateway serves an index. Put that route, with `{index}` in place of the name, in `LASTFIX_PINECONE_INDEX_PATH`. Last Fix Standing does not guess it.
+4. The gateway serves an index at `indexes/NAME`, which is the default. `LASTFIX_PINECONE_INDEX_PATH` changes it.
 5. Make the index: `python -m lastfix.connectors.smoke pinecone --create-index --yes`. An index made in Pinecone's own console is probably of the newer document kind, which does not take vectors and is refused.
 6. After a first experiment found a real failure, check storing and finding: `python -m lastfix.connectors.smoke pinecone --database PATH/lastfix.db --yes`. It refuses to run without a verified failure, because it does not invent one.
 
 The defaults are the hosted model `llama-text-embed-v2` with 1024 dimensions and cosine. Changing the model or dimension needs a new index. Pinecone has a free Starter plan. The model costs $0.16 for a million tokens beyond what a plan includes, and one failure is a few hundred tokens.
+
+**Hosted embedding may be refused.** Fly.io's page says that the connector runs hosted inference. An entrant [got a 403](https://community.fly.io/t/29450) for it on December 28. If the check in step 6 stops with "does not allow this kind of request", embedding is closed: leave Pinecone out of the demo, because our code makes no vectors of its own.
 
 Every failure is also kept locally. If Pinecone does not answer within 15 seconds or has no match, local matching answers and its results say `structured`, not `semantic`.
 
@@ -156,6 +158,8 @@ Not built. It is a sign-in service that would be added to the API directly, not 
 | Box: 50 MiB up, 64 MiB down, no deletion or sharing, access to the whole account, 60 days until an unused connection expires | [Ecosystem](https://fly.io/sprites/ecosystem.md) |
 | Box routes: `2.0/...`, and `upload/files/content` for uploads. A user found this in Fly.io's forum and it worked. Staff answered in the thread. The product pages do not state it | [Forum](https://community.fly.io/t/sprites-box-connector-enable-file-upload-and-version-endpoints/29168) |
 | Box: the `attributes` part comes before `file`. A download answers 302 to another host, or 202 with `Retry-After` | [Upload](https://developer.box.com/reference/post-files-content), [Download](https://developer.box.com/reference/get-files-id-content) |
+| Pinecone: `indexes/NAME/query` and `indexes/NAME/vectors/upsert`, with `X-Pinecone-Api-Version: 2026-10` passed on. Without the header it is `2025-10` | [Ecosystem](https://fly.io/sprites/ecosystem.md) |
+| Gemini has a connector for a key from AI Studio. It passes on generation, streaming, token counting and the list of models | [Ecosystem](https://fly.io/sprites/ecosystem.md) |
 | Pinecone: the connector works on an index by name and can embed with hosted models | [Changelog](https://fly.io/changelog/another-batch-of-sprites-connectors.md) |
 | Pinecone: `indexes` and `rerank` are served at the connector's root, and creating an index works now. Deleting one does not. From a user's posts and staff answers | [Forum](https://community.fly.io/t/pinecone-connector-allow-creating-indexes/29170) |
 | Pinecone API `2026-10`: describe, `POST /embed`, `POST /vectors/upsert`, `POST /query`, and the body for a dense vector index | [Describe](https://docs.pinecone.io/reference/api/2026-10/control-plane/describe_index.md), [Embed](https://docs.pinecone.io/reference/api/2026-10/inference/generate-vectors.md), [Upsert](https://docs.pinecone.io/reference/api/2026-10/data-plane/upsert.md), [Query](https://docs.pinecone.io/reference/api/2026-10/data-plane/query.md), [Create](https://docs.pinecone.io/guides/legacy/vectors-api/create-a-vector-index) |
@@ -167,16 +171,13 @@ Not built. It is a sign-in service that would be added to the API directly, not 
 
 | Question | What the code does |
 | --- | --- |
-| Where the gateway serves a Pinecone index's own host | Required setting `LASTFIX_PINECONE_INDEX_PATH`, no default |
-| Whether `embed` is at the root of the Pinecone connector, like `rerank` | Default `embed`, `LASTFIX_PINECONE_EMBED_PATH` |
-| Whether the Pinecone connector passes on `X-Pinecone-Api-Version: 2026-10`. Another project reports using `2025-10` | `LASTFIX_PINECONE_API_VERSION`. Both answer formats are read |
+| Whether hosted embedding is allowed, and whether `embed` is at the root like `rerank` | Default `embed`, `LASTFIX_PINECONE_EMBED_PATH` |
 | Whether the Box gateway follows Box's download redirect | A redirect that reaches Last Fix Standing is refused, and the check fails visibly |
 | Whether Box serves its other routes under `2.0` for every account type | `LASTFIX_BOX_API_PATH`, `LASTFIX_BOX_UPLOAD_PATH` |
 | Where `access_reason` stands, and what the program's exit code is when nothing is connected | Reads the reason in both places, trusts the exit code only for `connected` |
 | Whether the provider part of the address is exactly `github`, `box`, `pinecone`, `deepgram` | It has to contain that word, or the lookup is refused |
 | Base address and route for Codex on a ChatGPT plan and for Gemini CLI | Used as given, `confirmed` is false on the endpoint, and there is no free test for the first |
-| Whether Fly.io's list of connectors has Gemini. Its pages that could be read do not name it, but public entries describe using it | `doctor --live` says `none` for a connector that does not exist. A Custom API connector would then need `LASTFIX_MODEL_PATH` |
-| The chat routes below the OpenRouter and Gemini addresses | `v1/chat/completions` and `v1beta/openai/chat/completions`, or `LASTFIX_MODEL_PATH` |
+| Whether the Gemini connector passes on `v1beta/openai/chat/completions`. Its page lists generation, not this OpenAI-style route | Uses it. Step 3 of `doctor --live --yes` answers. A 403 or 404 there means it is closed, and no setting helps, because the built-in agent does not speak Gemini's own format. Use OpenRouter or Claude then |
 | Whether one provider can be connected twice, with two prefixes. The lookup's page mentions several matching accounts | Not needed with the built-in agent |
 | Whether a Sprite with deny-all network rules still reaches the gateway | See the same line in `docs/SPRITES_RUNBOOK.md` |
 | Free limits of Pinecone's Starter plan | Look at Pinecone's pricing page before heavy use |

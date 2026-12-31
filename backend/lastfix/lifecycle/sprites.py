@@ -27,7 +27,8 @@ from .network import app_services, run_policy
 log = logging.getLogger("lastfix.lifecycle")
 
 CONTROLLER_LABEL = "lastfix-controller"
-SANDBOX_LABEL = "lastfix-sandbox"
+# Fly.io puts this on every Sprite. A token with a name prefix may not choose labels of its own.
+ANY_SPRITE = "sprite.cluster:default"
 RUN_MARKER = "LASTFIX_RUN"
 MEASURING_ROLES = frozenset({"control", "evaluation"})
 CHUNK = 8_000
@@ -83,9 +84,7 @@ exit 1
 @dataclass(frozen=True, slots=True)
 class SpritesSettings:
     home: str = "/home/sprite"
-    sandbox_label: str = SANDBOX_LABEL
     controller_label: str = CONTROLLER_LABEL
-    config: Mapping[str, Any] = field(default_factory=lambda: {"max_cpus": 4, "max_ram_gb": 4})
     services: Mapping[str, Mapping[str, Any]] = field(default_factory=app_services)
     # Forks inherit the template's rules, which let candidates reach their model. These roles run
     # a patch and have no business there. None keeps the inherited rules.
@@ -125,16 +124,17 @@ class SpritesLifecycle:
         role: str = "template",
         services: Mapping[str, Mapping[str, Any]] | None = None,
     ) -> SandboxRef:
-        wanted = self._labels(experiment_id, labels)
-        ref = self._draft(name, experiment_id, role, wanted)
+        """Only the name is sent. A token with a name prefix may choose nothing else here."""
+        ref = self._draft(name, experiment_id, role, self._labels(experiment_id, labels))
         offered = self.settings.services if services is None else services
-        body = {
-            "name": ref.name,
-            "labels": wanted,
-            "config": dict(self.settings.config),
-            "services": {k: dict(v) for k, v in offered.items()},
-        }
-        return await self._provision(ref, self.api.create_sprite(body))
+        ref = await self._provision(ref, self.api.create_sprite({"name": ref.name}))
+        try:
+            for service, definition in offered.items():
+                await self.api.put_service(ref.name, service, dict(definition))
+        except BaseException:
+            await self._finish(self.destroy(ref))
+            raise
+        return ref
 
     async def exec(
         self,
@@ -502,8 +502,7 @@ class SpritesLifecycle:
     def _labels(self, experiment_id: str, labels: Sequence[str]) -> list[str]:
         if self.settings.controller_label in labels:
             raise OwnershipViolation("a sandbox may not carry the controller's label")
-        own = [self.settings.sandbox_label, experiment_label(experiment_id)]
-        return list(dict.fromkeys([*own, *labels]))
+        return list(dict.fromkeys([experiment_label(experiment_id), *labels]))
 
     def _absolute(self, ref: SandboxRef, path: str) -> str:
         return str(PurePosixPath(self.settings.home) / self._relative(ref, path, allow_home=True))

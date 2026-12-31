@@ -44,6 +44,7 @@ _BUSY = {
     "concurrency_limited",
     "name_being_deleted",
     "storage_busy",
+    "fork_source_busy",
     "control_plane_unavailable",
     "sprite_start_failed",
 }
@@ -63,6 +64,11 @@ _NEXT_STEP = {
     "it with: fly sprites spend-limit set NAME DOLLARS",
     "unauthorized": "The token is missing, expired or revoked. Make a new one",
     "sprite_name_prefix": "The token only covers names that begin with its prefix",
+    "this token cannot choose": "A token with a name prefix may send only a name when it makes a "
+    "Sprite",
+    "covered by a grant or access policy": "A connector's name prefix covers this name, and a "
+    "token with a name prefix may not make such a Sprite. Run infrastructure/sprites_admin.py "
+    "setup with --hub-token org",
     "sprite_create_limit": "The token has made as many Sprites as it may. Make a new one",
     "forbidden": "The token does not allow this. docs/SPRITES_RUNBOOK.md says which one is needed",
     "sprite_action_not_allowed": "The token does not allow this action. Make a new one",
@@ -151,7 +157,11 @@ class SpritesApi:
         return _object(await self.get(f"/sprites/{_seg(name)}"))
 
     async def create_sprite(self, body: Json) -> Json:
-        return _object((await self._send("POST", "/sprites", body=body, wants_json=True)).json())
+        """Fly.io answers once the Sprite runs, which may take longer than an ordinary call."""
+        response = await self._send(
+            "POST", "/sprites", body=body, wants_json=True, wait_s=self.config.stream_timeout_s
+        )
+        return _object(response.json())
 
     async def delete_sprite(self, name: str) -> None:
         await self._send("DELETE", f"/sprites/{_seg(name)}", repeat=True)
@@ -180,6 +190,7 @@ class SpritesApi:
             f"/sprites/{_seg(name)}/fs/write",
             params={"path": path, "mode": mode},
             content=data,
+            content_type="application/octet-stream",
             repeat=True,
         )
 
@@ -337,34 +348,31 @@ class SpritesApi:
         params: Mapping[str, str] | None = None,
         body: Json | None = None,
         content: bytes | None = None,
+        content_type: str | None = None,
         repeat: bool = False,
         wants_json: bool = False,
+        wait_s: float = 30.0,
     ) -> httpx.Response:
         """`repeat` marks calls that are safe to send again after a lost connection."""
+        request = self._http.build_request(
+            method,
+            self._url(path),
+            params=params,
+            json=body,
+            content=content,
+            headers=self._headers | ({"Content-Type": content_type} if content_type else {}),
+            timeout=httpx.Timeout(30.0, read=wait_s),
+        )
         with explained(method, path), self._watched(method, path):
-            return await self._attempt(method, path, params, body, content, repeat, wants_json)
+            return await self._attempt(request, repeat, wants_json)
 
     async def _attempt(
-        self,
-        method: str,
-        path: str,
-        params: Mapping[str, str] | None,
-        body: Json | None,
-        content: bytes | None,
-        repeat: bool,
-        wants_json: bool,
+        self, request: httpx.Request, repeat: bool, wants_json: bool
     ) -> httpx.Response:
         for attempt in range(self.config.attempts):
             last = attempt + 1 == self.config.attempts
             try:
-                response = await self._http.request(
-                    method,
-                    self._url(path),
-                    params=params,
-                    json=body,
-                    content=content,
-                    headers=self._headers,
-                )
+                response = await self._http.send(request)
             except httpx.HTTPError as error:
                 if repeat and not last:
                     await self._pause(attempt, None)
@@ -446,7 +454,10 @@ def explained(method: str, path: str) -> Iterator[None]:
     except LifecycleError as error:
         said = str(error)
         words = said.replace(":", " ").split()
-        named = next((c for c in _NEXT_STEP if c in words or f"({c}" in said), None)
+        named = next(
+            (c for c in _NEXT_STEP if c in words or f"({c}" in said or (" " in c and c in said)),
+            None,
+        )
         help_text = f". {_NEXT_STEP[named]}" if named else ""
         doing = _doing(method, path)
         error.args = (f"{doing[0].upper()}{doing[1:]} failed, {said.rstrip('. ')}{help_text}.",)

@@ -55,7 +55,7 @@ async def test_a_plan_is_made_in_a_candidate_name_and_nothing_stays(
     assert str(seen["name"]).startswith("lfx-cand-plan-")
     assert seen["policy"] == RULES
     created = next(b for m, p, b in fake.requests if (m, p) == ("POST", "/sprites"))
-    assert created["services"] == {} and created["labels"][0] == "lastfix-sandbox"
+    assert created == {"name": seen["name"]} and "services" not in seen
     assert seen["files"] == ["app", "argv.json", "prompt.txt"], "no file of the repository"
     assert fake.sprites == {}
     assert model.model_id == "fake-model"

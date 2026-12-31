@@ -143,7 +143,7 @@ class Live:
             ) from error
         try:
             await api.get_sprite(HUB)
-            scope = f"It can also see {HUB}, which is wider than needed."
+            scope = f"It covers all Sprites of the organization, {HUB} too."
         except LifecycleError:
             scope = f"It cannot see {HUB}, as intended."
         left = f" {len(mine)} sandboxes from earlier work exist." if mine else ""
@@ -236,7 +236,7 @@ class Live:
         self.settled["working folder field"] = "`dir` works."
         fork = await life.fork(built.sandbox, built.checkpoint, name="1", role="control", labels=[])
         self._fork = fork
-        self.settled["token with a name prefix"] = "It may create, run, save, fork and set rules."
+        self.settled["token of the hub"] = "It may create, label, run, save, fork and set rules."
         have = await life.exec(
             fork, ["sh", "-c", "for t in claude codex gemini git; do command -v $t; done; true"]
         )

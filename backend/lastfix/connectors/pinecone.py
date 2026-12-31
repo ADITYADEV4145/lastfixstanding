@@ -31,7 +31,7 @@ class PineconeSettings:
     """`index_path` is where the gateway serves the index's own host, with `{index}` in it."""
 
     index: str
-    index_path: str
+    index_path: str = "indexes/{index}"
     model: str = "llama-text-embed-v2"
     dimension: int = 1024
     metric: Literal["cosine"] = "cosine"

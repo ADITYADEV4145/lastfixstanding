@@ -1,6 +1,6 @@
 # Sprites runbook
 
-Written December 30, 2026 from the official Fly.io documentation. **Nothing here has run against Fly.io yet.** What the documentation did not settle is listed under [Unconfirmed](#unconfirmed) and is a setting in the code, not an assumption hidden in it.
+Written December 30, 2026 from the official Fly.io documentation. Compared with the documentation again on December 31, 2026. Setup and the first two steps of `doctor --live` have run on Fly.io since, nothing after them. What the documentation did not settle is listed under [Unconfirmed](#unconfirmed) and is a setting in the code, not an assumption hidden in it.
 
 ## Setup
 
@@ -9,15 +9,19 @@ Written December 30, 2026 from the official Fly.io documentation. **Nothing here
 `infrastructure/sprites_admin.py setup` does all of it: the hub, the code of the current commit, the web pages, the token, the passphrase's hash, the settings, both services, the spending limit and the grants. It prints its plan, acts only with `--yes`, and skips what is done when it runs again. It refuses to run while a sandbox exists, because it restarts the server.
 
 - It needs `fly` 0.5.34 or later with `fly auth login`, or `SPRITES_TOKEN` and `LASTFIX_HUB_TOKEN` in the shell. The older `sprite` command does not work with Sprites 2.
-- Without them set, it makes two tokens itself, and later commands make the first one again. They go from `fly` into memory and are never shown:
+- Without them set, it makes two tokens itself, and later commands make the first one again. They go from `fly` into memory and are never shown. The hub gets the narrow one, `prefix`. Only `claude-code` and `codex-plan` need `--hub-token org`:
 
    ```
    fly tokens create sprites --org ORG --name lastfix-setup --expiry 2h
-   fly tokens create sprites --org ORG --name lastfix-hub --name-prefix lfx- --max-sprites 120 --expiry 168h
+   fly tokens create sprites --org ORG --name lastfix-hub --max-sprites 120 --expiry 168h                       # org
+   fly tokens create sprites --org ORG --name lastfix-hub --name-prefix lfx- --max-sprites 120 --expiry 168h    # prefix
    ```
 
+- **What a token with a prefix may do.** Tried on December 31, 2026: when it makes a Sprite it may send only the name. Labels, services and `config` are refused with 403 `this token cannot choose ...`. Network rules, services, exec, checkpoints and forks work afterwards. So a sandbox gets its services in a second step and keeps Fly.io's default size, 8 CPUs and 8 GB at most. The grants match it by `sprite.cluster:default`, a label Fly.io puts on every Sprite. `org` reaches every Sprite and token of the organization, the hub included.
+- A 401 from `fly tokens create` although you are signed in can be a wrong clock on your computer. It happened here.
+
 - On the hub, the token and the settings are two files in `~/.config/lastfix` that only its user can read. They are written with the file call, because command arguments show up in the session list.
-- The plan: free without a card gives $1 of credit for 7 days. Adding a card gives $5 of usage each month, and passing it moves the organization to Developer and bills the whole month at standard rates. That is the owner's decision, and nothing here needs a card.
+- The plan: free without a card gives $1 of credit for 7 days. After that nothing new can be made, and other entrants report that existing Sprites stop answering ([Free plan](https://docs.fly.io/about/free-plan.md), [forum](https://community.fly.io/t/29486)). See [The days of the judging](#the-days-of-the-judging). Adding a card gives $5 of usage each month, and passing it moves the organization to Developer and bills the whole month at standard rates. That is the owner's decision, and nothing here needs a card.
 - `sprites_admin.py on-hub COMMAND` runs `python -m lastfix COMMAND` there with those settings, for longer than the ten minutes of one API command, and shows its output. Ctrl-C tells it to stop and clean up.
 - `infrastructure/smoke.py --yes` tests forks alone, with an organization token and without a hub. It is for the case that step 4 of `doctor --live` fails and it is not clear why.
 
@@ -27,7 +31,15 @@ A Sprite sleeps 30 seconds after its last connection or command ends. A running 
 
 The controller calls `sprites_evaluator(lifecycle, repo)` and `sprites_templates(lifecycle, repo, model_hosts=[...])` from `lastfix.lifecycle`. They hold the ports, labels and rules described here. Await `close()` on the evaluator at shutdown, because its authoriser stays up for the controller's whole life.
 
-The controller's own page stays private to the organization. Making it public (`fly sprites config update lastfix-hub --url-auth public`) publishes the demo and is a separate decision.
+The controller's own page stays private: by default only admins of the organization can open it, so judges cannot. Making it public (`fly sprites config update lastfix-hub --url-auth public`) publishes the demo and is a separate decision.
+
+### The days of the judging
+
+Each of these can take the page down or stop new runs on January 4 to 7:
+
+- The $1 of credit ends 7 days after it was given. The date is under Billing in the dashboard. A card replaces it with $5 a month.
+- The hub's own limit is $1 a month by default. At the limit the hub is stopped and its address answers 503. `--spend N` raises it, and the count starts again on the first of the month, UTC. A new month does not start the Sprite by itself.
+- The hub's token ends 7 days after setup. The page stays up without it, new experiments do not start. Run setup again to replace it.
 
 ## Names
 
@@ -41,7 +53,7 @@ The controller's own page stays private to the organization. Making it public (`
 | `lfx-cand-plan-<random>` | a short-lived Sprite in which a program makes a plan |
 | `lfx-...-doctor-...`, `lfx-...-calib-...` | the checks and the measurement of `doctor --live` and `calibrate` |
 
-The role comes first so that a rule for a prefix can tell the roles apart. The controller's token covers `lfx-` and therefore not the controller. A name that does not fit its role and experiment is refused before anything is sent.
+The role comes first so that a rule for a prefix can tell the roles apart. A name that does not fit its role and experiment is refused before anything is sent.
 
 ## Connectors
 
@@ -130,13 +142,13 @@ $1 covers several full experiments even in the worst row. The model provider's c
 
 ## Who may do what
 
-Labels carry the rights. A fork inherits its source's labels and network rules as they are at that moment, so the template never holds a label with rights over others. The code refuses to create or keep a sandbox that has `lastfix-controller`.
+Labels carry the rights. The hub has `lastfix-controller`. Sandboxes have no label of ours, so the grants name every Sprite of the organization on that side: any of them may ask the stand-in authoriser, and the hub may call a service named `lastdrop` on any of them. Use an organization that holds nothing else. A fork inherits its source's labels and network rules as they are at that moment, so the template never holds a label with rights over others. The code refuses to create or keep a sandbox that has `lastfix-controller`.
 
 | From | May use | On | How |
 | --- | --- | --- | --- |
 | `lastfix-controller` | services `lastdrop`, `lastdrop-2`, `-3`, `-4`, ports 8000 to 8003 | `lastfix-sandbox` | grants `lastfix-app`, `lastfix-app-2`, `-3`, `-4` |
 | `lastfix-sandbox` | service `authoriser`, port 9100 | `lastfix-controller` | grant `lastfix-authoriser` |
-| the controller process | create, exec, checkpoint, fork, network rules, delete | names starting `lfx-` | the scoped token in a file only it reads |
+| the controller process | create, exec, checkpoint, fork, network rules, delete | names starting `lfx-` by our own code. With `--hub-token org` Fly.io itself allows everything | the token in a file only it reads |
 | `lastfix-sandbox` | nothing else on the internal network, no internet except the hosts in the run policy | | no grant, deny-all rules |
 
 Several trials of one timeline run side by side in its fork. Each such lane has its own service and port: `lastdrop` on 8000, `lastdrop-2` on 8001, up to `lastdrop-4`. The template is created with all four and setup grants all four. If a fork turns out not to inherit them, use `sprites_evaluator(..., lanes=1)`, which needs only the first.
@@ -158,7 +170,7 @@ Setup writes the first two. `.env.example` lists every variable.
 
 ## Risks that remain
 
-- The token on the controller can delete or run commands in any Sprite named `lfx-*` until it expires. Whoever breaks into the controller has that. It cannot name the controller itself.
+- With `--hub-token org`, whoever breaks into the controller can do anything with every Sprite and Sprites token of the organization until the token expires or is revoked. Only our own checks keep the controller to `lfx-*`. With `prefix` it would be those names only.
 - Fly.io's connector rules by prefix, and the closed rules on measuring forks, are written from the documentation. Until both are seen to work, assume that a patched application can call the model.
 - The network rules say where a sandbox connects, not what it sends. The model gateway sees whatever the agent sends it.
 - Inside its own Sprite the agent has `sudo`. It can change everything there, which is why a candidate is never evaluated and only its patch leaves.
@@ -178,7 +190,7 @@ A timeout does the same. Coreutils `timeout` inside the Sprite acts first, and t
 
 Ownership is written to a ledger file before a create or fork is sent. `destroy` refuses anything that is not in it, has another id, has the controller's label or lies outside the experiment's name. After a crash, `list_owned` finds half-made Sprites again. `unrecorded` lists Sprites that have the experiment's name but no record, for a person to look at.
 
-If the ledger is lost, `sprites_admin.py teardown --keep-hub` lists every sandbox with both our prefix and our label, and deletes them only with `--yes`.
+If the ledger is lost, `sprites_admin.py teardown --keep-hub` lists every Sprite named like our sandboxes (`lfx-tmpl-`, `lfx-ctrl-`, `lfx-cand-`, `lfx-eval-`), and deletes them only with `--yes`.
 
 ## When something fails
 
@@ -189,6 +201,9 @@ Each message names what was being done, the Sprite, Fly.io's own code and the ne
 | `free_plan_limit`, `CapacityExceeded` | Three Sprites exist. Run `status`, then remove leftovers with `teardown --keep-hub` |
 | `sprite_spend_limit_reached` | The month's cap is reached. The disk is kept. Raise the limit or wait |
 | `unauthorized` | The token is missing, expired or revoked |
+| `this token cannot choose ...` | The hub's token has a name prefix, and the request for a new Sprite held more than a name |
+| `covered by a grant or access policy` | A connector's prefix covers the name, as `lfx-cand-` does for `claude-code` and `codex-plan`. Since December 9 a token with a prefix is refused then ([forum](https://community.fly.io/t/29299)). The same fix |
+| 402 for Sprites that worked before | The credit has ended. See [The days of the judging](#the-days-of-the-judging) |
 | `forbidden` on network policy | The token lacks the `update` action. Make a new one |
 | `unsupported_on_sprites_2`, or odd missing routes | The version header is missing or the Sprite is from Sprites 1 |
 | `service_unreachable`, "does not answer, check the service grant" | The application listens on loopback only, or the grant is missing. `fly sprites info` shows what a Sprite may reach |
@@ -225,14 +240,13 @@ Each message names what was being done, the Sprite, Fly.io's own code and the ne
 
 | Question | What the code does | Settled by |
 | --- | --- | --- |
-| token with a name prefix: does it work for exec, fork and rules? One page says that tokens limited to certain Sprites cannot control Sprites 2, another describes them as working | Recommends one | step 4. If refused, give setup a short-lived organization token as `LASTFIX_HUB_TOKEN` and record the wider risk |
 | package registries during the build: do the presets cover PyPI and uv's Python downloads? | `BUILD_POLICY` | step 4 |
-| own checkpoint id: does it come back in the `ID:` line? | Reads the line, then checks the list | step 4 |
+| own checkpoint id: does it come back in the `ID:` line? The SSH guide says yes | Reads the line, then checks the list | step 4 |
 | working folder field: the schema says `dir`, the prose `cwd` | Sends `dir` | step 4 |
 | silent commands: does the answer to `POST /exec` survive minutes of silence? | One long read | step 4, only with a program in the candidate. The built-in agent has no long commands |
-| network rules on a fork: do new ones apply in place? | Assumes so | step 5 |
+| network rules on a fork: do new ones apply in place? The documentation says yes, and that open connections may be cut or the Sprite restarted instead | Assumes so | step 5 |
 | closed rules and Fly.io's own network: does deny-all also block `*.sprite.internal`? | Assumes not. `LASTFIX_INTERNAL_HOSTS` opens hosts for templates and measuring forks | step 6 |
-| services on a fork: does it keep the four of its template? | Assumes so. `LASTFIX_FORK_SERVICES=true` makes them again on each fork | step 7 |
+| services on a fork: does it keep the four of its template? The documentation says yes, they are part of the checkpoint | Assumes so. `LASTFIX_FORK_SERVICES=true` makes them again on each fork | step 7 |
 | service endpoint: does it reach the application? | Listens on `0.0.0.0` | step 7 |
 | model connector from a candidate: is the lookup possible under closed rules, and is the gateway at `sprite.internal`? | Allows that host only | step 3, with a program in the candidate |
 | Python, `venv`, Git and the coding programs in the image | `python` and `app_python` are parameters of the builder | step 4, `tools` in the receipt |

@@ -20,7 +20,6 @@ from .pinecone import CompositeMemory, PineconeIndex, PineconeSettings
 from .requirements import ApprovalFile, ReviewedRequirements
 
 NOT_SET_UP = "Not set up."
-INDEX_PATH_MISSING = "Set LASTFIX_PINECONE_INDEX_PATH. See docs/CONNECTORS.md."
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,7 +35,6 @@ class ConnectorConfig:
     box_api_path: str = "2.0"
     box_upload_path: str = "upload"
     pinecone: PineconeSettings | None = None
-    pinecone_detail: str = NOT_SET_UP
     deepgram: bool = False
     model_kind: ModelKind | None = None
     # True when the connector admits `lfx-cand-` only, so that this Sprite is meant to be refused.
@@ -56,7 +54,7 @@ class ConnectorConfig:
         LASTFIX_BOX_API_PATH            default `2.0`
         LASTFIX_BOX_UPLOAD_PATH         default `upload`
         LASTFIX_PINECONE_INDEX          name of a dense index made for Last Fix Standing
-        LASTFIX_PINECONE_INDEX_PATH     where the gateway serves that index, with `{index}`
+        LASTFIX_PINECONE_INDEX_PATH     default `indexes/{index}`
         LASTFIX_PINECONE_MODEL          default `llama-text-embed-v2`
         LASTFIX_PINECONE_DIMENSION      default `1024`
         LASTFIX_PINECONE_API_VERSION    default `2026-10`
@@ -74,13 +72,13 @@ class ConnectorConfig:
         if kind is not None and kind not in KINDS:
             raise ValueError(f"LASTFIX_MODEL_KIND has to be one of {', '.join(KINDS)}")
         local = get("LOCAL_ISSUE")
-        index, index_path = get("PINECONE_INDEX"), get("PINECONE_INDEX_PATH")
+        index = get("PINECONE_INDEX")
         pinecone = None
-        if index and index_path:
-            usual = PineconeSettings(index=index, index_path=index_path)
+        if index:
+            usual = PineconeSettings(index=index)
             pinecone = PineconeSettings(
                 index=index,
-                index_path=index_path,
+                index_path=get("PINECONE_INDEX_PATH") or usual.index_path,
                 model=get("PINECONE_MODEL") or usual.model,
                 dimension=int(get("PINECONE_DIMENSION") or usual.dimension),
                 api_version=get("PINECONE_API_VERSION") or usual.api_version,
@@ -100,7 +98,6 @@ class ConnectorConfig:
             box_api_path=get("BOX_API_PATH") or "2.0",
             box_upload_path=get("BOX_UPLOAD_PATH") or "upload",
             pinecone=pinecone,
-            pinecone_detail=INDEX_PATH_MISSING if index and not index_path else NOT_SET_UP,
             deepgram=(get("DEEPGRAM") or "").lower() in {"on", "1", "true", "yes"},
             model_kind=next((k for k in KINDS if k == kind), None),
         )
@@ -179,7 +176,7 @@ def build_connectors(
     async def one(name: Provider) -> Capability:
         client = gateways.get(name)
         if client is None:
-            detail = config.pinecone_detail if name == "pinecone" else NOT_SET_UP
+            detail = NOT_SET_UP
             if name == "github" and issues is not None:
                 detail = "Issues come from a local file."
             return Capability(name=name, state=ConnectionState.NOT_CONFIGURED, detail=detail)

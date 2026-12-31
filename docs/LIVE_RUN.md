@@ -1,6 +1,6 @@
 # The live day
 
-One page, from an empty Fly.io account to a finished experiment on real Sprites. **Nothing here has run on Fly.io yet.** Times are estimates. Costs of Fly.io are upper bounds from its published rates.
+One page, from an empty Fly.io account to a finished experiment on real Sprites. **Setup and step 3 have run on Fly.io, the rest has not.** Times are estimates. Costs of Fly.io are upper bounds from its published rates.
 
 Submissions close on January 1, 2027 before midnight Pacific time, which is Saturday, January 2, 13:30 in India. Start at least four hours before.
 
@@ -25,6 +25,8 @@ uv sync
 uv run python infrastructure/sprites_admin.py setup --repo OWNER/NAME --model openrouter-free
 ```
 
+The hub gets a token for names that begin with `lfx-` only. The [runbook](SPRITES_RUNBOOK.md#setup) says what it may do.
+
 `fly orgs list` shows the name. Set it again in every new terminal, because all later commands use it.
 
 It prints eight steps and changes nothing. Read them, then run it again with `--yes`. It makes its own two short-lived tokens through `fly`, and asks for a passphrase twice. You need that passphrase on your phone later, so save it in your password manager.
@@ -35,6 +37,7 @@ Expect `Done. The hub serves commit ...` and an address. Keep the address.
 | --- | --- |
 | `These settings are not right` | Fix the names it lists. They come from `infrastructure/models/` |
 | `free_plan_limit` | Three Sprites exist. Delete one in the dashboard |
+| 401 from `fly tokens create` although you are signed in | Check that the computer's clock is right |
 | a step `ended with exit code` | Run the same command again. It goes on from there |
 | `not set` at the spending limit | Dashboard, `lastfix-hub`, Spend limit, 1 dollar |
 
@@ -46,7 +49,7 @@ In the Fly.io dashboard: the organization, **Sprites**, **Connectors**, **Add co
 
 | Connector | Name prefix |
 | --- | --- |
-| GitHub, for the one repository | `lastfix-hub` |
+| GitHub | `lastfix-hub` |
 | the model, with `openrouter-free`, `gemini-free` or `claude` | `lastfix-hub` |
 | the model, with `claude-code` or `codex-plan` | `lfx-cand-` |
 
@@ -73,7 +76,7 @@ Expect eight times ok and `Settled for the table`. Copy those answers into `docs
 | It stops at | Most likely |
 | --- | --- |
 | 3 Model | Prefix, credit or the model's name. Free models disappear, so try the next name of the list |
-| 4 Create | Token or free places. If the token's prefix is refused, see the runbook, Unconfirmed |
+| 4 Create | Free places: the Free plan allows three Sprites, the hub included |
 | 6 Authoriser | It prints a value for `LASTFIX_INTERNAL_HOSTS`. Put it in a file and run setup with `--settings FILE --yes` |
 | 7 One case | Set `LASTFIX_FORK_SERVICES=true` in the same way |
 
@@ -114,7 +117,9 @@ Only after step 6. `docs/CONNECTORS.md` has the clicks. Put the settings in a fi
 uv run python infrastructure/sprites_admin.py publish EXPERIMENT_ID        # then with --yes
 ```
 
-It exports the sanitised report. The page is still private. Opening it to everyone is the owner's decision: `fly sprites config update lastfix-hub --url-auth public`.
+It exports the sanitised report. The page is still private. Judges cannot open it then, only admins of your organization can. Opening it to everyone is the owner's decision: `fly sprites config update lastfix-hub --url-auth public`.
+
+Before the judging on January 4 to 7, look at Billing in the dashboard for the day the free credit ends, and at [what else can take the page down](SPRITES_RUNBOOK.md#the-days-of-the-judging).
 
 ### 9. Clean up (A or C, 1 min)
 

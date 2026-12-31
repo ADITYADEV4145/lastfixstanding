@@ -43,7 +43,7 @@ from lastfix.lifecycle.network import (
     MAX_LANES,
     app_service,
 )
-from lastfix.lifecycle.sprites import CONTROLLER_LABEL, SANDBOX_LABEL
+from lastfix.lifecycle.sprites import ANY_SPRITE, CONTROLLER_LABEL
 from lastfix.lifecycle.template import UV_VERSION
 from lastfix.settings import Settings, SettingsError
 
@@ -81,6 +81,11 @@ END_SERVER = [
     SERVER_MARK,
 ]
 Fly = Callable[[Sequence[str]], str]
+# What the two kinds of token for the hub mean, in the plan.
+HUB_TOKENS = {
+    "org": "which covers EVERY Sprite of this organization for 7 days and 120 creates",
+    "prefix": "which covers names that begin with lfx- only",
+}
 LIFECYCLE = ("create", "start", "exec", "checkpoint", "fork", "stop", "destroy")
 
 
@@ -101,7 +106,7 @@ def grants(with_lifecycle: bool) -> list[dict[str, Any]]:
                 "app" if lane == 0 else f"app-{lane + 1}",
                 app_service(lane)[0],
                 CONTROLLER_LABEL,
-                SANDBOX_LABEL,
+                ANY_SPRITE,
                 "The evaluator sends its workload to the patched application",
             )
             for lane in range(MAX_LANES)
@@ -109,26 +114,24 @@ def grants(with_lifecycle: bool) -> list[dict[str, Any]]:
         grant(
             "authoriser",
             AUTHORISER_SERVICE,
-            SANDBOX_LABEL,
+            ANY_SPRITE,
             CONTROLLER_LABEL,
             "The application asks the evaluator's stand-in authoriser",
         ),
     ]
     if with_lifecycle:
         why = "The controller manages experiment sandboxes without a stored token"
-        wanted += [
-            grant(op, f"sprite.{op}", CONTROLLER_LABEL, SANDBOX_LABEL, why) for op in LIFECYCLE
-        ]
+        wanted += [grant(op, f"sprite.{op}", CONTROLLER_LABEL, ANY_SPRITE, why) for op in LIFECYCLE]
     return wanted
 
 
 async def ours(api: SpritesApi) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """The hub and the sandboxes, each with our name and our label, and grants with our prefix."""
+    """The hub by name and label, sandboxes by names only we give, and grants by our prefix."""
     starts = tuple(f"{PREFIX}{short}-" for short in SHORT.values())
     sprites = [
         s
         for s in [*await api.list_sprites(PREFIX), *await api.list_sprites(HUB)]
-        if (s["name"].startswith(starts) and SANDBOX_LABEL in (s.get("labels") or []))
+        if s["name"].startswith(starts)
         or (s["name"] == HUB and CONTROLLER_LABEL in (s.get("labels") or []))
     ]
     return sprites, [g for g in await api.list_grants() if g["id"].startswith(GRANT_PREFIX)]
@@ -152,6 +155,7 @@ class Plan:
     org: str | None
     chosen: Mapping[str, str] = field(repr=False)
     hub_token: str | None = field(default=None, repr=False)
+    token_kind: str | None = None
     spend_usd: int = 1
     lifecycle: bool = False
     new_phrase: bool = False
@@ -168,7 +172,8 @@ def explain(plan: Plan, commit: str) -> None:
     print(f"1. Create the Sprite {HUB} with label {CONTROLLER_LABEL}, 2 CPUs and 2 GB at most")
     print(f"2. Copy commit {commit[:12]} to it and install the locked packages")
     print("3. " + (f"Copy the web pages, {web_state()}" if plan.web else "Copy no web pages"))
-    print("4. Store its token, which covers names that begin with lfx- only")
+    chosen = "the one in LASTFIX_HUB_TOKEN"
+    print(f"4. Store its token, {HUB_TOKENS.get(plan.token_kind or '', chosen)}")
     print("5. Ask you for a passphrase if there is none yet, and store its hash with")
     print("\n".join(shown or ["   the settings that are there already"]))
     print(f"6. Serve the pages on port 8080 and offer the authoriser on port {AUTHORISER_PORT}")
@@ -552,20 +557,28 @@ def fly_program() -> Fly | None:
             [path, *args], capture_output=True, text=True, timeout=60, check=False
         )
         if done.returncode != 0:
-            raise FlyError(f"`fly {' '.join(args[:3])}` failed: {done.stderr.strip()[-300:]}")
+            said = done.stderr.strip()[-300:]
+            clock = (
+                ". If you are signed in, check that this computer's clock is right"
+                if "401" in said or "unauthorized" in said.lower()
+                else ""
+            )
+            raise FlyError(f"`fly {' '.join(args[:3])}` failed: {said}{clock}")
         return done.stdout.strip()
 
     return run
 
 
-def make_tokens(fly: Fly, org: str, *, hub: bool) -> tuple[str, str | None]:
+def make_tokens(fly: Fly, org: str, *, hub: str | None) -> tuple[str, str | None]:
     """Two short-lived tokens. They go from fly into memory and are never shown."""
     create = ["tokens", "create", "sprites", "--org", org, "--name"]
     mine = fly([*create, "lastfix-setup", "--expiry", "2h"])
-    if not hub:
+    if hub is None:
         return mine, None
-    narrow = ["--name-prefix", PREFIX, "--max-sprites", "120", "--expiry", "168h"]
-    return mine, fly([*create, "lastfix-hub", *narrow])
+    limits = ["--max-sprites", "120", "--expiry", "168h"]
+    if hub == "prefix":
+        limits = ["--name-prefix", PREFIX, *limits]
+    return mine, fly([*create, "lastfix-hub", *limits])
 
 
 def parse_settings(text: str) -> dict[str, str]:
@@ -632,7 +645,7 @@ async def _main(args: argparse.Namespace) -> int:
                 "tokens can be made. Or set SPRITES_TOKEN"
             )
         wants_hub = args.command == "setup" and hub_token is None
-        token, made = make_tokens(fly, args.org, hub=wants_hub)
+        token, made = make_tokens(fly, args.org, hub=args.hub_token if wants_hub else None)
         hub_token = hub_token or made
     api = SpritesApi(SpritesApiConfig(token=token, stream_timeout_s=420)) if token else None
     try:
@@ -644,6 +657,7 @@ async def _main(args: argparse.Namespace) -> int:
                 org=args.org,
                 chosen=chosen,
                 hub_token=hub_token,
+                token_kind=None if os.environ.get("LASTFIX_HUB_TOKEN") else args.hub_token,
                 spend_usd=args.spend,
                 lifecycle=args.lifecycle_grants,
                 new_phrase=args.new_passphrase,
@@ -680,6 +694,12 @@ def parser() -> argparse.ArgumentParser:
     make.add_argument("--model", choices=sorted(p.stem for p in MODELS.glob("*.env")))
     make.add_argument("--settings", type=Path, help="a file with more LASTFIX_ settings")
     make.add_argument("--repo", metavar="OWNER/NAME", help="the repository issues come from")
+    make.add_argument(
+        "--hub-token",
+        choices=sorted(HUB_TOKENS),
+        default="prefix",
+        help="what the hub may reach. Only claude-code and codex-plan need org",
+    )
     make.add_argument("--spend", type=int, default=1, help="dollars a month for the hub")
     make.add_argument("--new-passphrase", action="store_true")
     make.add_argument("--no-web", action="store_true", help="leave the pages out")

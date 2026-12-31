@@ -51,9 +51,11 @@ async def test_create_checkpoint_and_two_forks(fake: FakeSprites) -> None:
     assert isinstance(life, LifecycleProvider)
     source = await template(life)
     assert source.name == NAME and source.sandbox_id == "sprite-1"
-    body = sent(fake, "POST", "/sprites")[0]
-    assert body["labels"] == ["lastfix-sandbox", "lastfix-exp-00aa"]
-    assert body["services"]["lastdrop"]["endpoint"] == {"port": 8000, "protocol": "http"}
+    assert sent(fake, "POST", "/sprites") == [{"name": NAME}]
+    assert fake.sprites[NAME]["services"]["lastdrop"]["endpoint"] == {
+        "port": 8000,
+        "protocol": "http",
+    }
 
     saved = await life.checkpoint(source, "clean")
     forks = [
@@ -473,3 +475,31 @@ async def test_what_left_the_shops_environment_ends_with_it(
     assert await life.end_family(ref, f"LASTFIX_APP={'a' * 24}", "python3")
     await task
     assert pid not in running("60")
+
+
+async def test_a_sandbox_without_its_services_is_removed(fake: FakeSprites) -> None:
+    fake.plan("PUT", rf"/sprites/{NAME}/services/lastdrop-2", refusal(403, "forbidden"))
+    with pytest.raises(AccessDenied):
+        await fake.lifecycle().create(name="template", experiment_id=EXP, labels=[])
+    assert fake.sprites == {}
+
+
+async def test_a_token_that_may_not_label_is_explained_and_files_have_a_type(
+    tmp_path: Path,
+) -> None:
+    seen: list[httpx.Request] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.method == "PUT":
+            return httpx.Response(200, json={})
+        return httpx.Response(403, json={"error": "this token cannot choose sprite labels"})
+
+    http = httpx.AsyncClient(transport=httpx.MockTransport(answer))
+    api = SpritesApi(SpritesApiConfig(token="t", stream_timeout_s=99), http)
+    with pytest.raises(AccessDenied, match="only a name"):
+        await api.create_sprite({"name": "lfx-tmpl-x", "labels": ["mine"]})
+    assert seen[0].extensions["timeout"]["read"] == 99
+    await api.write_file("lfx-tmpl-x", "/tmp/x", b"x")  # noqa: S108
+    assert seen[1].headers["content-type"] == "application/octet-stream"
+    await api.close()

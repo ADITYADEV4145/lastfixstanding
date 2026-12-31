@@ -156,10 +156,10 @@ async def test_setup_can_be_repeated_and_grants_stay_narrow(fake: FakeSprites, h
     }
     assert routes == {
         **{
-            f"lastdrop{lane}": (["lastfix-controller"], ["lastfix-sandbox"])
+            f"lastdrop{lane}": (["lastfix-controller"], ["sprite.cluster:default"])
             for lane in ("", "-2", "-3", "-4")
         },
-        "authoriser": (["lastfix-sandbox"], ["lastfix-controller"]),
+        "authoriser": (["sprite.cluster:default"], ["lastfix-controller"]),
     }
 
     paid = sprites_admin.chosen_settings("claude", None, None)
@@ -174,7 +174,7 @@ async def test_setup_can_be_repeated_and_grants_stay_narrow(fake: FakeSprites, h
 async def test_setup_stops_before_it_can_disturb_anything(fake: FakeSprites, hub: Path) -> None:
     with pytest.raises(SystemExit, match="LASTFIX_FREE_MODELS"):
         await admin_setup(fake, chosen={**FREE, "LASTFIX_MODEL": "some/paid"})
-    fake.add("lfx-eval-exp-1-1", ["lastfix-sandbox"])
+    fake.add("lfx-eval-exp-1-1", ["sprite.cluster:default"])
     with pytest.raises(SystemExit, match="may be running: lfx-eval-exp-1-1"):
         await admin_setup(fake)
     del fake.sprites["lfx-eval-exp-1-1"]
@@ -233,16 +233,22 @@ async def test_setup_leaves_a_stranger_with_our_name_alone(fake: FakeSprites) ->
     assert fake.grants == []
 
 
-def test_the_two_tokens_come_from_fly_and_the_second_is_narrow() -> None:
+@pytest.mark.parametrize("kind", ["org", "prefix"])
+def test_the_two_tokens_come_from_fly_and_both_are_limited(kind: str) -> None:
     asked = []
 
     def fly(args: Sequence[str]) -> str:
         asked.append(list(args))
         return f"token-{len(asked)}"
 
-    assert sprites_admin.make_tokens(fly, "acme", hub=True) == ("token-1", "token-2")
+    assert sprites_admin.make_tokens(fly, "acme", hub=kind) == ("token-1", "token-2")
     assert "--name-prefix" not in asked[0] and asked[0][-2:] == ["--expiry", "2h"]
-    assert asked[1][asked[1].index("--name-prefix") + 1] == "lfx-"
+    assert asked[1][-4:] == ["--max-sprites", "120", "--expiry", "168h"]
+    assert ("--name-prefix" in asked[1]) is (kind == "prefix")
+
+
+def test_the_hubs_token_is_narrow_unless_asked() -> None:
+    assert sprites_admin.parser().parse_args(["setup"]).hub_token == "prefix"
 
 
 @pytest.mark.parametrize("line", ["PATH=/x", "LASTFIX_A B=1", "just words", "LASTFIX_X"])
@@ -324,11 +330,11 @@ async def test_an_interrupted_command_is_told_to_stop(fake: FakeSprites, hub: Pa
 async def test_teardown_removes_only_our_own(
     fake: FakeSprites, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    fake.add("lfx-tmpl-exp-1", ["lastfix-sandbox"])
+    fake.add("lfx-tmpl-exp-1", ["sprite.cluster:default"])
     fake.add(HUB, ["lastfix-controller"])
-    fake.add("lfx-cand-exp-1-1", ["lastfix-sandbox"])
+    fake.add("lfx-cand-exp-1-1", ["sprite.cluster:default"])
     fake.add("lfx-notes", [])
-    fake.add("somebody", ["lastfix-sandbox"])
+    fake.add("somebody", ["sprite.cluster:default"])
     fake.grants = [*sprites_admin.grants(False), {"id": "theirs", "service_name": "db"}]
     api = fake.lifecycle().api
 

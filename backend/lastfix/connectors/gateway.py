@@ -32,6 +32,10 @@ RETRIED_READS = RETRIED | {500, 502, 504}
 ANSWERED = frozenset({404, 409, 410, 422, 429})
 ATTEMPTS = 3
 MAX_RETRY_WAIT_S = 10.0
+# The gateway renews a provider's sign-in by itself, which users saw take 55 to 80 seconds. Until
+# then nothing reaches the provider, so an upload can be repeated as well.
+RENEWING = (b"oauth_unreachable", b"connection_refresh_in_progress")
+RENEWAL_WAITS_S = (5.0, 15.0, 30.0, 40.0)
 CREDENTIAL_HEADERS = frozenset(
     {"authorization", "proxy-authorization", "cookie", "api-key", "x-api-key", "x-goog-api-key"}
 )
@@ -388,7 +392,7 @@ class GatewayClient:
         idempotent: bool | None = None,
         max_bytes: int | None = None,
     ) -> GatewayResponse:
-        """A write that is not `idempotent` is only repeated after a 429, never after a 503."""
+        """A write that is not `idempotent` is only repeated when the provider refused it unseen."""
         if not _PATH.match(path) or any(s in {".", ".."} for s in path.split("/")):
             raise ValueError("malformed gateway path")
         if any(h.lower() in CREDENTIAL_HEADERS for h in headers or {}):
@@ -398,7 +402,9 @@ class GatewayClient:
             raise ConnectorError("connector_unavailable", found.detail, 409)
         repeatable = method == "GET" if idempotent is None else idempotent
         limit = max_bytes or self._max_response_bytes
-        for attempt in range(ATTEMPTS):
+        renewals = iter(RENEWAL_WAITS_S)
+        attempt = 0
+        while True:
             async with httpx.AsyncClient(
                 transport=self._transport,
                 timeout=self._timeout_s,
@@ -422,17 +428,27 @@ class GatewayClient:
             evidence = self._receipt(operation, resource_id, status, accepted, body)
             if accepted:
                 return GatewayResponse(status, body, answer_headers, evidence)
+            if status >= 500 and any(mark in body[:2_000] for mark in RENEWING):
+                if (pause := next(renewals, None)) is not None:
+                    await self._sleep(pause)
+                    continue
+                raise ConnectorError(
+                    "sign_in_not_renewed",
+                    "Fly.io could not renew the connection's sign-in. Try again in a few minutes, "
+                    "then connect it again in the Fly.io dashboard.",
+                    http_status=status,
+                )
             wait = _retry_after(answer_headers.get("retry-after"), attempt)
             again = status == 429 or (
                 repeatable and status in (RETRIED_READS if method == "GET" else RETRIED)
             )
             if again and attempt + 1 < ATTEMPTS and wait <= MAX_RETRY_WAIT_S:
                 await self._sleep(wait)
+                attempt += 1
                 continue
             if status in {401, 403}:
                 self._finder.forget(self.connector)
             raise _failure(status, body)
-        raise AssertionError("unreachable")
 
     async def _send(
         self,

@@ -137,7 +137,7 @@ async def check_pinecone(
 ) -> None:
     index = parts.pinecone
     if index is None:
-        raise _missing("LASTFIX_PINECONE_INDEX and LASTFIX_PINECONE_INDEX_PATH")
+        raise _missing("LASTFIX_PINECONE_INDEX")
     if create:
         gateway = parts.gateways["pinecone"]
         await create_dense_index(gateway, index.settings, cloud=cloud, region=region)

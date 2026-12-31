@@ -214,6 +214,16 @@ async def test_a_read_survives_a_short_outage(tmp_path: Path) -> None:
     assert [r.status_code for r in bench.receipts] == [500, 200]
 
 
+async def test_an_upload_waits_while_the_sign_in_is_renewed(tmp_path: Path) -> None:
+    busy = httpx.Response(500, json={"error": "gateway error: :oauth_unreachable"})
+    bench = Bench(tmp_path, "box", replies(busy, busy, busy, httpx.Response(201, json={})))
+    await bench.client.request("POST", "upload/files/content", operation="upload", expect=(201,))
+    assert bench.waits == [5, 15, 30]
+    stuck = Bench(tmp_path, "box", replies(*[busy] * 5))
+    with pytest.raises(ConnectorError, match="could not renew"):
+        await stuck.client.request("GET", "2.0/files/1", operation="read")
+
+
 async def test_a_write_is_not_repeated_after_503(tmp_path: Path) -> None:
     bench = Bench(tmp_path, "box", replies(httpx.Response(503)))
     with pytest.raises(ConnectorError):

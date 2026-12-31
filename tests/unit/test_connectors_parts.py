@@ -184,8 +184,8 @@ async def test_settings_from_the_environment(tmp_path: Path) -> None:
 
 
 def test_incomplete_settings(tmp_path: Path) -> None:
-    half = ConnectorConfig.from_env({"LASTFIX_PINECONE_INDEX": "x"})
-    assert half.pinecone is None and "INDEX_PATH" in half.pinecone_detail
+    usual = ConnectorConfig.from_env({"LASTFIX_PINECONE_INDEX": "x"})
+    assert usual.pinecone is not None and usual.pinecone.index_path == "indexes/{index}"
     with pytest.raises(ValueError):
         ConnectorConfig.from_env({"LASTFIX_MODEL_KIND": "llama"})
     with pytest.raises(ValueError, match="FOLDER_ID"):
