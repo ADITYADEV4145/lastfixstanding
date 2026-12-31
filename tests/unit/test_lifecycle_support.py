@@ -334,7 +334,8 @@ class FakeSprites:
                 self.sprites[new]["policy"] = sprite["policy"]
             return ndjson(
                 {"type": "sprite_status", "status": "booting"},
-                {"type": "fork", "sprite_name": new, "sprite": self.view(new)},
+                # Without an id, as Fly.io answered on December 31, 2026.
+                {"type": "fork", "sprite": {"name": new, "labels": sprite["labels"]}},
             )
         if rest == "exec" and method == "GET":
             rows = [

@@ -212,13 +212,14 @@ class SpritesApi:
         return await self.run_stream("POST", f"/sprites/{_seg(name)}/checkpoint", body, until=None)
 
     async def fork_sprite(self, source: str, checkpoint_id: str, name: str) -> Json:
-        events = await self.run_stream(
+        """The answer describes the fork without its id, so it is looked up afterwards."""
+        await self.run_stream(
             "POST",
             f"/sprites/{_seg(source)}/fork",
             {"id": checkpoint_id, "new_sprite_name": name, "ephemeral_disk": False},
             until="fork",
         )
-        return _object(events[-1].get("sprite") or {})
+        return await self.get_sprite(name)
 
     async def list_exec_sessions(self, name: str) -> list[Json]:
         return _items(await self.get(f"/sprites/{_seg(name)}/exec"), "sessions", "id")
