@@ -13,7 +13,13 @@ Then a separate judge tries to break them all, and only what survives is recomme
 
 </div>
 
-The counts in the picture were measured on December 30, 2026, with fixes prepared in advance.
+The counts in the picture were measured with fixes prepared in advance.
+
+## The film
+
+<a href="https://last-fix-standing.netlify.app/#film"><img src="apps/web/public/film/poster.jpg" width="100%" alt="Watch the launch film, 81 seconds. Last Fix Standing, a crash test for AI's fixes."></a>
+
+81 seconds, with sound. [What the footage is and who made it](docs/FILM.md).
 
 ## Why it exists
 
@@ -21,7 +27,7 @@ The counts in the picture were measured on December 30, 2026, with fixes prepare
 
 The second picture is where most of us would merge. The third is why this exists. Both are the same patch.
 
-> **Where it stands:** the hub runs on a Fly.io Sprite, reads the bug report from GitHub through a connector, and has measured the unfixed shop there: 16 orders for the last item. No whole experiment has run on Fly.io yet, and the fixes shown here were prepared in advance. No agent has written one during a run so far.
+> **Where it stands:** on January 1, 2027 the agent read the bug report from GitHub, and wrote two rival fixes on Fly.io Sprites, all through Sprites connectors. Its judge then mistook errors of Fly.io's network for answers of the shop and rejected both. We repaired the judge and put the same two patches through it again on fresh Sprites: one passed all 16 tests, three times each, and the other broke on nine. It knows one demo shop, and it never merges anything.
 
 ## Play it right here
 
@@ -186,6 +192,18 @@ On Fly.io the saved computer is a Sprite with a checkpoint, and each fix gets it
 
 The shop is [LastDrop](demo/lastdrop), made for this, with one hoodie left and a real race in its checkout. No real customers, no real payments. The seven rules a fix has to keep are in the [experiment protocol](docs/EXPERIMENT_PROTOCOL.md).
 
+## Two fixes the agent wrote
+
+Judged on Fly.io Sprites on January 1, 2027, in 21 minutes:
+
+| | Planned tests | Surprise tests | Hidden tests | Result |
+| --- | --- | --- | --- | --- |
+| No fix | 2 of 7 | 3 of 4 | 0 of 5 | the bug |
+| [Reserve in one step](docs/runs/2027-01-01/atomic.patch) | 7 of 7 | 4 of 4 | 5 of 5 | 🏆 **recommended** |
+| [Pending, then confirm](docs/runs/2027-01-01/two-phase.patch) | 5 of 7 | 0 of 4 | 2 of 5 | 💥 broke on double clicks, retries and crashes |
+
+Nemotron 3 Ultra wrote both, a free model, through the OpenRouter connector. These are the results of the second judging, for the reason given [at the top](#why-it-exists). The [receipt](docs/runs/2027-01-01/rejudge.json) has every test, and [LIVE_RUN.md](docs/LIVE_RUN.md) the command that repeats it.
+
 ## One rehearsal, from start to decision
 
 | | Planned tests | Surprise tests | Hidden tests | Result |
@@ -234,10 +252,10 @@ uv run python -m lastfix run --mode rehearsal --candidates 3
 | Part | Today |
 | --- | --- |
 | Shop, judge, evidence, pages | real processes, real requests, real measurements on one machine |
-| Fixes | prepared in advance. The agents are wired in and none has written a patch in a run yet |
-| Fly.io Sprites | the live check passed on December 31, 2026: a Sprite was built, saved, forked, closed off from the internet, tested and deleted. No whole experiment yet |
+| Fixes | the agent wrote [two](docs/runs/2027-01-01) during the run on Fly.io. The four under "Play it right here" were prepared in advance |
+| Fly.io Sprites | a whole run on January 1, 2027, on five Sprites: plan, two agents, judge. Then the same patches once more through the repaired judge |
 | Defend the title | the winning fix can be challenged with one sentence. Tested, and no fix holds the title yet |
-| GitHub and the model | connected and called from the hub, [receipts](docs/SPONSOR_EVIDENCE.md) |
+| GitHub and the model | both took part in that run: one read of the issue, 23 answers from the model, [receipts](docs/SPONSOR_EVIDENCE.md) |
 | Box, Pinecone, Deepgram | written as Sprites connectors and tested against stand-ins. Not connected |
 
 GitHub brings in the issue, and the model's connector runs the agents. Box would hold requirements and evidence, and Pinecone would find similar past failures. Deepgram can turn a spoken request into text, and no page uses it yet. Keys stay with the gateway and never reach a Sprite.

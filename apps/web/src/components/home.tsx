@@ -18,6 +18,7 @@ import { Hero } from "./hero/hero";
 import { DecisionBlock } from "./record/comparison";
 import { LaneResult } from "./record/lane-result";
 import { SpeedChart } from "./record/speed-chart";
+import { RealRun } from "./real-run";
 import { RunBar } from "./run-bar";
 import { RunStage } from "./stage/run-stage";
 import { Excerpt, textFor } from "./stage/scenes";
@@ -380,6 +381,7 @@ export function Home() {
       )}
       {!data && !loading && (
         <div className="space-y-24 pt-24 pb-24">
+          <RealRun />
           <Rehearsal />
           <BreakItSection />
           <YourCall />

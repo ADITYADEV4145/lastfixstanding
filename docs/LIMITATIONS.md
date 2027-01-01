@@ -4,8 +4,9 @@ What Last Fix Standing cannot do or has not shown, as of December 31, 2026.
 
 ## Not shown yet
 
-- No whole experiment has run on Fly.io. The live check and the calibration did: they built, forked and measured the unfixed shop there.
-- No coding agent has written a patch inside an experiment. Every result so far uses patches that were prepared in advance, with the same AI assistant that helped to build the project.
+- One whole experiment has run on Fly.io, on January 1, 2027. Its judge took errors of Fly.io's network for answers of the shop and wrongly rejected both fixes. The judge was repaired, and the same two patches were judged again there.
+- A coding agent has written two patches inside an experiment, both with one free model. The fixes behind "Try to break it" and the rehearsal were prepared in advance, with the same AI assistant that helped to build the project.
+- Fly.io lets one Sprite open about 10 new connections a second once a first few hundred are used. The judge waits for room before each trial, so 16 tests with three trials take about seven minutes for each fix.
 - Only the GitHub and model connectors have been called. Box, Pinecone and Deepgram have not.
 - Nobody has compared it with a coding agent working alone, so there is no claim that it does better.
 

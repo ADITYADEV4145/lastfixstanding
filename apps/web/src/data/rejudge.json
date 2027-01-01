@@ -1,0 +1,177 @@
+{
+  "at": "2027-01-01T18:19:12.033903+00:00",
+  "cases": [
+    {
+      "case_id": "flash-sale",
+      "origin": "fixed",
+      "passed": {
+        "atomic": 3,
+        "control": 0,
+        "two-phase": 3
+      }
+    },
+    {
+      "case_id": "flash-sale-two-workers",
+      "origin": "fixed",
+      "passed": {
+        "atomic": 3,
+        "control": 0,
+        "two-phase": 3
+      }
+    },
+    {
+      "case_id": "steady-sale",
+      "origin": "fixed",
+      "passed": {
+        "atomic": 3,
+        "control": 0,
+        "two-phase": 3
+      }
+    },
+    {
+      "case_id": "double-click",
+      "origin": "fixed",
+      "passed": {
+        "atomic": 3,
+        "control": 0,
+        "two-phase": 0
+      }
+    },
+    {
+      "case_id": "retry-after-timeout",
+      "origin": "fixed",
+      "passed": {
+        "atomic": 3,
+        "control": 0,
+        "two-phase": 0
+      }
+    },
+    {
+      "case_id": "declined-then-next-buyer",
+      "origin": "fixed",
+      "passed": {
+        "atomic": 3,
+        "control": 3,
+        "two-phase": 3
+      }
+    },
+    {
+      "case_id": "authoriser-outage",
+      "origin": "fixed",
+      "passed": {
+        "atomic": 3,
+        "control": 3,
+        "two-phase": 3
+      }
+    },
+    {
+      "case_id": "probe-d0e92d3f",
+      "origin": "generated",
+      "passed": {
+        "atomic": 3,
+        "control": 0,
+        "two-phase": 0
+      }
+    },
+    {
+      "case_id": "probe-17aa8668",
+      "origin": "generated",
+      "passed": {
+        "atomic": 3,
+        "control": 3,
+        "two-phase": 0
+      }
+    },
+    {
+      "case_id": "probe-5cf8575a",
+      "origin": "generated",
+      "passed": {
+        "atomic": 3,
+        "control": 3,
+        "two-phase": 0
+      }
+    },
+    {
+      "case_id": "probe-9e77211a",
+      "origin": "generated",
+      "passed": {
+        "atomic": 3,
+        "control": 3,
+        "two-phase": 0
+      }
+    },
+    {
+      "case_id": "heldout-crowd-three-workers",
+      "origin": "heldout",
+      "passed": {
+        "atomic": 3,
+        "control": 0,
+        "two-phase": 3
+      }
+    },
+    {
+      "case_id": "heldout-contested-duplicates",
+      "origin": "heldout",
+      "passed": {
+        "atomic": 3,
+        "control": 0,
+        "two-phase": 0
+      }
+    },
+    {
+      "case_id": "heldout-impatient-clients",
+      "origin": "heldout",
+      "passed": {
+        "atomic": 3,
+        "control": 0,
+        "two-phase": 0
+      }
+    },
+    {
+      "case_id": "heldout-crash-with-spare-stock",
+      "origin": "heldout",
+      "passed": {
+        "atomic": 3,
+        "control": 0,
+        "two-phase": 0
+      }
+    },
+    {
+      "case_id": "heldout-mixed-refusals",
+      "origin": "heldout",
+      "passed": {
+        "atomic": 3,
+        "control": 0,
+        "two-phase": 3
+      }
+    }
+  ],
+  "commit": "7cf07709dc386e35247f19685a7564708fe17550",
+  "evaluator": "lastdrop-1.1.0+056c1d5a11b0",
+  "experiment_id": "again-9b3950",
+  "explanation": "The baseline fails 11 cases, so its speed is not a target. 1 of 2 candidates passed every case. atomic is the only one to choose from (atomic: 847.79 ms (n=120)). No generated case broke a candidate that had passed the fixed cases.",
+  "infrastructure_errors": [],
+  "kind": "rejudge",
+  "mode": "sprites",
+  "model_used": null,
+  "outcome": "recommended",
+  "patches": {
+    "atomic": "3669a1a7a6e08f98f25a64bb41d479adcf7cd089d3f9ef1bc491c710ca499204",
+    "two-phase": "6fceedcdca2446843653998217a804360de872436c0742f26225df55e1b587a5"
+  },
+  "seconds": 1235.5,
+  "trials": 3,
+  "verdicts": {
+    "atomic": {
+      "pass": 48
+    },
+    "control": {
+      "fail": 33,
+      "pass": 15
+    },
+    "two-phase": {
+      "fail": 27,
+      "pass": 21
+    }
+  }
+}

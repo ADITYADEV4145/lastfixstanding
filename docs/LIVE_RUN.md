@@ -1,6 +1,6 @@
 # The live day
 
-One page, from an empty Fly.io account to a finished experiment on real Sprites. **Setup and step 3 have run on Fly.io, the rest has not.** Times are estimates. Costs of Fly.io are upper bounds from its published rates.
+One page, from an empty Fly.io account to a finished experiment on real Sprites. **Steps 1 to 6 have run on Fly.io, on January 1, 2027. Box and Pinecone have not.** Times are estimates. Costs of Fly.io are upper bounds from its published rates.
 
 Submissions close on January 1, 2027 before midnight Pacific time, which is Saturday, January 2, 13:30 in India. Start at least four hours before.
 
