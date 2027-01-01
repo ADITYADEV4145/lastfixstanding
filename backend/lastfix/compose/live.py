@@ -307,7 +307,7 @@ class Live:
         async with _listener(self.rig.authoriser_port, nonce):
             said = await self._fetch(fork, self.hub_url)
         if nonce not in said:
-            host = self.hub_url.removeprefix("http://")
+            host = self.hub_url.removeprefix("http://").partition(":")[0]
             if said.startswith("blocked"):
                 fix = (
                     f"The closed rules probably cover Fly.io's own network. Set "

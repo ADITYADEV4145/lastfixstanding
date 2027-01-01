@@ -26,7 +26,7 @@ from tests.unit.test_eval_support import REFERENCE, ROOT, head, make_spec, needs
 from tests.unit.test_lifecycle_support import FakeSprites, LinkedUv
 
 pytestmark = needs_git
-HUB = "http://authoriser--lastfix-hub.sprite.internal"
+HUB = "http://authoriser--lastfix-hub.sprite.internal:9100"
 
 
 def free_ports(count: int) -> list[int]:
@@ -50,12 +50,53 @@ class ServiceNetwork(httpx.AsyncHTTPTransport):
         return await super().handle_async_request(request)
 
 
-async def test_the_evaluator_works_through_the_sprites_code(tmp_path: Path) -> None:
+class HttpService(ServiceNetwork):
+    """What Fly.io's handling of HTTP services did on January 1, 2027."""
+
+    at_once = 1_000
+
+    def __init__(self, ports: dict[str, int]) -> None:
+        super().__init__(ports)
+        self._open = 0
+        self.stand_ins = 0
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if self._open >= self.at_once:
+            self.stand_ins += 1
+            return httpx.Response(502)
+        self._open += 1
+        try:
+            reply = await super().handle_async_request(request)
+            await reply.aread()
+            return reply
+        except httpx.HTTPError:
+            self.stand_ins += 1
+            return httpx.Response(502)
+        finally:
+            self._open -= 1
+
+
+class SixteenAtOnce(HttpService):
+    at_once = 16
+
+
+CASES = ("flash-sale-two-workers", "steady-sale", "heldout-crash-with-spare-stock")
+
+
+async def judged(
+    tmp_path: Path, names: tuple[str, ...], network: type[ServiceNetwork]
+) -> tuple[FakeSprites, list[CaseResult], list[CaseResult], list[ServiceNetwork]]:
     fake = FakeSprites(tmp_path)
     life = fake.lifecycle()
     ports = free_ports(3)
     shop = {"lastdrop": ports[0], "lastdrop-2": ports[1]}
     fake.aliases[HUB] = f"http://127.0.0.1:{ports[2]}"
+    used: list[ServiceNetwork] = []
+
+    def http(base: str) -> httpx.AsyncClient:
+        used.append(network(shop))
+        return httpx.AsyncClient(base_url=base, transport=used[-1])
+
     judge = sprites_evaluator(
         life,
         ROOT,
@@ -63,13 +104,31 @@ async def test_the_evaluator_works_through_the_sprites_code(tmp_path: Path) -> N
         settings=RuntimeSettings(
             bind_host="127.0.0.1", service=lambda lane: list(shop.items())[lane]
         ),
-        http=lambda base: httpx.AsyncClient(base_url=base, transport=ServiceNetwork(shop)),
+        http=http,
     )
     spec = make_spec(trials=1, base_commit=head(), mode=ExecutionMode.SPRITES)
     try:
-        control, fixed = await both_shops(fake, life, judge, spec)
+        control, fixed = await both_shops(fake, life, judge, spec, names)
     finally:
         await judge.close()
+    return fake, control, fixed, used
+
+
+async def test_a_stand_in_for_a_dead_shop_is_read_as_a_dropped_connection(tmp_path: Path) -> None:
+    _, _, fixed, used = await judged(tmp_path, CASES[2:], HttpService)
+    assert sum(n.stand_ins for n in used if isinstance(n, HttpService)) > 0
+    assert [r.verdict for r in fixed] == [Verdict.PASS], fixed[0].invariants
+    assert "502" not in fixed[0].status_counts
+
+
+async def test_a_way_too_narrow_for_the_case_says_nothing_about_the_shop(tmp_path: Path) -> None:
+    _, control, fixed, _ = await judged(tmp_path, CASES[:1], SixteenAtOnce)
+    assert [r.verdict for r in [*control, *fixed]] == [Verdict.INFRA_ERROR] * 2
+    assert "of 50 requests at once reached" in str(fixed[0].infrastructure_error)
+
+
+async def test_the_evaluator_works_through_the_sprites_code(tmp_path: Path) -> None:
+    fake, control, fixed, _ = await judged(tmp_path, CASES, ServiceNetwork)
 
     assert {r.case_id: r.verdict for r in control} == {
         "flash-sale-two-workers": Verdict.FAIL,
@@ -87,7 +146,11 @@ async def test_the_evaluator_works_through_the_sprites_code(tmp_path: Path) -> N
 
 
 async def both_shops(
-    fake: FakeSprites, life: SpritesLifecycle, judge: LastDropEvaluator, spec: ExperimentSpec
+    fake: FakeSprites,
+    life: SpritesLifecycle,
+    judge: LastDropEvaluator,
+    spec: ExperimentSpec,
+    names: tuple[str, ...],
 ) -> tuple[list[CaseResult], list[CaseResult]]:
     import os
 
@@ -96,10 +159,7 @@ async def both_shops(
     lock = builder_lock(spec)
     built = await builder.prepare(spec.model_copy(update={"lockfile_digest": lock}))
     known = {c.case_id: c for c in [*judge.initial_cases(), *judge.heldout_cases()]}
-    cases = [
-        known[name]
-        for name in ("flash-sale-two-workers", "steady-sale", "heldout-crash-with-spare-stock")
-    ]
+    cases = [known[name] for name in names]
     fake.requests.clear()
 
     async def measure(role: str, patch: str | None) -> list[CaseResult]:

@@ -31,18 +31,25 @@ def app_service(lane: int) -> tuple[str, int]:
     return (APP_SERVICE if lane == 0 else f"{APP_SERVICE}-{lane + 1}"), APP_PORT + lane
 
 
+def raw_service(port: int) -> dict[str, dict[str, Any]]:
+    """A plain byte stream. Fly.io's handling of HTTP services answers 502 in the application's
+    place past 16 open requests and when the application dies, as seen on January 1, 2027.
+    """
+    return {"endpoint": {"port": port, "protocol": "tcp"}}
+
+
 def app_services() -> dict[str, dict[str, Any]]:
     lanes = [app_service(lane) for lane in range(MAX_LANES)]
-    return {name: {"endpoint": {"port": port, "protocol": "http"}} for name, port in lanes}
+    return {name: raw_service(port) for name, port in lanes}
 
 
-def service_url(service: str, sprite: str) -> str:
-    """The documented address of an HTTP service on another Sprite. It only works with a grant."""
+def service_url(service: str, sprite: str, port: int) -> str:
+    """The documented address of a TCP service on another Sprite. It only works with a grant."""
     label = f"{service}--{sprite}"
     if len(label) > 63:
         raise LifecycleError(f"{label} is too long for a host name")
-    return f"http://{label}.sprite.internal"
+    return f"http://{label}.sprite.internal:{port}"
 
 
 def authoriser_url(hub: str = HUB) -> str:
-    return service_url(AUTHORISER_SERVICE, hub)
+    return service_url(AUTHORISER_SERVICE, hub, AUTHORISER_PORT)

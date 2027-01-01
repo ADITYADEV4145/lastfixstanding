@@ -144,6 +144,9 @@ class TargetRuntime(Protocol):
 
     async def read_state(self) -> StoreState: ...
 
+    async def check_route(self) -> None:
+        """Raises an infrastructure error when the way to the application loses connections."""
+
     async def stop(self) -> None: ...
 
     async def close(self) -> None: ...

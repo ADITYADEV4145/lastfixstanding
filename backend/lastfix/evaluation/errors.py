@@ -9,6 +9,10 @@ class InfrastructureError(EvaluationError):
     """The trial could not be run. Says nothing about the application."""
 
 
+class ForeignAnswerError(InfrastructureError):
+    """Something between the evaluator and the application answered in its place."""
+
+
 class ApplicationStartError(EvaluationError):
     """The patched application did not build or did not become healthy."""
 

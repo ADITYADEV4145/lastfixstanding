@@ -192,6 +192,9 @@ class LocalRuntime:
         if process is not None:
             await asyncio.to_thread(self._end, process)
 
+    async def check_route(self) -> None:
+        """Nothing stands between the evaluator and a process on this machine."""
+
     async def kill_and_restart(self) -> None:
         if self._process is None:
             raise InfrastructureError("the application was not running when it was to be killed")

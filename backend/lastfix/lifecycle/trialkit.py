@@ -4,17 +4,19 @@ Standard library only: the text of this file is sent as an argument and run by t
 Python, never by the application's. A round trip costs more than the work, so steps are combined.
 
 Exit codes: 3 the application's part failed, 4 no answer in time, 5 the port is not ours,
-6 the listener cannot be seen.
+6 the listener cannot be seen, 7 the way to the authoriser is too narrow.
 """
 
 import io
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tarfile
 import time
+import urllib.parse
 
 SUFFIXES = ("", "-wal", "-journal")
 READY = b"Application startup complete"
@@ -133,10 +135,40 @@ def ready(path: str, workers: str, port: str, marker: str, seconds: str) -> int:
     return 6 if seen else 4
 
 
+def reach(address: str, count: str) -> int:
+    """Opens many connections to the authoriser at once and wants its own answer on each.
+
+    The path names no channel, so nothing of this shows in the trial's ledger.
+    """
+    url = urllib.parse.urlsplit(address)
+    links, answered = [], 0
+    try:
+        for _ in range(int(count)):
+            link = socket.create_connection((url.hostname, url.port or 80), timeout=3)
+            links.append(link)
+            link.sendall(b"GET /reach HTTP/1.1\r\nHost: authoriser\r\n")
+        for link in links:
+            link.sendall(b"\r\n")
+        for link in links:
+            said = b""
+            while part := link.recv(4096):
+                said += part
+            answered += b'{"error": "not_found"}' in said
+    except OSError as error:
+        print(error, file=sys.stderr)
+    finally:
+        for link in links:
+            link.close()
+    print(f"{answered} of {count} connections were answered", file=sys.stderr)
+    return 0 if answered == int(count) else 7
+
+
 if __name__ == "__main__":
     step, *arguments = sys.argv[1:]
     if step == "prepare":
         sys.exit(prepare(*arguments))
+    if step == "reach":
+        sys.exit(reach(*arguments))
     if step == "taken":
         sys.exit(taken(*arguments))
     sys.exit(copy(*arguments) if step == "copy" else ready(*arguments))

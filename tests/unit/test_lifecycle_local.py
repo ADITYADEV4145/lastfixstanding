@@ -274,11 +274,12 @@ def test_a_name_of_another_role_or_experiment_is_refused(name: str) -> None:
 
 def test_real_experiment_names_leave_room_for_the_service() -> None:
     longest = sandbox_name("evaluation", new_id("exp"), "99")
-    assert service_url(app_service(MAX_LANES - 1)[0], longest).startswith("http://lastdrop-4--lfx-")
+    service, port = app_service(MAX_LANES - 1)
+    assert service_url(service, longest, port).startswith("http://lastdrop-4--lfx-")
     with pytest.raises(LifecycleError, match="63"):
         sandbox_name("candidate", EXP, "x" * 60)
     with pytest.raises(LifecycleError, match="too long"):
-        service_url("lastdrop-2", "x" * 60)
+        service_url("lastdrop-2", "x" * 60, 8001)
 
 
 async def test_everything_of_an_experiment_is_found_whatever_its_role(

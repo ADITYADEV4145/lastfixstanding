@@ -6,7 +6,7 @@ import secrets
 import tarfile
 import tempfile
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -16,7 +16,11 @@ import httpx
 from ..contracts.interfaces import ExecResult, LifecycleError
 from ..contracts.models import ExecutionMode, SandboxRef, StoreState
 from ..evaluation.assets import HarnessAssets
-from ..evaluation.errors import ApplicationStartError, InfrastructureError
+from ..evaluation.errors import (
+    ApplicationStartError,
+    ForeignAnswerError,
+    InfrastructureError,
+)
 from ..evaluation.store import read_store, verify_clean_store
 from ..evaluation.trial import direct_client
 from ..security.redact import redact
@@ -28,6 +32,9 @@ from .template import SUBTREE, source_digest
 
 APP_MARKER = "LASTFIX_APP"
 MAX_DATABASE = 5_000_000
+SIGNATURE = "x-lastfix-trial"
+# As many buyers as a case may have, WorkloadCase in the contracts.
+ROUTE_WIDTH = 50
 SUFFIXES = trialkit.SUFFIXES
 _FILES = {f"lastdrop.db{suffix}" for suffix in SUFFIXES}
 _KIT = Path(trialkit.__file__).read_text()
@@ -126,7 +133,8 @@ class SpritesRuntime:
         self._marker = ""
         self._server: asyncio.Task[ExecResult] | None = None
         self.source_tree_sha256 = source_tree_sha256
-        self.base_url = service_url(service, sandbox.name)
+        self.base_url = service_url(service, sandbox.name, self._port)
+        self._signature = secrets.token_hex(16)
 
     async def start(self, *, initial_stock: int, server_workers: int) -> None:
         await self.stop()
@@ -146,6 +154,59 @@ class SpritesRuntime:
         except ApplicationStartError as error:
             raise self._settings.application_error(str(error)) from error
         await self._launch()
+        await asyncio.gather(self._check_way_in(), self._check_way_out())
+
+    def client(self) -> httpx.AsyncClient:
+        """Takes only answers that carry this application's signature, whatever their status."""
+        client = self._owner.http(self.base_url)
+        client.event_hooks = {"response": [self._require_signature]}
+        return client
+
+    async def _require_signature(self, reply: httpx.Response) -> None:
+        if reply.headers.get(SIGNATURE) != self._signature:
+            raise ForeignAnswerError(
+                f"{self.base_url} gave {reply.status_code}, which is not the application's answer"
+            )
+
+    async def check_route(self) -> None:
+        if self._server is None or self._server.done():
+            return  # The application itself is gone, so a lost connection is its own doing.
+        await asyncio.gather(self._check_way_in(), self._check_way_out())
+
+    async def _check_way_in(self) -> None:
+        """Holds many requests open at once. Each lacks every field, so none can buy anything."""
+        open_now, all_open = 0, asyncio.Event()
+
+        async def body() -> AsyncIterator[bytes]:
+            nonlocal open_now
+            open_now += 1
+            if open_now == ROUTE_WIDTH:
+                all_open.set()
+            yield b"{"
+            await all_open.wait()
+            yield b"}"
+
+        async def ask(client: httpx.AsyncClient) -> bool:
+            headers = {"content-type": "application/json"}
+            try:
+                async with asyncio.timeout(10):
+                    await client.post("/purchase", content=body(), headers=headers, timeout=10)
+            except (httpx.HTTPError, ForeignAnswerError, TimeoutError):
+                all_open.set()
+                return False
+            return True
+
+        async with self.client() as client:
+            answered = sum(await asyncio.gather(*(ask(client) for _ in range(ROUTE_WIDTH))))
+        if answered < ROUTE_WIDTH:
+            raise self._settings.infrastructure_error(
+                f"only {answered} of {ROUTE_WIDTH} requests at once reached the application on "
+                f"{self._ref.name}, so its workload cannot be delivered"
+            )
+
+    async def _check_way_out(self) -> None:
+        done = await self._kit("reach", self._authoriser_url, str(ROUTE_WIDTH))
+        self._checked(done, "reach the authoriser as often as a case may")
 
     async def kill_and_restart(self) -> None:
         if self._server is None or self._server.done():
@@ -176,6 +237,7 @@ class SpritesRuntime:
         log = f"{self._database.rsplit('/', 1)[0]}/{value}.log"
         argv = [self._python, "-m", "uvicorn", "app.main:app", "--host", self._settings.bind_host]
         argv += ["--port", str(self._port), "--workers", str(self._workers), "--no-access-log"]
+        argv += ["--header", f"{SIGNATURE}:{self._signature}"]
         # The open exec also keeps the Sprite awake for as long as the trial runs.
         self._server = asyncio.create_task(
             self._lifecycle.exec(
@@ -226,12 +288,12 @@ class SpritesRuntime:
 
     async def _reach(self, limit: float) -> None:
         deadline = time.monotonic() + limit
-        async with self._owner.http(self.base_url) as client:
+        async with self.client() as client:
             while time.monotonic() < deadline:
                 try:
                     if (await client.get("/health", timeout=5)).status_code == 200:
                         return
-                except httpx.HTTPError:
+                except (httpx.HTTPError, ForeignAnswerError):
                     pass
                 await asyncio.sleep(0.2)
         raise self._settings.infrastructure_error(

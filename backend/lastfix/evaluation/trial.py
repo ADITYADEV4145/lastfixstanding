@@ -93,6 +93,8 @@ class Trial:
         problems = await self._preflight()
         try:
             replay, crashed = await self._replay()
+            if not crashed and any(a.outcome == DISCONNECTED for a in replay.answers):
+                await self._runtime.check_route()
             state, ledger = await self._settle()
         except StoreContractError as exc:
             return TrialOutcome(same_verdict(self._case.invariants, Verdict.FAIL, str(exc)))
@@ -208,6 +210,7 @@ class Trial:
             await self._channel.clear_faults()
             return False
         await self._channel.arm_crash()
+        self._replayer.going_down = True
         await self._runtime.kill_and_restart()
         await self._channel.finish_crash()
         return True

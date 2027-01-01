@@ -1,0 +1,56 @@
+name: checks
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  style:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy
+      - run: bash scripts/secret_scan.sh
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        group:
+          - tests/unit/test_[a-k]*.py
+          - tests/unit/test_l*.py
+          - tests/unit/test_[m-z]*.py
+          - tests/security
+          - tests/integration/test_[a-d]*.py
+          - tests/integration/test_[e-z]*.py
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync
+      - run: uv run pytest -q --durations=5 ${{ matrix.group }}
+  # Push to a branch called "measure" to record the grid behind "Try to break it" again.
+  measure:
+    if: github.ref == 'refs/heads/measure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync
+      - run: uv run python -m lastfix.grid measure --machine "4 shared cores, Linux"
+        env:
+          PYTHONPATH: backend
+      - uses: actions/upload-artifact@v4
+        with:
+          name: grid
+          path: apps/web/src/data/grid.json

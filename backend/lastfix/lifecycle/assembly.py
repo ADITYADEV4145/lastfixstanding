@@ -6,16 +6,22 @@ import os
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
+from typing import cast
 
 from ..evaluation.assets import REPO_ROOT, HarnessAssets
 from ..evaluation.authoriser import ProcessAuthoriserProvider
 from ..evaluation.evaluator import LastDropEvaluator, default_source
 from ..evaluation.runtime import LocalRuntimeFactory
-from ..evaluation.trial import direct_client
 from .local import LocalLifecycle
 from .names import HUB
 from .network import AUTHORISER_PORT, MAX_LANES, run_policy
-from .runtime import HttpFactory, RuntimeSettings, SpritesRuntimeFactory, hub_service_url
+from .runtime import (
+    HttpFactory,
+    RuntimeSettings,
+    SpritesRuntime,
+    SpritesRuntimeFactory,
+    hub_service_url,
+)
 from .sprites import SpritesLifecycle
 from .template import RepositoryTemplateBuilder
 
@@ -72,7 +78,7 @@ def sprites_evaluator(
         ),
         default_source(repo),
         assets=assets,
-        client_factory=lambda runtime: (http or direct_client)(runtime.base_url),
+        client_factory=lambda runtime: cast(SpritesRuntime, runtime).client(),
         lanes=lanes,
     )
 

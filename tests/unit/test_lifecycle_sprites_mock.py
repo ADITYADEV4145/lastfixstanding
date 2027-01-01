@@ -54,7 +54,7 @@ async def test_create_checkpoint_and_two_forks(fake: FakeSprites) -> None:
     assert sent(fake, "POST", "/sprites") == [{"name": NAME}]
     assert fake.sprites[NAME]["services"]["lastdrop"]["endpoint"] == {
         "port": 8000,
-        "protocol": "http",
+        "protocol": "tcp",
     }
 
     saved = await life.checkpoint(source, "clean")

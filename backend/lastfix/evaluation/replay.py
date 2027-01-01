@@ -10,6 +10,7 @@ import httpx
 
 from ..contracts.models import ScenarioParams
 from .assets import Fixture
+from .errors import ForeignAnswerError
 from .workload import Buyer, Trace
 
 GAVE_UP: Final = "gave_up"
@@ -55,6 +56,7 @@ class Replayer:
         self._trace = trace
         self._item_id = fixture.item_id
         self._timeout_ms = timeout_ms
+        self.going_down = False
         self.back_up = asyncio.Event()
         self.expect_restart = False
 
@@ -85,6 +87,12 @@ class Replayer:
                 parsed = raw if isinstance(raw, dict) else None
             except ValueError:
                 parsed = None
+        except ForeignAnswerError:
+            # Only while the evaluator itself keeps the application down is this how a dropped
+            # connection looks. At any other time nobody knows what the application received.
+            if not self.going_down or self.back_up.is_set():
+                raise
+            outcome = DISCONNECTED
         except (TimeoutError, httpx.TimeoutException):
             outcome = GAVE_UP if timeout_ms else NO_ANSWER
         except httpx.HTTPError:
@@ -120,9 +128,16 @@ class Replayer:
     async def run(self) -> Replay:
         out = Replay()
         started = time.perf_counter()
-        async with asyncio.TaskGroup() as group:
-            for buyer in self._trace.buyers:
-                group.create_task(self._buyer(out, buyer))
+        try:
+            async with asyncio.TaskGroup() as group:
+                for buyer in self._trace.buyers:
+                    group.create_task(self._buyer(out, buyer))
+        except BaseExceptionGroup as failed:
+            if failed.subgroup(ForeignAnswerError) is None:
+                raise
+            raise ForeignAnswerError(
+                "the workload was not delivered, something else answered for the application"
+            ) from failed
         out.duration_ms = (time.perf_counter() - started) * 1000
         return out
 

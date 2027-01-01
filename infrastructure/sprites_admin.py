@@ -42,6 +42,7 @@ from lastfix.lifecycle.network import (
     BUILD_POLICY,
     MAX_LANES,
     app_service,
+    raw_service,
 )
 from lastfix.lifecycle.sprites import ANY_SPRITE, CONTROLLER_LABEL
 from lastfix.lifecycle.template import UV_VERSION
@@ -382,8 +383,7 @@ async def _settings(api: SpritesApi, plan: Plan, commit: str, ask: Callable[[], 
 
 
 async def _services(api: SpritesApi, release: str) -> None:
-    endpoint = {"port": AUTHORISER_PORT, "protocol": "http"}
-    await api.put_service(HUB, AUTHORISER_SERVICE, {"endpoint": endpoint})
+    await api.put_service(HUB, AUTHORISER_SERVICE, raw_service(AUTHORISER_PORT))
     await api.put_service(
         HUB,
         "http",

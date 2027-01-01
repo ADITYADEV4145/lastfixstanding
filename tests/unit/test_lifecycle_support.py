@@ -56,7 +56,8 @@ STORE_APP = {
     ),
 }
 
-# Answers /health and /pid and takes the arguments the real server takes, so no test needs PyPI.
+# Answers /health and /pid and refuses purchases. Takes the arguments of the real server, so no
+# test needs PyPI.
 STAND_IN_SERVER = """
 import argparse, http.server, json, os, sys
 args = argparse.ArgumentParser()
@@ -65,6 +66,7 @@ args.add_argument("--host")
 args.add_argument("--port", type=int)
 args.add_argument("--workers", type=int, default=1)
 args.add_argument("--no-access-log", action="store_true")
+args.add_argument("--header", default="x-none:")
 args = args.parse_args()
 if os.path.exists("app/broken"):
     sys.exit("broken on purpose")
@@ -72,13 +74,23 @@ if os.path.exists("app/broken"):
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         body = {"pid": os.getpid()} if self.path == "/pid" else {"status": "ok", "api_version": "1"}
-        self.send_response(200)
+        self.answer(200, body)
+
+    def do_POST(self):
+        while size := int(self.rfile.readline(), 16):
+            self.rfile.read(size + 2)
+        self.answer(422, {})
+
+    def answer(self, status, body):
+        self.send_response(status)
+        self.send_header(*args.header.split(":", 1))
         self.end_headers()
         self.wfile.write(json.dumps(body).encode())
 
     def log_message(self, *_):
         pass
 
+http.server.ThreadingHTTPServer.request_queue_size = 128
 server = http.server.ThreadingHTTPServer((args.host, args.port), Handler)
 print("Uvicorn running on this port", file=sys.stderr)
 print("Application startup complete.\\n" * args.workers, file=sys.stderr, flush=True)

@@ -7,6 +7,8 @@ import asyncio
 import json
 import os
 import subprocess
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
@@ -159,6 +161,21 @@ class ToLoopback(httpx.AsyncHTTPTransport):
         return await super().handle_async_request(request)
 
 
+@asynccontextmanager
+async def authoriser_desk(answer: bytes = b'{"error": "not_found"}') -> AsyncIterator[str]:
+    """Says what the real authoriser says on a path without a channel."""
+
+    async def serve(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        await reader.readuntil(b"\r\n\r\n")
+        writer.write(b"HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n" + answer)
+        await writer.drain()
+        writer.close()
+
+    server = await asyncio.start_server(serve, "127.0.0.1", 0)
+    async with server:
+        yield f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}"
+
+
 def closed_before_the_checkpoint(fake: FakeSprites) -> bool:
     paths = [p.rsplit("/", 1)[-1] for _, p, _ in fake.requests]
     before = fake.requests[: paths.index("checkpoint")]
@@ -192,7 +209,16 @@ async def test_mocked_sprites_build_a_closed_template_and_run_the_application(
         http=http,
     )
     address = await hub_service_url()(fork, 9100)
-    assert address == "http://authoriser--lastfix-hub.sprite.internal"
+    assert address == "http://authoriser--lastfix-hub.sprite.internal:9100"
+    async with authoriser_desk(b"502 from something else") as elsewhere:
+        fake.aliases[address] = elsewhere
+        runtime = await factory.open(fork, address)
+        with pytest.raises(InfrastructureError, match="0 of 50 connections were answered"):
+            await runtime.start(initial_stock=3, server_workers=1)
+        await runtime.close()
+    desk = authoriser_desk()
+    fake.aliases[address] = await desk.__aenter__()
+    asked.clear()
     runtime = await factory.open(fork, address)
     assert runtime.source_tree_sha256 == await builder.tree_digest(fork)
     with pytest.raises(InfrastructureError, match="are in use"):
@@ -236,6 +262,7 @@ async def test_mocked_sprites_build_a_closed_template_and_run_the_application(
         await runtime.start(initial_stock=1, server_workers=1)
     await runtime.close()
     await (await factory.open(fork, address)).close()
+    await desk.__aexit__(None, None, None)
 
 
 def _app(fake: FakeSprites, fork: SandboxRef) -> Path:
