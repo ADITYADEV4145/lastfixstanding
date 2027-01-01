@@ -116,7 +116,7 @@ async def rejudge(rig: Rig, commit: str, patches: dict[str, bytes], trials: int)
                 built.sandbox, built.checkpoint, name=str(number), role=role, labels=[]
             )
             if name in patches:
-                await git.apply(fork, patches[name], commit)
+                await git.apply(fork, patches[name], await git.head(fork))
             results += await rig.evaluator.evaluate(
                 spec=spec,
                 timeline_id=f"tl_{spec.experiment_id}_{number}",
