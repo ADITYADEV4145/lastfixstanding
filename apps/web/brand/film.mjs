@@ -48,7 +48,8 @@ cast.on("Page.screencastFrame", ({ data, metadata, sessionId }) => {
   const name = `${String(frames.length).padStart(5, "0")}.png`;
   writeFileSync(join(shots, name), Buffer.from(data, "base64"));
   frames.push({ name, at: metadata.timestamp });
-  void cast.send("Page.screencastFrameAck", { sessionId });
+  // The last one can arrive after the browser has closed.
+  cast.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
 });
 await page.locator('.scene[data-step="1"]').waitFor();
 await cast.send("Page.startScreencast", { format: "png", everyNthFrame: 1 });
