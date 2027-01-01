@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+import time
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -18,6 +20,40 @@ BUILD_POLICY: tuple[Mapping[str, Any], ...] = (
     # Python itself comes from a GitHub release, and the preset leaves out where those are kept.
     {"domain": "release-assets.githubusercontent.com", "action": "allow"},
 )
+
+# New connections one Sprite may open to others, as measured on January 1, 2027: a store of a few
+# hundred that fills by about 10 a second. Past it Fly.io resets them, whichever fork they go to.
+CONNECTIONS_PER_S = 10.0
+CONNECTIONS_STORED = 250.0
+
+
+class Pace:
+    """Keeps count of connections, so that a trial only starts when its own will get through."""
+
+    def __init__(self) -> None:
+        self._left, self._seen = CONNECTIONS_STORED, time.monotonic()
+        self._turn = asyncio.Lock()
+
+    def _fill(self) -> None:
+        now = time.monotonic()
+        self._left = min(CONNECTIONS_STORED, self._left + (now - self._seen) * CONNECTIONS_PER_S)
+        self._seen = now
+
+    def spend(self, count: int) -> None:
+        self._fill()
+        self._left -= count
+
+    def empty(self) -> None:
+        """The store held less than we thought, because something else had used it."""
+        self._fill()
+        self._left = min(self._left, 0.0)
+
+    async def room(self, count: int) -> None:
+        async with self._turn:
+            self._fill()
+            while self._left < count:
+                await asyncio.sleep((count - self._left) / CONNECTIONS_PER_S)
+                self._fill()
 
 
 def run_policy(allowed_hosts: Sequence[str] = ()) -> list[dict[str, str]]:

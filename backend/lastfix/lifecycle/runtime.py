@@ -26,7 +26,7 @@ from ..evaluation.trial import direct_client
 from ..security.redact import redact
 from . import trialkit
 from .names import HUB
-from .network import AUTHORISER_PORT, app_service, authoriser_url, service_url
+from .network import AUTHORISER_PORT, Pace, app_service, authoriser_url, service_url
 from .sprites import KEEPER, SpritesLifecycle
 from .template import SUBTREE, source_digest
 
@@ -35,6 +35,9 @@ MAX_DATABASE = 5_000_000
 SIGNATURE = "x-lastfix-trial"
 # As many buyers as a case may have, WorkloadCase in the contracts.
 ROUTE_WIDTH = 50
+# The check before a trial, then as many requests as a case may send and a few questions.
+TRIAL_CONNECTIONS = 2 * ROUTE_WIDTH + 20
+ROUTE_TRIES = 4
 SUFFIXES = trialkit.SUFFIXES
 _FILES = {f"lastdrop.db{suffix}" for suffix in SUFFIXES}
 _KIT = Path(trialkit.__file__).read_text()
@@ -83,6 +86,7 @@ class SpritesRuntimeFactory:
             source_digest, lifecycle, python=self.settings.python
         )
         self.http = http or direct_client
+        self.pace = Pace()
         self._busy: set[tuple[str, int]] = set()
 
     def _read(self, path: Path, stock: int) -> StoreState:
@@ -153,14 +157,30 @@ class SpritesRuntime:
             await asyncio.to_thread(self._verify, packed)
         except ApplicationStartError as error:
             raise self._settings.application_error(str(error)) from error
+        await self._owner.pace.room(TRIAL_CONNECTIONS)
         await self._launch()
-        await asyncio.gather(self._check_way_in(), self._check_way_out())
+        await self._open_route()
+
+    async def _open_route(self) -> None:
+        """Nothing has been asked of the shop yet, so trying again here hides nothing it did."""
+        for left in reversed(range(ROUTE_TRIES)):
+            try:
+                await asyncio.gather(self._check_way_in(), self._check_way_out())
+                return
+            except self._settings.infrastructure_error:
+                if not left:
+                    raise
+            self._owner.pace.empty()
+            await self._owner.pace.room(TRIAL_CONNECTIONS)
 
     def client(self) -> httpx.AsyncClient:
         """Takes only answers that carry this application's signature, whatever their status."""
         client = self._owner.http(self.base_url)
-        client.event_hooks = {"response": [self._require_signature]}
+        client.event_hooks = {"request": [self._count], "response": [self._require_signature]}
         return client
+
+    async def _count(self, _: httpx.Request) -> None:
+        self._owner.pace.spend(1)
 
     async def _require_signature(self, reply: httpx.Response) -> None:
         if reply.headers.get(SIGNATURE) != self._signature:
