@@ -162,7 +162,7 @@ These answers were measured ahead of time by the real judge. The [live page](htt
 ![Four steps. Save the computer. Copy it for each fix. Keep the patch. Try to break it.](docs/images/run.png)
 
 ```mermaid
-flowchart LR
+flowchart TD
     bug["🐞 Bug report<br/>from GitHub"] --> plan["📋 Plan"]
     plan --> you{"You approve<br/>this exact plan"}
     you -- yes --> save["💾 Saved computer"]
