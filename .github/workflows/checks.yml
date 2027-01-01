@@ -33,12 +33,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      # Some tests build the shop's environment with uv offline, so Python has to be there already.
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
       - uses: astral-sh/setup-uv@v6
       - run: uv sync
+      # Some tests build the shop's environment offline, so its Python has to be on the plain PATH.
+      - run: uv python install 3.12 && sudo ln -sf "$(uv python find --managed-python --no-project 3.12)" /usr/local/bin/python3.12
       - run: uv run pytest -q --durations=5 ${{ matrix.group }}
   # Push to a branch called "measure" to record the grid behind "Try to break it" again.
   measure:

@@ -5,9 +5,7 @@
 from __future__ import annotations
 
 import asyncio
-import os
 import shlex
-import shutil
 import signal
 import subprocess
 import time
@@ -32,21 +30,12 @@ def fake(tmp_path: Path) -> FakeSprites:
 
 @pytest.mark.parametrize(("others", "together"), [(0, True), (1, False)])
 async def test_the_smoke_script_runs_within_three_sprites(
-    fake: FakeSprites,
-    others: int,
-    together: bool,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    fake: FakeSprites, others: int, together: bool
 ) -> None:
-    # The fake cannot close a network, so this machine's curl stands in for a closed one.
-    curl = tmp_path / "closed" / "curl"
-    curl.parent.mkdir()
-    real = shutil.which("curl")
-    curl.write_text(f'#!/bin/sh\ncase "$*" in *https://*) exit 6 ;; esac\nexec {real} "$@"\n')
-    curl.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{curl.parent}:{os.environ['PATH']}")
     for i in range(others):
         fake.add(f"somebody-{i}", [])
+    # The fake cannot close a network, so the address outside is one that never exists.
+    fake.aliases["https://example.com"] = "https://closed.invalid"
     receipt = await Smoke(fake.lifecycle(), patience_s=0.5).run()
     assert receipt["passed"], receipt["checks"]
     assert receipt["forks_side_by_side"] is together
