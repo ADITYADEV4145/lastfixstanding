@@ -458,8 +458,9 @@ async def _send(api: SpritesApi, path: str, data: bytes, what: str) -> None:
     for number, (name, part) in enumerate(zip(names, parts, strict=True), 1):
         progress(f"    {what}, part {number} of {len(parts)}")
         await api.write_file(HUB, name, part)
-    await _run(api, ["sh", "-c", 'to=$1; shift; cat -- "$@" >"$to"', "sh", path, *names])
-    await _run(api, ["rm", "-f", "--", *names])
+    # Files that arrive this way belong to root, and so does one left from an earlier setup.
+    join = 'to=$1; shift; cat -- "$@" >"$to" && rm -f -- "$@"'
+    await _run(api, ["sh", "-c", join, "sh", path, *names], user="root")
 
 
 async def _reads(api: SpritesApi, path: str) -> str | None:
