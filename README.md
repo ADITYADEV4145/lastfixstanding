@@ -1,45 +1,180 @@
-![Last Fix Standing. Rival fixes for one bug. A judge they never meet tries to break them all.](docs/images/banner.png)
+<div align="center">
 
-A personal agent that lives on a Fly.io Sprite. You give it a bug. Coding agents each write a different fix, in their own copy of the same computer. Then a separate judge puts every fix through the same trouble, including trouble nobody planned for, and only what survives is recommended.
+<a href="https://last-fix-standing.netlify.app"><img src="docs/images/film.gif" width="100%" alt="Last Fix Standing. Three fixes go in, one is left standing. A shop with one shirt left is copied onto three computers, and each gets a different fix. Fifteen buyers rush all three. One fix sells the shirt twice, one loses it in a crash, and one sells it once."></a>
 
-![Three pictures. The bug: 15 buyers, 1 hoodie left, sold 15 of 1. A fix passes the test it was built for: sold 1 of 1. Then the shop crashes while somebody pays: lost 1 of 1, nobody paid.](docs/images/story.png)
+### A personal agent for bugs, living on a Fly.io Sprite
 
-The second picture is where most of us would merge. The third is why this exists. Both are the same patch, measured on December 30, 2026.
+You give it a bug. Coding agents each write a different fix, in their own copy of the same computer.<br>
+Then a separate judge tries to break them all, and only what survives is recommended.
+
+<a href="https://last-fix-standing.netlify.app/#break"><img src="docs/images/button-break.png" height="44" alt="Try to break a fix"></a>&nbsp;&nbsp;<a href="https://last-fix-standing.netlify.app"><img src="docs/images/button-story.png" height="44" alt="Watch the story"></a>
+
+[Play here](#play-it-right-here) · [How it works](#how-a-run-works) · [Run it](#run-it) · [What is real](#real-and-not-yet) · [Limits](#limits)
+
+</div>
+
+The counts in the picture were measured on December 30, 2026, with fixes prepared in advance.
+
+## Why it exists
+
+![Three pictures. The bug: 15 buyers, 1 item left, sold 15 of 1. A fix passes the test it was built for: sold 1 of 1. Then the shop crashes while somebody pays: lost 1 of 1, nobody paid.](docs/images/story.png)
+
+The second picture is where most of us would merge. The third is why this exists. Both are the same patch.
 
 > **Where it stands:** the hub runs on a Fly.io Sprite, reads the bug report from GitHub through a connector, and has measured the unfixed shop there: 16 orders for the last item. No whole experiment has run on Fly.io yet, and the fixes shown here were prepared in advance. No agent has written one during a run so far.
 
-## Watch a run
+## Play it right here
 
-![The recorded run plays back: the shop is saved once, three fixes branch off, two pass every planned test, one of those loses four of five items in a crash, and one fix is left.](docs/images/replay.gif)
+Four fixes for one shop that has **one item left**. Guess which ones survive, then open an attack to see what happened.
 
-A rehearsal from start to decision, played from its own event log. It took 2 min 41 s, and the waiting is cut out.
+<details>
+<summary><b>🏃 Plain rush</b></summary>
+<br>
 
-| | Planned tests | Tests it searched for | Hidden tests | Result |
-| --- | --- | --- | --- | --- |
-| No fix | 2 of 7 | 2 of 4 | 0 of 5 | the bug |
-| A. Take stock, then pay | **7 of 7** | **2 of 4** | not reached | broke on a crash during payment |
-| B. Hold, then confirm | 7 of 7 | 4 of 4 | 5 of 5 | **recommended** |
-| C. One till | 6 of 7 | 3 of 4 | not reached | broke with two server processes |
+Fifteen people ask for the last item at the same moment.
 
-A test counts only when it passed three times out of three. Fix A did everything the plan asked. Then the judge tried a case the plan had left out, and four of five items were gone, neither sold nor in stock.
+| | Fix | Passed | In the first trial |
+| --- | --- | --- | --- |
+| 💥 | No fix | 0 of 3 | sold 15 of 1, 15 paid |
+| 🟢 | Take stock, then pay | 3 of 3 | sold 1 of 1, 1 paid |
+| 🟢 | Hold, then confirm | 3 of 3 | sold 1 of 1, 1 paid |
+| 🟢 | One till | 3 of 3 | sold 1 of 1, 1 paid |
+| 🟢 | Pay, then refund the losers | 3 of 3 | sold 1 of 1, 1 paid |
 
-![The branching view of the same run. One saved copy, eleven forks, and a line for each fix that stops at the test that broke it.](docs/images/result.png)
+Measure it again yourself:
 
-## Try to break it
+```
+uv run python -m lastfix.grid replay 15-buyers-one-each control
+```
 
-![The page Try to break it. With a crash during a payment, three of four fixes survive.](docs/images/break-it.png)
+</details>
 
-Pick the number of buyers, a double click, a crash, a second server process, and see who is left. Every answer was measured ahead of time by the real judge, 900 trials in all, so nothing runs when you click. Each one opens its patch, its trials and the command that repeats it:
+<details>
+<summary><b>⚡ Crash it</b></summary>
+<br>
+
+The shop is killed while a payment is open, and started again.
+
+| | Fix | Passed | In the first trial |
+| --- | --- | --- | --- |
+| 💥 | No fix | 0 of 3 | sold 15 of 1, 15 paid |
+| 💥 | Take stock, then pay | 0 of 3 | sold 0 of 1, 0 paid, **1 vanished** |
+| 🟢 | Hold, then confirm | 3 of 3 | sold 1 of 1, 1 paid |
+| 🟢 | One till | 3 of 3 | sold 1 of 1, 1 paid |
+| 🟢 | Pay, then refund the losers | 3 of 3 | sold 1 of 1, 1 paid |
+
+Measure it again yourself:
 
 ```
 uv run python -m lastfix.grid replay 15-buyers-one-each-crash take-then-pay
 ```
 
-Of 60 combinations, "Hold, then confirm" survives 60. "Take stock, then pay" survives 36, "One till" 35, "Pay, then refund the losers" 24, and the unfixed shop 8.
+</details>
+
+<details>
+<summary><b>🔓 Break the lock</b></summary>
+<br>
+
+A second server process joins. A lock in memory only works inside one of them.
+
+| | Fix | Passed | In the first trial |
+| --- | --- | --- | --- |
+| 💥 | No fix | 0 of 3 | sold 15 of 1, 15 paid |
+| 🟢 | Take stock, then pay | 3 of 3 | sold 1 of 1, 1 paid |
+| 🟢 | Hold, then confirm | 3 of 3 | sold 1 of 1, 1 paid |
+| 💥 | One till | 0 of 3 | sold 2 of 1, 2 paid |
+| 🟢 | Pay, then refund the losers | 3 of 3 | sold 1 of 1, 1 paid |
+
+Measure it again yourself:
+
+```
+uv run python -m lastfix.grid replay 15-buyers-one-each-two-processes one-till
+```
+
+</details>
+
+<details>
+<summary><b>💸 Break the refund</b></summary>
+<br>
+
+Every buyer double-clicks, so each request arrives twice at once.
+
+| | Fix | Passed | In the first trial |
+| --- | --- | --- | --- |
+| 💥 | No fix | 0 of 3 | sold 30 of 1, 15 paid |
+| 🟢 | Take stock, then pay | 3 of 3 | sold 1 of 1, 1 paid |
+| 🟢 | Hold, then confirm | 3 of 3 | sold 1 of 1, 1 paid |
+| 🟢 | One till | 3 of 3 | sold 1 of 1, 1 paid |
+| 💥 | Pay, then refund the losers | 0 of 3 | sold 1 of 1, 0 paid |
+
+Measure it again yourself:
+
+```
+uv run python -m lastfix.grid replay 15-buyers-one-each-sent-twice pay-then-refund
+```
+
+</details>
+
+<details>
+<summary><b>🌪️ All at once</b></summary>
+<br>
+
+Double clicks, a crash and two server processes together.
+
+| | Fix | Passed | In the first trial |
+| --- | --- | --- | --- |
+| 💥 | No fix | 0 of 3 | sold 14 of 1, 11 paid |
+| 💥 | Take stock, then pay | 0 of 3 | sold 0 of 1, 0 paid, **1 vanished** |
+| 🟢 | Hold, then confirm | 3 of 3 | sold 1 of 1, 1 paid |
+| 💥 | One till | 0 of 3 | sold 2 of 1, 2 paid |
+| 💥 | Pay, then refund the losers | 1 of 3 | sold 1 of 1, 1 paid |
+
+Measure it again yourself:
+
+```
+uv run python -m lastfix.grid replay 15-buyers-one-each-sent-twice-crash-two-processes hold-then-confirm
+```
+
+</details>
+
+<details>
+<summary><b>🏆 So who is left standing?</b></summary>
+<br>
+
+Of 60 combinations of attacks, 900 trials in all:
+
+| Fix | Survives |
+| --- | --- |
+| **Hold, then confirm** | **60 of 60** |
+| Take stock, then pay | 36 |
+| One till | 35 |
+| Pay, then refund the losers | 24 |
+| No fix | 8 |
+
+</details>
+
+These answers were measured ahead of time by the real judge. The [live page](https://last-fix-standing.netlify.app/#break) has all 60, and each one opens its patch and its trials:
+
+<a href="https://last-fix-standing.netlify.app/#break"><img src="docs/images/break-it.png" alt="The page Try to break it. With a crash during a payment, three of four fixes survive."></a>
 
 ## How a run works
 
-![Four steps. Save the computer. Fork it for each fix. Keep the patch. Try to break it.](docs/images/run.png)
+![Four steps. Save the computer. Copy it for each fix. Keep the patch. Try to break it.](docs/images/run.png)
+
+```mermaid
+flowchart LR
+    bug["🐞 Bug report<br/>from GitHub"] --> plan["📋 Plan"]
+    plan --> you{"You approve<br/>this exact plan"}
+    you -- yes --> save["💾 Saved computer"]
+    save --> a["Copy A<br/>agent writes a fix"]
+    save --> b["Copy B<br/>agent writes another"]
+    a -- patch only --> judge["⚖️ Judge<br/>on clean copies"]
+    b -- patch only --> judge
+    judge --> planned["Planned tests"] --> surprise["Surprise tests"] --> hidden["Hidden tests"]
+    hidden --> left["🏆 Last fix standing<br/>or no winner"]
+    surprise -. "what broke a fix<br/>comes back next time" .-> memory[("Past failures")]
+    memory -.-> plan
+```
 
 - **The judge did not write the code.** It reads the shop's database itself and keeps its own payment ledger. What the app says about itself is checked against both.
 - **It looks past the plan.** A fixed method picks cases the plan left out, without seeing the patches. What broke an earlier fix comes back as a test in later runs.
@@ -51,13 +186,34 @@ On Fly.io the saved computer is a Sprite with a checkpoint, and each fix gets it
 
 The shop is [LastDrop](demo/lastdrop), made for this, with one hoodie left and a real race in its checkout. No real customers, no real payments. The seven rules a fix has to keep are in the [experiment protocol](docs/EXPERIMENT_PROTOCOL.md).
 
+## One rehearsal, from start to decision
+
+| | Planned tests | Surprise tests | Hidden tests | Result |
+| --- | --- | --- | --- | --- |
+| No fix | 2 of 7 | 2 of 4 | 0 of 5 | the bug |
+| A. Take stock, then pay | **7 of 7** | **2 of 4** | not reached | 💥 broke on a crash during payment |
+| B. Hold, then confirm | 7 of 7 | 4 of 4 | 5 of 5 | 🏆 **recommended** |
+| C. One till | 6 of 7 | 3 of 4 | not reached | 💥 broke with two server processes |
+
+A test counts only when it passed three times out of three. Fix A did everything the plan asked. Then the judge tried a case the plan had left out, and four of five items were gone, neither sold nor in stock.
+
+<details>
+<summary><b>▶️ Watch the recording</b></summary>
+<br>
+
+![The recorded run plays back: the shop is saved once, three fixes branch off, two pass every planned test, one of those loses four of five items in a crash, and one fix is left.](docs/images/replay.gif)
+
+Played from its own event log. It took 2 min 41 s, and the waiting is cut out. It was filmed before the pages got their new look.
+
+</details>
+
 ## Run it
 
 You need Linux, Git, [uv](https://docs.astral.sh/uv/) and Node 22.12 or newer. A rehearsal needs no account, no key and no model.
 
 ```
-git clone https://github.com/ADITYADEV4145/lastfix-standing.git
-cd lastfix-standing
+git clone https://github.com/ADITYADEV4145/lastfixstanding.git
+cd lastfixstanding
 uv sync
 (cd apps/web && npm ci && npm run build)
 scripts/dev.sh
@@ -114,5 +270,7 @@ uv run ruff check . && uv run mypy && uv run pytest -q
 ```
 
 About 960 tests, up to a quarter of an hour on four cores. The pages have their own, in `apps/web`.
+
+Evidence recorded before this repository was made names commits of [its first home](https://github.com/ADITYADEV4145/lastfix-standing), where the bug report is too.
 
 MIT, see [LICENSE](LICENSE).

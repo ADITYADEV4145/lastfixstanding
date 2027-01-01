@@ -39,7 +39,7 @@ Without TITLE, end the second sentence after "in a fresh fork, and recommends on
 | Question | Answer |
 | --- | --- |
 | Which connector did you use? | `[only connectors with a sprites_gateway receipt]`. The one that reaches the model counts, if it was called. Never list one because its code exists |
-| Link to your code | `https://github.com/ADITYADEV4145/lastfix-standing` |
+| Link to your code | `https://github.com/ADITYADEV4145/lastfixstanding` |
 | Link to your demo | `[public address]`, tried in a private window first |
 | Link to your post | `[post address]` |
 | Anything else? | "The shop is made for this and its bug is planted. The hidden tests are in the public repository, but the agents do not get them. Claude Code wrote most of the project under my direction." Add the three-minute path from section 2 |
@@ -142,7 +142,7 @@ What it can't do yet: it knows this one shop, whose bug we planted. Surviving is
 Claude Code wrote most of it, under my direction.
 
 See the run and try to break the fixes: [public address]
-Code: https://github.com/ADITYADEV4145/lastfix-standing
+Code: https://github.com/ADITYADEV4145/lastfixstanding
 
 @flydotio
 ```
@@ -167,7 +167,7 @@ First screen only. It replaces everything above "Watch a run". Paste it after RU
 
 ---
 
-![Last Fix Standing. Rival fixes for one bug. A judge they never meet tries to break them all.](images/banner.png)
+![Last Fix Standing. Three fixes go in. One is left standing.](images/banner.png)
 
 **Your own agent that never trusts the fix you just merged.**
 
@@ -177,7 +177,7 @@ The tests are green, so you merge. Last Fix Standing keeps asking. It has a codi
 
 No account, nothing to install.
 
-![Three pictures. The bug: 15 buyers, 1 hoodie left, sold 15 of 1. A fix passes the test it was built for: sold 1 of 1. Then the shop crashes while somebody pays: lost 1 of 1, nobody paid.](images/story.png)
+![Three pictures. The bug: 15 buyers, 1 item left, sold 15 of 1. A fix passes the test it was built for: sold 1 of 1. Then the shop crashes while somebody pays: lost 1 of 1, nobody paid.](images/story.png)
 
 The second picture is where most of us would merge. The third is why this exists. Both are the same patch.
 
