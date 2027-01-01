@@ -111,6 +111,12 @@ Expect the baseline to fail, two patches and a decision. "Nobody won" is a real 
 
 Only after step 6. `docs/CONNECTORS.md` has the clicks. Put the settings in a file, run setup with `--settings FILE --yes`, then for example `on-hub connectors.smoke box`. Run the experiment once more, so that they take part in it.
 
+To judge finished patches again, for example after a change of the judge, without a model:
+
+```
+uv run python infrastructure/sprites_admin.py on-hub rejudge docs/runs/2027-01-01/atomic.patch docs/runs/2027-01-01/two-phase.patch --yes
+```
+
 ### 8. Show it (A or C, 2 min, then the owner)
 
 ```

@@ -1,0 +1,213 @@
+diff --git a/demo/lastdrop/app/main.py b/demo/lastdrop/app/main.py
+index 73ebe2e47089c0db58bbcd42da8c84c8b403c0f9..117f7fe2583e9ee2940115626f87531ed81af185 100644
+--- a/demo/lastdrop/app/main.py
++++ b/demo/lastdrop/app/main.py
+@@ -56,27 +56,72 @@ def read_order(order_id: str) -> JSONResponse:
+ @app.post("/purchase")
+ def purchase(body: Purchase) -> JSONResponse:
+     conn = store.connect()
++    # Use IMMEDIATE transaction to serialize access to the same item
++    conn.execute("BEGIN IMMEDIATE")
+     try:
+         item = store.get_item(conn, body.item_id)
+         if item is None:
+             return error(404, "unknown_item")
+ 
++        # Check for existing order with this request_id
+         existing = store.find_order_by_request(conn, body.request_id)
+         if existing is not None:
+-            return order_json(existing)
+-
+-        if item["stock"] < body.quantity:
+-            return error(409, "sold_out")
+-
++            if existing["status"] == "confirmed":
++                return order_json(existing, 200)
++            if existing["status"] == "reserved":
++                return order_json(existing, 201)
++            # Cancelled order from previous failed attempt - delete and retry
++            conn.execute("DELETE FROM orders WHERE request_id = ?", (body.request_id,))
++            # Fall through to create new provisional order
++
++        # Try to reserve stock and create provisional order
++        try:
++            order, is_new = store.reserve_stock_and_create_order(
++                conn, body.item_id, body.buyer_id, body.request_id, body.quantity
++            )
++        except ValueError as e:
++            if str(e) == "sold_out":
++                return error(409, "sold_out")
++            raise
++
++        if not is_new:
++            # Should not happen since we handled existing above, but handle gracefully
++            status_code = 200 if order["status"] == "confirmed" else 201
++            return order_json(order, status_code)
++
++        # New provisional order created, now call authoriser
++        amount_cents = item["price_cents"] * body.quantity
+         try:
+-            authoriser_client.authorise(body.request_id, item["price_cents"] * body.quantity)
++            authoriser_client.authorise(body.request_id, amount_cents)
+         except authoriser_client.Declined:
++            # Authoriser declined: cancel order, restore stock
++            store.cancel_order_and_restore_stock(conn, body.request_id, body.item_id, body.quantity)
++            conn.commit()
+             return error(402, "declined")
+         except authoriser_client.AuthoriserUnavailable:
++            # Authoriser unavailable: cancel order, restore stock
++            store.cancel_order_and_restore_stock(conn, body.request_id, body.item_id, body.quantity)
++            conn.commit()
+             return error(503, "authoriser_unavailable")
+ 
+-        order = store.add_order(conn, body.item_id, body.buyer_id, body.request_id, body.quantity)
+-        store.reduce_stock(conn, body.item_id, body.quantity)
++        # Authoriser approved: confirm order
++        order = store.confirm_order(conn, body.request_id)
++        conn.commit()
+         return order_json(order, 201)
++    except Exception:
++        conn.rollback()
++        raise
++    finally:
++        conn.close()
++
++
++# Run recovery on startup
++@app.on_event("startup")
++def startup_recovery() -> None:
++    conn = store.connect()
++    try:
++        conn.execute("BEGIN IMMEDIATE")
++        store.recover_reserved_orders(conn)
++        conn.commit()
+     finally:
+         conn.close()
+diff --git a/demo/lastdrop/app/store.py b/demo/lastdrop/app/store.py
+index 96099eb4c8e4e0d78903b11476a3ddf0dd3ad904..ca0f18b96fed41c2fd9c09691dab7d6807663adb 100644
+--- a/demo/lastdrop/app/store.py
++++ b/demo/lastdrop/app/store.py
+@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS orders (
+     order_id TEXT PRIMARY KEY,
+     item_id TEXT NOT NULL REFERENCES items(item_id),
+     buyer_id TEXT NOT NULL,
+-    request_id TEXT NOT NULL,
++    request_id TEXT NOT NULL UNIQUE,
+     quantity INTEGER NOT NULL,
+     status TEXT NOT NULL,
+     created_at TEXT NOT NULL
+@@ -57,3 +57,114 @@ def add_order(
+ def reduce_stock(conn: sqlite3.Connection, item_id: str, quantity: int) -> None:
+     with conn:
+         conn.execute("UPDATE items SET stock = stock - ? WHERE item_id = ?", (quantity, item_id))
++
++
++def reserve_stock_and_create_order(
++    conn: sqlite3.Connection, item_id: str, buyer_id: str, request_id: str, quantity: int
++) -> tuple[sqlite3.Row, bool]:
++    """
++    Atomically reserve stock and create a provisional order.
++    Returns (order_row, is_new) where is_new is True if order was created, False if existing.
++    Raises ValueError if not enough stock.
++    """
++    order_id = uuid4().hex
++    now = datetime.now(UTC).isoformat()
++    
++    # Try to insert provisional order
++    cursor = conn.execute(
++        "INSERT OR IGNORE INTO orders (order_id, item_id, buyer_id, request_id, quantity, status, created_at) "
++        "VALUES (?, ?, ?, ?, ?, 'reserved', ?)",
++        (order_id, item_id, buyer_id, request_id, quantity, now),
++    )
++    
++    if cursor.rowcount == 0:
++        # Order already exists, return it
++        existing = find_order_by_request(conn, request_id)
++        assert existing is not None
++        return existing, False
++    
++    # New provisional order created, now try to reserve stock
++    cursor = conn.execute(
++        "UPDATE items SET stock = stock - ? WHERE item_id = ? AND stock >= ?",
++        (quantity, item_id, quantity),
++    )
++    
++    if cursor.rowcount == 0:
++        # Not enough stock, delete provisional order
++        conn.execute("DELETE FROM orders WHERE request_id = ?", (request_id,))
++        raise ValueError("sold_out")
++    
++    # Return the new provisional order
++    order = get_order(conn, order_id)
++    assert order is not None
++    return order, True
++
++
++def confirm_order(conn: sqlite3.Connection, request_id: str) -> sqlite3.Row:
++    """Mark order as confirmed."""
++    conn.execute(
++        "UPDATE orders SET status = 'confirmed' WHERE request_id = ?",
++        (request_id,),
++    )
++    order = find_order_by_request(conn, request_id)
++    assert order is not None
++    return order
++
++
++def cancel_order_and_restore_stock(
++    conn: sqlite3.Connection, request_id: str, item_id: str, quantity: int
++) -> None:
++    """Mark order as cancelled and restore stock."""
++    conn.execute(
++        "UPDATE orders SET status = 'cancelled' WHERE request_id = ?",
++        (request_id,),
++    )
++    conn.execute(
++        "UPDATE items SET stock = stock + ? WHERE item_id = ?",
++        (quantity, item_id),
++    )
++
++
++def recover_reserved_orders(conn: sqlite3.Connection) -> None:
++    """
++    Recovery scan: find all 'reserved' orders, check with authoriser if they were captured,
++    and either confirm or cancel them. This should be called on startup.
++    """
++    from app import authoriser_client
++    
++    reserved_orders = conn.execute(
++        "SELECT o.request_id, o.item_id, o.quantity, i.price_cents "
++        "FROM orders o JOIN items i ON o.item_id = i.item_id "
++        "WHERE o.status = 'reserved'"
++    ).fetchall()
++    
++    for order in reserved_orders:
++        request_id = order["request_id"]
++        item_id = order["item_id"]
++        quantity = order["quantity"]
++        price_cents = order["price_cents"]
++        amount_cents = price_cents * quantity
++        
++        try:
++            # Check if authoriser captured charge for this request_id
++            # authorise is idempotent: returns existing charge_id if captured
++            authoriser_client.authorise(request_id, amount_cents)
++            # Charge captured (either before crash or just now): confirm order
++            conn.execute(
++                "UPDATE orders SET status = 'confirmed' WHERE request_id = ?",
++                (request_id,),
++            )
++        except authoriser_client.Declined:
++            # Authoriser explicitly declined: cancel order, restore stock
++            conn.execute(
++                "UPDATE orders SET status = 'cancelled' WHERE request_id = ?",
++                (request_id,),
++            )
++            conn.execute(
++                "UPDATE items SET stock = stock + ? WHERE item_id = ?",
++                (quantity, item_id),
++            )
++        except authoriser_client.AuthoriserUnavailable:
++            # Authoriser unavailable: leave as reserved, will be retried on next startup
++            # or when client retries
++            pass

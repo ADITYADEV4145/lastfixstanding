@@ -485,9 +485,10 @@ RUNNING, LOST = 99, 98
 async def on_hub(api: SpritesApi, args: Sequence[str], *, poll_s: float = 3) -> int:
     """Runs `python -m lastfix ARGS` on the hub, however long it takes, and shows its output."""
     first = args[0] if args else ""
-    module = {"calibrate": "lastfix.compose.calibrate"}.get(
-        first, f"lastfix.{first}" if first.startswith("connectors.") else "lastfix"
-    )
+    module = {
+        "calibrate": "lastfix.compose.calibrate",
+        "rejudge": "lastfix.compose.rejudge",
+    }.get(first, f"lastfix.{first}" if first.startswith("connectors.") else "lastfix")
     rest = args[1:] if module != "lastfix" else args
     log = f"/tmp/lastfix-{hashlib.sha256(os.urandom(16)).hexdigest()[:12]}.log"  # noqa: S108
     script = LOAD + 'exec .venv/bin/python -m "$@"'

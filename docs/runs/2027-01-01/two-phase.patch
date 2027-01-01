@@ -1,0 +1,241 @@
+diff --git a/demo/lastdrop/app/main.py b/demo/lastdrop/app/main.py
+index 73ebe2e47089c0db58bbcd42da8c84c8b403c0f9..c7de17d3edd1d3eac09045666ef149dcee2d94ad 100644
+--- a/demo/lastdrop/app/main.py
++++ b/demo/lastdrop/app/main.py
+@@ -61,22 +61,105 @@ def purchase(body: Purchase) -> JSONResponse:
+         if item is None:
+             return error(404, "unknown_item")
+ 
++        # Phase 1: Insert or find pending order
+         existing = store.find_order_by_request(conn, body.request_id)
+         if existing is not None:
+-            return order_json(existing)
+-
+-        if item["stock"] < body.quantity:
+-            return error(409, "sold_out")
+-
++            # Order exists, return based on status
++            if existing["status"] == "confirmed":
++                return order_json(existing, 200)
++            elif existing["status"] == "pending":
++                return order_json(existing, 201)
++            elif existing["status"] == "cancelled":
++                # Re-drive authorisation for cancelled order
++                order = store.reset_to_pending(conn, body.request_id)
++                if order is None:
++                    # Should not happen, but handle gracefully
++                    return error(500, "internal_error")
++            else:
++                return order_json(existing)
++
++        # No existing order, insert pending
++        order, is_new = store.insert_pending_order(
++            conn, body.item_id, body.buyer_id, body.request_id, body.quantity
++        )
++        if not is_new:
++            # Race: another request inserted the same request_id
++            if order["status"] == "confirmed":
++                return order_json(order, 200)
++            elif order["status"] == "pending":
++                return order_json(order, 201)
++            elif order["status"] == "cancelled":
++                order = store.reset_to_pending(conn, body.request_id)
++                if order is None:
++                    return error(500, "internal_error")
++            else:
++                return order_json(order)
++
++        # Phase 2: Call authoriser
++        amount_cents = item["price_cents"] * body.quantity
+         try:
+-            authoriser_client.authorise(body.request_id, item["price_cents"] * body.quantity)
++            charge_id = authoriser_client.authorise(body.request_id, amount_cents)
+         except authoriser_client.Declined:
++            store.cancel_order(conn, body.request_id)
+             return error(402, "declined")
+         except authoriser_client.AuthoriserUnavailable:
++            store.cancel_order(conn, body.request_id)
+             return error(503, "authoriser_unavailable")
+ 
+-        order = store.add_order(conn, body.item_id, body.buyer_id, body.request_id, body.quantity)
+-        store.reduce_stock(conn, body.item_id, body.quantity)
+-        return order_json(order, 201)
++        # Phase 3: Confirm order (decrement stock and update status)
++        confirmed = store.confirm_order(conn, body.request_id)
++        if confirmed is None:
++            # Stock insufficient, void the charge
++            try:
++                authoriser_client.void(charge_id)
++            except authoriser_client.AuthoriserUnavailable:
++                # Void failed, but order is already cancelled. Log and continue.
++                pass
++            return error(409, "sold_out")
++
++        return order_json(confirmed, 201)
+     finally:
+         conn.close()
++
++
++def recover_pending_orders() -> None:
++    """Recover pending orders by querying authoriser and finalising.
++    Called on startup.
++    """
++    conn = store.connect()
++    try:
++        pending = store.get_pending_orders(conn)
++        for order in pending:
++            request_id = order["request_id"]
++            item_id = order["item_id"]
++            quantity = order["quantity"]
++            item = store.get_item(conn, item_id)
++            if item is None:
++                # Item no longer exists, cancel order
++                store.cancel_order(conn, request_id)
++                continue
++
++            amount_cents = item["price_cents"] * quantity
++            try:
++                charge_id = authoriser_client.authorise(request_id, amount_cents)
++            except authoriser_client.Declined:
++                store.cancel_order(conn, request_id)
++                continue
++            except authoriser_client.AuthoriserUnavailable:
++                # Authoriser unavailable, leave as pending for next recovery
++                continue
++
++            confirmed = store.confirm_order(conn, request_id)
++            if confirmed is None:
++                # Stock insufficient, void the charge
++                try:
++                    authoriser_client.void(charge_id)
++                except authoriser_client.AuthoriserUnavailable:
++                    pass
++    finally:
++        conn.close()
++
++
++@app.on_event("startup")
++def startup_recovery() -> None:
++    recover_pending_orders()
+diff --git a/demo/lastdrop/app/store.py b/demo/lastdrop/app/store.py
+index 96099eb4c8e4e0d78903b11476a3ddf0dd3ad904..55809200647a237c23b777dac742ceb7d3674646 100644
+--- a/demo/lastdrop/app/store.py
++++ b/demo/lastdrop/app/store.py
+@@ -14,9 +14,9 @@ CREATE TABLE IF NOT EXISTS orders (
+     order_id TEXT PRIMARY KEY,
+     item_id TEXT NOT NULL REFERENCES items(item_id),
+     buyer_id TEXT NOT NULL,
+-    request_id TEXT NOT NULL,
++    request_id TEXT NOT NULL UNIQUE,
+     quantity INTEGER NOT NULL,
+-    status TEXT NOT NULL,
++    status TEXT NOT NULL CHECK (status IN ('pending', 'confirmed', 'cancelled')),
+     created_at TEXT NOT NULL
+ );
+ """
+@@ -40,18 +40,98 @@ def find_order_by_request(conn: sqlite3.Connection, request_id: str) -> sqlite3.
+     return conn.execute("SELECT * FROM orders WHERE request_id = ?", (request_id,)).fetchone()
+ 
+ 
+-def add_order(
++def insert_pending_order(
+     conn: sqlite3.Connection, item_id: str, buyer_id: str, request_id: str, quantity: int
+-) -> sqlite3.Row:
++) -> tuple[sqlite3.Row, bool]:
++    """Insert a pending order. Returns (order, is_new).
++    If request_id already exists, returns existing order and False.
++    """
+     order_id = uuid4().hex
++    created_at = datetime.now(UTC).isoformat()
+     with conn:
++        conn.execute("BEGIN IMMEDIATE")
++        try:
++            conn.execute(
++                """
++                INSERT INTO orders (order_id, item_id, buyer_id, request_id, quantity, status, created_at)
++                VALUES (?, ?, ?, ?, ?, 'pending', ?)
++                ON CONFLICT(request_id) DO NOTHING
++                """,
++                (order_id, item_id, buyer_id, request_id, quantity, created_at),
++            )
++            is_new = conn.execute("SELECT changes()").fetchone()[0] == 1
++        finally:
++            conn.commit()
++    order = find_order_by_request(conn, request_id)
++    assert order is not None
++    return order, is_new
++
++
++def reset_to_pending(conn: sqlite3.Connection, request_id: str) -> sqlite3.Row | None:
++    """Reset a cancelled order to pending for re-drive."""
++    with conn:
++        conn.execute("BEGIN IMMEDIATE")
+         conn.execute(
+-            "INSERT INTO orders VALUES (?, ?, ?, ?, ?, 'confirmed', ?)",
+-            (order_id, item_id, buyer_id, request_id, quantity, datetime.now(UTC).isoformat()),
++            "UPDATE orders SET status = 'pending' WHERE request_id = ? AND status = 'cancelled'",
++            (request_id,),
+         )
+-    order = get_order(conn, order_id)
+-    assert order is not None
+-    return order
++        conn.commit()
++    return find_order_by_request(conn, request_id)
++
++
++def confirm_order(conn: sqlite3.Connection, request_id: str) -> sqlite3.Row | None:
++    """Confirm a pending order by decrementing stock and updating status.
++    Returns the confirmed order, or None if stock was insufficient.
++    """
++    with conn:
++        conn.execute("BEGIN IMMEDIATE")
++        try:
++            # Get the order first
++            order = find_order_by_request(conn, request_id)
++            if order is None or order["status"] != "pending":
++                return None
++
++            # Try to decrement stock
++            cur = conn.execute(
++                "UPDATE items SET stock = stock - ? WHERE item_id = ? AND stock >= ?",
++                (order["quantity"], order["item_id"], order["quantity"]),
++            )
++            if cur.rowcount == 0:
++                # Not enough stock, cancel the order
++                conn.execute(
++                    "UPDATE orders SET status = 'cancelled' WHERE request_id = ?",
++                    (request_id,),
++                )
++                conn.commit()
++                return None
++
++            # Stock decremented, confirm the order
++            conn.execute(
++                "UPDATE orders SET status = 'confirmed' WHERE request_id = ?",
++                (request_id,),
++            )
++            conn.commit()
++        except Exception:
++            conn.rollback()
++            raise
++    return find_order_by_request(conn, request_id)
++
++
++def cancel_order(conn: sqlite3.Connection, request_id: str) -> sqlite3.Row | None:
++    """Cancel a pending order."""
++    with conn:
++        conn.execute("BEGIN IMMEDIATE")
++        conn.execute(
++            "UPDATE orders SET status = 'cancelled' WHERE request_id = ? AND status = 'pending'",
++            (request_id,),
++        )
++        conn.commit()
++    return find_order_by_request(conn, request_id)
++
++
++def get_pending_orders(conn: sqlite3.Connection) -> list[sqlite3.Row]:
++    """Get all pending orders for recovery."""
++    return conn.execute("SELECT * FROM orders WHERE status = 'pending'").fetchall()
+ 
+ 
+ def reduce_stock(conn: sqlite3.Connection, item_id: str, quantity: int) -> None:

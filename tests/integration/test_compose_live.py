@@ -19,6 +19,7 @@ from lastfix.compose.calibrate import calibrate, describe, project
 from lastfix.compose.live import Live, Stop
 from lastfix.compose.minds import Minds
 from lastfix.compose.probe import Rig, head_commit
+from lastfix.compose.rejudge import rejudge, table
 from lastfix.connectors.gateway import ConnectorFinder
 from lastfix.lifecycle import RuntimeSettings, sprites_evaluator
 from lastfix.lifecycle.assembly import INSTALL_VARIABLES
@@ -261,6 +262,23 @@ async def test_the_calibration_measures_the_shop_and_projects_a_run(
     assert "projected" in text and "model's cost is not in this" in text
     broken = {**receipt, "usable": False}
     assert "nothing is projected" in describe(broken)
+
+
+async def test_finished_patches_can_be_judged_again_without_a_model(
+    fake: FakeSprites, rig: Rig
+) -> None:
+    """The two patches that an agent wrote on Fly.io on January 1, 2027."""
+    folder = ROOT / "docs" / "runs" / "2027-01-01"
+    patches = {name: (folder / f"{name}.patch").read_bytes() for name in ("atomic", "two-phase")}
+    receipt = await rejudge(rig, head_commit(), patches, 1)
+    assert fake.sprites == {}
+    assert receipt["infrastructure_errors"] == [] and receipt["model_used"] is None
+    passed = {
+        name: sum(case["passed"][name] for case in receipt["cases"]) for name in receipt["verdicts"]
+    }
+    assert passed["atomic"] == len(receipt["cases"]), table(receipt)
+    assert passed["two-phase"] < passed["atomic"]
+    assert "| atomic |" in table(receipt)
 
 
 def test_a_slower_service_makes_a_longer_and_dearer_run() -> None:
