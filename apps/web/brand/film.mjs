@@ -23,9 +23,12 @@ await new Promise((done) => server.once("listening", done));
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ["--no-sandbox"] });
 const home = `http://127.0.0.1:${server.address().port}/`;
-const still = await browser.newPage({ viewport: { width: 1200, height: 900 }, deviceScaleFactor: 1.5 });
+const still = await browser.newPage({ viewport: { width: 1380, height: 1300 }, reducedMotion: "reduce" });
 await still.goto(home);
 await still.evaluate(() => document.fonts.ready);
+await still.locator("#break").scrollIntoViewIfNeeded();
+await still.waitForTimeout(1500);
+await still.addStyleTag({ content: "#break { padding-block: 32px }" });
 await still.locator("#break").screenshot({ path: file("../../../docs/images/break-it.png") });
 await still.close();
 
