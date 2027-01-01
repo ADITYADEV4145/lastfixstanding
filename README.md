@@ -123,11 +123,11 @@ Double clicks, a crash and two server processes together.
 
 | | Fix | Passed | In the first trial |
 | --- | --- | --- | --- |
-| 💥 | No fix | 0 of 3 | sold 14 of 1, 11 paid |
+| 💥 | No fix | 0 of 3 | sold 26 of 1, 14 paid |
 | 💥 | Take stock, then pay | 0 of 3 | sold 0 of 1, 0 paid, **1 vanished** |
 | 🟢 | Hold, then confirm | 3 of 3 | sold 1 of 1, 1 paid |
 | 💥 | One till | 0 of 3 | sold 2 of 1, 2 paid |
-| 💥 | Pay, then refund the losers | 1 of 3 | sold 1 of 1, 1 paid |
+| 💥 | Pay, then refund the losers | 0 of 3 | sold 1 of 1, 0 paid |
 
 Measure it again yourself:
 

@@ -208,6 +208,17 @@ async def test_the_code_arrives_once_for_each_commit(
     assert len(fake.requests) == 1
 
 
+async def test_a_file_above_the_limit_arrives_whole_in_parts(
+    fake: FakeSprites, hub: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await admin_setup(fake)
+    monkeypatch.setattr(sprites_admin, "MAX_UPLOAD", 4)
+    api, data = fake.lifecycle().api, bytes(range(10))
+    await sprites_admin._send(api, f"{sprites_admin.HOME}/big", data, "a file")
+    assert (hub / "big").read_bytes() == data
+    assert not (hub / "big.part000").exists()
+
+
 async def test_a_secret_never_travels_in_a_command(
     fake: FakeSprites, hub: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

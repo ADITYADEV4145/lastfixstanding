@@ -449,9 +449,17 @@ async def _secret(api: SpritesApi, path: str, text: str) -> None:
 
 
 async def _send(api: SpritesApi, path: str, data: bytes, what: str) -> None:
-    if len(data) > MAX_UPLOAD:
-        raise SystemExit(f"{what} is larger than the 16 MiB that one upload may hold")
-    await api.write_file(HUB, path, data)
+    """One upload may hold 16 MiB, so a longer file goes in parts that are joined there."""
+    if len(data) <= MAX_UPLOAD:
+        await api.write_file(HUB, path, data)
+        return
+    parts = [data[at : at + MAX_UPLOAD] for at in range(0, len(data), MAX_UPLOAD)]
+    names = [f"{path}.part{number:03}" for number in range(len(parts))]
+    for number, (name, part) in enumerate(zip(names, parts, strict=True), 1):
+        progress(f"    {what}, part {number} of {len(parts)}")
+        await api.write_file(HUB, name, part)
+    await _run(api, ["sh", "-c", 'to=$1; shift; cat -- "$@" >"$to"', "sh", path, *names])
+    await _run(api, ["rm", "-f", "--", *names])
 
 
 async def _reads(api: SpritesApi, path: str) -> str | None:
