@@ -1,6 +1,6 @@
 ![Last Fix Standing. Rival fixes for one bug. A judge they never meet tries to break them all.](docs/images/banner.png)
 
-You give it a bug. Coding agents each write a different fix, in their own copy of the same computer. Then a separate judge puts every fix through the same trouble, including trouble nobody planned for, and only what survives is recommended.
+A personal agent that lives on a Fly.io Sprite. You give it a bug. Coding agents each write a different fix, in their own copy of the same computer. Then a separate judge puts every fix through the same trouble, including trouble nobody planned for, and only what survives is recommended.
 
 ![Three pictures. The bug: 15 buyers, 1 hoodie left, sold 15 of 1. A fix passes the test it was built for: sold 1 of 1. Then the shop crashes while somebody pays: lost 1 of 1, nobody paid.](docs/images/story.png)
 

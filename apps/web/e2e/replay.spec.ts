@@ -34,6 +34,10 @@ for (const [name, width, height, sample, expected] of [
     for (;;) {
       kinds.push(await scene(page).getAttribute("data-scene"));
       await page.waitForTimeout(900);
+      // Text that is still fading in has less contrast than it ends up with.
+      await page.waitForFunction(() =>
+        document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity),
+      );
       await page.screenshot({ path: `e2e/shots/replay-${sample}-${kinds.length}-${kinds.at(-1)}-${name}.png` });
       const box = await scene(page).boundingBox();
       expect(box?.height, String(kinds.at(-1))).toBeLessThanOrEqual(name === "desktop" ? 312 : 496);

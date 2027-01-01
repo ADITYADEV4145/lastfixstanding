@@ -26,13 +26,13 @@ Needs TITLE. Until then:
 
 **A**, needs RUN, PATCH and TITLE:
 
-> Last Fix Standing is your own agent that never trusts the fix you just merged. From a Fly.io Sprite it has a coding agent write rival fixes for one bug, tries to break each in a fresh fork, and names a champion that must defend its title whenever you send a challenger. It knows one demo shop so far, and it never merges anything for you.
+> Last Fix Standing is a personal agent that never trusts the fix you just merged. From a Fly.io Sprite it has a coding agent write rival fixes for one bug, tries to break each in a fresh fork, and names a champion that must defend its title whenever you send a challenger. It knows one demo shop so far, and it never merges anything for you.
 
 Without TITLE, end the second sentence after "in a fresh fork, and recommends only what survives."
 
 **B**, true today:
 
-> Last Fix Standing is meant to be your own agent that never trusts a fix because its tests are green. Today it is a working rehearsal: it takes fixes prepared in advance for one demo shop, tries to break them all, and recommends only what survives. Its hub runs on a Fly.io Sprite and reads the bug report through the GitHub connector, but no complete experiment has finished there yet.
+> Last Fix Standing is meant to be a personal agent that never trusts a fix because its tests are green. Today it is a working rehearsal: it takes fixes prepared in advance for one demo shop, tries to break them all, and recommends only what survives. Its hub runs on a Fly.io Sprite and reads the bug report through the GitHub connector, but no complete experiment has finished there yet.
 
 ### The other answers on the form
 

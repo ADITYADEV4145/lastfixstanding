@@ -9,7 +9,7 @@ import { type Lane, lanesOf } from "@/lib/lanes";
 import { brokenBy, headlineCase } from "@/lib/outcomes";
 import { isRehearsal, writerOf } from "@/lib/provenance";
 import { patchHref, recordHref } from "@/lib/tabs";
-import { NAME, TAGLINE } from "@/lib/brand";
+import { NAME, SOURCE, TAGLINE } from "@/lib/brand";
 import { caseName, describeScenario, modeWords, scenarioFacts, spell } from "@/lib/words";
 import { BreakItSection } from "./break-it";
 import { DecisionBlock } from "./record/comparison";
@@ -249,15 +249,41 @@ export function Story({ report, children }: { report: DemoReport; children?: Rea
   );
 }
 
+const steps: [string, string][] = [
+  ["Read the bug", "It reads one GitHub issue and plans rival fixes. Nothing runs until the owner approves the exact plan."],
+  ["Fork the shop", "It saves one computer with the broken shop on it, then forks that computer once for each fix."],
+  ["Write the fixes", "A coding agent writes each fix in its own fork. It never gets the evaluator or its tests."],
+  ["Try to break them", "A separate evaluator sends every fix the same rush, then tries cases the plan left out."],
+];
+
 function Welcome() {
   return (
-    <div className="page pt-10 pb-10 lg:pt-16">
+    <div className="page pt-10 pb-16 lg:pt-16">
       <h1 className="hero figure">{TAGLINE}</h1>
       <p className="mt-6 max-w-[60ch] text-lead">
         {NAME} takes one bug, forks one saved computer for every possible fix, and has a coding
         agent write each fix in its own fork. Then a separate evaluator runs the same tests on all
         of them.
       </p>
+      <p className="mt-8 flex flex-wrap gap-3">
+        <a href="#break" className="button button-main">
+          Try to break a fix
+        </a>
+        <a href={SOURCE} className="button">
+          Read the source code
+        </a>
+      </p>
+      <ol className="mt-14 grid grid-cols-1 gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
+        {steps.map(([name, text], i) => (
+          <li key={name} className="border-t border-edge pt-4">
+            <p className="figure text-head-s">
+              <span className="mr-3 text-dim">{i + 1}</span>
+              {name}
+            </p>
+            <p className="mt-2 max-w-[44ch] text-dim">{text}</p>
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }
@@ -297,7 +323,6 @@ export function Home() {
       </div>
       <div className="pb-24">
         <BreakItSection />
-        <TitleTeaser />
       </div>
     </>
   );

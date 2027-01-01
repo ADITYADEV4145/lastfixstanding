@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { SampleBanner } from "#transport";
+import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 import { NAME, TAGLINE } from "@/lib/brand";
 import "./globals.css";
@@ -49,6 +50,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <main id="main" tabIndex={-1} className="outline-none">
           {children}
         </main>
+        <Footer />
       </body>
     </html>
   );

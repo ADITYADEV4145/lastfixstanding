@@ -18,13 +18,14 @@ export function Labelled({
   );
 }
 
+/** Fits the three Sprites of the Fly.io Free plan, the hub included, and a slow free model. */
 export const startingBudget: Budget = {
   max_candidates: 2,
   max_refinement_rounds: 0,
-  max_live_sandboxes: 3,
+  max_live_sandboxes: 2,
   max_concurrent_workers: 2,
-  per_worker_seconds: 300,
-  wall_clock_seconds: 900,
+  per_worker_seconds: 580,
+  wall_clock_seconds: 2400,
   max_model_usd: 0,
 };
 

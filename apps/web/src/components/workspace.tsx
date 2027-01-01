@@ -33,28 +33,47 @@ const modeNow = {
   fake: "This server is a test double. Nothing it starts is real.",
 };
 
+const Connection = ({ item }: { item: Capabilities["items"][number] }) => (
+  <li className="flex gap-3 border-t border-rule py-3">
+    <span className="mt-1">
+      <VerdictGlyph verdict={connectionGlyph[item.state]} />
+    </span>
+    <div className="min-w-0">
+      <p>
+        <strong>{capabilityWords[item.name].name}</strong>, {connectionWords[item.state].toLowerCase()}
+      </p>
+      <p className="text-note text-dim">{capabilityWords[item.name].purpose}</p>
+      {item.detail && <p className="text-note text-dim">{item.detail}</p>}
+    </div>
+  </li>
+);
+
+/** An experiment runs without these, so leaving one out is not a problem to show first. */
+const optional = new Set<string>(["box", "pinecone", "deepgram", "workos"]);
+
 function Connections({ capabilities }: { capabilities: Capabilities }) {
+  const unused = capabilities.items.filter((i) => i.state === "not_configured" && optional.has(i.name));
+  const used = capabilities.items.filter((i) => !unused.includes(i));
   return (
     <section aria-labelledby="connections">
       <Heading id="connections" note={modeNow[capabilities.mode]}>
         Connections
       </Heading>
       <ul className="border-b border-rule">
-        {capabilities.items.map((item) => (
-          <li key={item.name} className="flex gap-3 border-t border-rule py-3">
-            <span className="mt-1">
-              <VerdictGlyph verdict={connectionGlyph[item.state]} />
-            </span>
-            <div className="min-w-0">
-              <p>
-                <strong>{capabilityWords[item.name].name}</strong>, {connectionWords[item.state].toLowerCase()}
-              </p>
-              <p className="text-note text-dim">{capabilityWords[item.name].purpose}</p>
-              {item.detail && <p className="text-note text-dim">{item.detail}</p>}
-            </div>
-          </li>
+        {used.map((item) => (
+          <Connection key={item.name} item={item} />
         ))}
       </ul>
+      {unused.length > 0 && (
+        <details>
+          <summary className="flex min-h-12 items-center text-dim">Optional, not in use: {unused.length}</summary>
+          <ul>
+            {unused.map((item) => (
+              <Connection key={item.name} item={item} />
+            ))}
+          </ul>
+        </details>
+      )}
     </section>
   );
 }

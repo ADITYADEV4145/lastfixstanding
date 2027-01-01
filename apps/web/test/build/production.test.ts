@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
 import { samples, SENTINEL } from "../../fixtures/build";
 import { challenges, INVITE, titles } from "../../fixtures/title";
+import { SOURCE } from "../../src/lib/brand";
 
 const out = fileURLToPath(new URL("../../out", import.meta.url));
 const files: { path: string; body: string }[] = [];
@@ -50,8 +51,10 @@ describe("the production build", () => {
   });
 
   it("loads nothing from another host", () => {
+    // A link that the visitor has to press loads nothing by itself. The one to the source code is the only one.
+    const source = new RegExp(`<a href="${SOURCE}"`, "g");
     const outside = files.flatMap((f) =>
-      [...f.body.matchAll(/(?:src|href)="(https?:)?\/\/[^"]+"|url\(["']?(?:https?:)?\/\/[^)]+\)/g)].map(
+      [...f.body.replace(source, "<a").matchAll(/(?:src|href)="(https?:)?\/\/[^"]+"|url\(["']?(?:https?:)?\/\/[^)]+\)/g)].map(
         (m) => `${f.path}: ${m[0]}`,
       ),
     );
