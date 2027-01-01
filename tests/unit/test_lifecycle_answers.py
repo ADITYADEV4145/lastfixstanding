@@ -11,6 +11,7 @@ from lastfix.evaluation.cases import fixed_cases
 from lastfix.evaluation.errors import ForeignAnswerError
 from lastfix.evaluation.replay import DISCONNECTED, Replayer
 from lastfix.evaluation.workload import HarnessTiming, build_trace
+from lastfix.lifecycle.network import Pace
 from lastfix.lifecycle.runtime import SIGNATURE, SpritesRuntime
 
 from tests.unit.test_eval_support import evaluator
@@ -27,8 +28,9 @@ def replayer(headers: dict[str, str]) -> tuple[Replayer, list[httpx.Request]]:
 
     runtime = SpritesRuntime.__new__(SpritesRuntime)
     runtime.base_url, runtime._signature = "http://shop", "ours"
-    runtime._owner = SimpleNamespace(  # type: ignore[assignment]
-        http=lambda base: httpx.AsyncClient(base_url=base, transport=httpx.MockTransport(answer))
+    runtime._owner = SimpleNamespace(
+        pace=Pace(),  # type: ignore[assignment]
+        http=lambda base: httpx.AsyncClient(base_url=base, transport=httpx.MockTransport(answer)),
     )
     case = next(c for c in fixed_cases() if c.case_id == "flash-sale")
     trace = build_trace(case, 1, HarnessTiming())
