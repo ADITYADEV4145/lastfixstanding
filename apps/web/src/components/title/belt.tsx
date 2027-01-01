@@ -3,7 +3,7 @@ import type { Champion } from "@/api/types";
 import { formatMoment, plural, shortHash } from "@/lib/format";
 import { nameOf } from "@/lib/title";
 import { modeWords } from "@/lib/words";
-import { Mark } from "../glyphs";
+import { Figure } from "../hero/art";
 import { Code } from "../states";
 import { RehearsalWord } from "./rehearsal";
 
@@ -18,7 +18,7 @@ function Plates({ from, count, side }: { from: number; count: number; side: "lef
       {Array.from({ length: count }, (_, i) => (
         <li
           key={i}
-          className="figure flex h-20 w-12 items-center justify-center border-2 border-paper bg-ink text-head-s"
+          className="figure flex h-20 w-12 items-center justify-center rounded-sm border-2 border-paper bg-white text-head-s"
         >
           {from + i * 2}
         </li>
@@ -40,9 +40,9 @@ export function Belt({ champion, evidence }: { champion: Champion | null; eviden
           <div aria-hidden="true" className="contents">
             <Plates side="left" from={1} count={Math.ceil(plates / 2)} />
           </div>
-          <div className="mx-auto w-full max-w-2xl border-2 border-paper bg-ink p-1.5">
-            <div className="flex flex-col items-center border border-edge px-4 py-8 text-center sm:px-10">
-              <Mark size={48} />
+          <div className="mx-auto w-full max-w-2xl rounded-[1.6rem] border-2 border-paper bg-white p-1.5">
+            <div className="flex flex-col items-center rounded-[1.2rem] border border-sun px-4 py-8 text-center sm:px-10">
+              <Figure pose={champion ? "win" : "calm"} className="size-36" />
               {champion ? (
                 <>
                   <p className="mt-4 text-dim">Reigning champion</p>

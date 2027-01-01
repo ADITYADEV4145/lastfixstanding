@@ -6,7 +6,7 @@ import { modeWords } from "@/lib/words";
 /** The one strip under the header, on public pages and on the owner's. */
 export function Bar({ label, children, below }: { label: string; children: React.ReactNode; below?: React.ReactNode }) {
   return (
-    <aside aria-label={label} className="sticky top-0 z-40 border-b border-edge bg-raise text-note">
+    <aside aria-label={label} className="sticky top-0 z-40 mt-4 border-y border-rule bg-raise text-note">
       <div className="page flex min-h-9 flex-wrap items-center gap-x-5 py-1 lg:py-0">{children}</div>
       {below}
     </aside>

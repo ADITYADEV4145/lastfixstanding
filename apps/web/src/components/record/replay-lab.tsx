@@ -281,7 +281,7 @@ export function ReplayLab({
                     {trials.map((n) => (
                       <label
                         key={n}
-                        className="flex size-11 cursor-pointer items-center justify-center border border-edge not-first:border-l-0 has-checked:bg-paper has-checked:font-bold has-checked:text-ink has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-paper"
+                        className="flex size-11 cursor-pointer items-center justify-center border border-edge bg-white first:rounded-l-[0.7rem] last:rounded-r-[0.7rem] not-first:border-l-0 has-checked:bg-paper has-checked:font-bold has-checked:text-ink has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-paper"
                       >
                         <input
                           type="radio"

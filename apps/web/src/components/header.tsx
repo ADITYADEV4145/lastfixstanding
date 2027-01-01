@@ -15,19 +15,19 @@ const links: { href: string; label: string; short?: string; match: string[]; wid
 export function Header() {
   const path = usePathname();
   return (
-    <header className="border-b border-rule">
-      <div className="page flex h-14 items-center gap-4 sm:gap-8">
-        <Link href="/" className="figure flex items-center gap-2 whitespace-nowrap text-lead sm:text-head-s">
-          <Mark />
-          <span className="max-[22rem]:sr-only">{NAME}</span>
+    <header className="page relative z-50 pt-4">
+      <div className="card flex h-14 items-center gap-3 px-3 sm:gap-8 sm:px-5">
+        <Link href="/" className="flex items-center gap-2 font-bold whitespace-nowrap sm:text-lead">
+          <Mark size={38} />
+          <span className="max-[25rem]:sr-only">{NAME}</span>
         </Link>
-        <nav aria-label="Main" className="ml-auto flex gap-3 sm:gap-6">
+        <nav aria-label="Main" className="ml-auto flex sm:gap-2">
           {links.map(({ href, label, short, match, wide }) => (
             <Link
               key={href}
               href={href}
               aria-current={match.includes(path) ? "page" : undefined}
-              className={`-mb-px h-14 ${wide ? "hidden sm:flex" : "flex"} items-center border-b-2 border-transparent text-dim hover:text-paper aria-[current]:border-paper aria-[current]:text-paper`}
+              className={`h-10 ${wide ? "hidden sm:flex" : "flex"} items-center rounded-sm px-1.5 text-dim hover:text-paper aria-[current]:font-semibold aria-[current]:text-blue sm:px-2.5`}
             >
               {short ? (
                 <>

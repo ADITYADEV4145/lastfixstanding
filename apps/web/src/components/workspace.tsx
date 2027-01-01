@@ -16,6 +16,7 @@ import { Challenges } from "./challenges";
 import { VerdictGlyph } from "./glyphs";
 import { Labelled, Limits, startingBudget } from "./limits";
 import { SketchOf } from "./lines/sketch";
+import { Overview } from "./overview";
 import { titleOf } from "./record/record";
 import { Heading, Loading, Nothing, Problem } from "./states";
 
@@ -360,6 +361,12 @@ export function Workspace() {
   const [known, setKnown] = useState<Project[]>([]);
   if (projects.data && projects.data !== known) setKnown(projects.data);
   return (
+    <>
+    {experiments.data && experiments.data.length > 0 && (
+      <div className="mb-14">
+        <Overview experiments={experiments.data} />
+      </div>
+    )}
     <div className="grid grid-cols-1 gap-x-14 gap-y-16 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="min-w-0 space-y-16">
         <section aria-labelledby="experiments">
@@ -391,6 +398,7 @@ export function Workspace() {
         {capabilities.data && <Connections capabilities={capabilities.data} />}
       </div>
     </div>
+    </>
   );
 }
 

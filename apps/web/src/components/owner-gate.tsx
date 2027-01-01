@@ -6,8 +6,8 @@ import { type FormEvent, useState } from "react";
 import { api, type ApiError, toApiError } from "@/api/client";
 import { useLoad } from "@/hooks/use-load";
 import { NAME } from "@/lib/brand";
+import { Dock } from "./dock";
 import { VerdictGlyph } from "./glyphs";
-import { Bar } from "./run-bar";
 import { Loading, Problem } from "./states";
 
 function SignIn({ onDone }: { onDone: () => void }) {
@@ -79,30 +79,11 @@ export function OwnerGate({ children }: { children: React.ReactNode }) {
   if (path === "/experiment") return children;
   return (
     <>
-      <Bar label="Workspace">
-        <nav aria-label="Workspace" className="flex gap-6">
-          {[
-            { href: "/workspace", label: "Experiments" },
-            { href: "/memory", label: "Failure memory" },
-          ].map(({ href, label }) => (
-            <Link
-              key={href}
-              href={href}
-              aria-current={path === href ? "page" : undefined}
-              className="flex min-h-11 items-center text-dim hover:text-paper aria-[current]:font-bold aria-[current]:text-paper"
-            >
-              {label}
-            </Link>
-          ))}
-        </nav>
-        <button type="button" className="link ml-auto min-h-11" onClick={leave}>
-          Sign out
-        </button>
-      </Bar>
-      <div className="page pt-10 pb-20">
+      <div className="page pt-10 pb-32">
         {error && <Problem error={error} />}
         {children}
       </div>
+      <Dock onLeave={leave} />
     </>
   );
 }

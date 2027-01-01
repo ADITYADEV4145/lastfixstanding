@@ -65,7 +65,7 @@ function Pick<T>({
         {options.map((option) => (
           <label
             key={option.label}
-            className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center border border-edge px-3 text-center leading-5 not-first:border-l-0 hover:bg-raise has-checked:bg-paper has-checked:text-ink has-disabled:cursor-not-allowed has-disabled:bg-transparent has-disabled:text-dim has-disabled:line-through has-focus-visible:z-10 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-paper"
+            className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center border border-edge bg-white px-3 text-center leading-5 first:rounded-l-[0.7rem] last:rounded-r-[0.7rem] not-first:border-l-0 hover:bg-raise has-checked:bg-paper has-checked:text-ink has-disabled:cursor-not-allowed has-disabled:bg-transparent has-disabled:text-dim has-disabled:line-through has-focus-visible:z-10 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-paper"
           >
             <input
               type="radio"

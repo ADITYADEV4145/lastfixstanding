@@ -164,15 +164,16 @@ for (const sample of ["single", "win", "three", "mixed", "inconclusive"])
       expect(tight).toBe(0);
     });
 
-test("the page does not show its slogan before the result", async ({ page }) => {
+test("the headline is there from the start and the result comes under it", async ({ page }) => {
   await page.goto(`${base}/?sample=win`, { waitUntil: "commit" });
   const seen: string[] = [];
   for (let i = 0; i < 12; i += 1) {
     seen.push((await page.locator("h1").allTextContents()).join());
     await page.waitForTimeout(60);
   }
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("It sold 20.");
-  expect(seen.join()).not.toContain(TAGLINE);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(TAGLINE);
+  expect(new Set(seen.filter(Boolean)).size, "the headline never changes").toBe(1);
+  await expect(page.getByRole("heading", { level: 2, name: /It sold 20\./ })).toBeVisible();
 });
 
 test("a visitor can take the patch away", async ({ page }) => {

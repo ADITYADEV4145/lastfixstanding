@@ -9,9 +9,11 @@ import { type Lane, lanesOf } from "@/lib/lanes";
 import { brokenBy, headlineCase } from "@/lib/outcomes";
 import { isRehearsal, writerOf } from "@/lib/provenance";
 import { patchHref, recordHref } from "@/lib/tabs";
-import { NAME, SOURCE, TAGLINE } from "@/lib/brand";
+import { SOURCE } from "@/lib/brand";
 import { caseName, describeScenario, modeWords, scenarioFacts, spell } from "@/lib/words";
 import { BreakItSection } from "./break-it";
+import { Figure, type Pose } from "./hero/art";
+import { Hero } from "./hero/hero";
 import { DecisionBlock } from "./record/comparison";
 import { LaneResult } from "./record/lane-result";
 import { SpeedChart } from "./record/speed-chart";
@@ -249,81 +251,144 @@ export function Story({ report, children }: { report: DemoReport; children?: Rea
   );
 }
 
-const steps: [string, string][] = [
-  ["Read the bug", "It reads one GitHub issue and plans rival fixes. Nothing runs until the owner approves the exact plan."],
-  ["Fork the shop", "It saves one computer with the broken shop on it, then forks that computer once for each fix."],
-  ["Write the fixes", "A coding agent writes each fix in its own fork. It never gets the evaluator or its tests."],
-  ["Try to break them", "A separate evaluator sends every fix the same rush, then tries cases the plan left out."],
+/** The rehearsal behind the picture, as the evaluator scored it: planned, surprise and held-out tests. */
+const rehearsal: [fix: string, pose: Pose, planned: string, surprise: string, heldOut: string | null, end: string][] = [
+  ["Take stock, then pay", "dead", "7 of 7", "2 of 4", null, "Broke on a crash"],
+  ["One till", "dead", "6 of 7", "3 of 4", null, "Broke with two servers"],
+  ["Hold, then confirm", "win", "7 of 7", "4 of 4", "5 of 5", "Recommended"],
 ];
 
-function Welcome() {
+function Rehearsal() {
   return (
-    <div className="page pt-10 pb-16 lg:pt-16">
-      <h1 className="hero figure">{TAGLINE}</h1>
-      <p className="mt-6 max-w-[60ch] text-lead">
-        {NAME} takes one bug, forks one saved computer for every possible fix, and has a coding
-        agent write each fix in its own fork. Then a separate evaluator runs the same tests on all
-        of them.
+    <section aria-labelledby="rehearsal" className="page">
+      <h2 id="rehearsal" className="figure text-head-l">
+        A green test is not the end
+      </h2>
+      <p className="mt-3 max-w-[60ch] text-dim">
+        The first fix passed every planned test. Then the judge tried something nobody had planned.
       </p>
-      <p className="mt-8 flex flex-wrap gap-3">
-        <a href="#break" className="button button-main">
-          Try to break a fix
-        </a>
-        <a href={SOURCE} className="button">
-          Read the source code
-        </a>
-      </p>
-      <ol className="mt-14 grid grid-cols-1 gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
-        {steps.map(([name, text], i) => (
-          <li key={name} className="border-t border-edge pt-4">
-            <p className="figure text-head-s">
-              <span className="mr-3 text-dim">{i + 1}</span>
-              {name}
+      <ul className="mt-6 border-b border-rule">
+        {rehearsal.map(([fix, pose, planned, surprise, heldOut, end]) => (
+          <li
+            key={fix}
+            className="grid grid-cols-[4rem_minmax(0,1fr)] items-center gap-x-5 gap-y-2 border-t border-rule py-3 lg:grid-cols-[4rem_minmax(0,1fr)_auto_12rem]"
+          >
+            <Figure pose={pose} className="size-16" />
+            <h3 className="figure text-head-m">{fix}</h3>
+            <dl className="col-start-2 flex flex-wrap gap-x-8 gap-y-1 lg:col-start-auto">
+              {[["Planned tests", planned], ["Surprise tests", surprise], ["Hidden tests", heldOut ?? "Not reached"]].map(
+                ([name, value]) => (
+                  <div key={name} className="min-w-[6.5rem]">
+                    <dt className="text-note text-dim">{name}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ),
+              )}
+            </dl>
+            <p className="col-start-2 lg:col-start-auto">
+              <span
+                className={`inline-block rounded-sm px-2.5 py-1 font-semibold ${pose === "win" ? "bg-sun-soft text-paper" : "bg-fail-deep text-fail"}`}
+              >
+                {end}
+              </span>
             </p>
-            <p className="mt-2 max-w-[44ch] text-dim">{text}</p>
           </li>
         ))}
-      </ol>
-    </div>
+      </ul>
+      <p className="mt-3 text-note text-dim">
+        Rehearsal on one computer, December 30, 2026, with fixes prepared in advance. No agent wrote these.
+      </p>
+    </section>
   );
 }
 
+const run = [
+  "Reads the bug report",
+  "Writes a plan",
+  "Copies the saved shop to Sprites",
+  "Writes a different fix in each",
+  "Searches for a way to break them",
+  "Hands you the last one standing",
+];
+
+const YourCall = () => (
+  <section aria-labelledby="call" className="page grid grid-cols-1 items-center gap-x-20 gap-y-8 lg:grid-cols-[minmax(0,1fr)_30rem]">
+    <div>
+      <h2 id="call" className="figure text-head-xl">
+        It does the work. You make the call.
+      </h2>
+      <p className="mt-5 max-w-[52ch] text-dim">
+        Nothing starts until the owner approves the exact plan and its spending limit. At the end there is a winning
+        patch and the evidence for it. It never merges anything.
+      </p>
+    </div>
+    <ol aria-label="What happens in a run" className="card space-y-3 px-6 py-5">
+      {run.map((name, i) => (
+        <li key={name} className="flex items-center gap-3">
+          <span
+            aria-hidden="true"
+            className={`grid size-6 shrink-0 place-items-center rounded-full text-note font-bold ${i === 1 ? "bg-sun" : "bg-raise"}`}
+          >
+            {i + 1}
+          </span>
+          {name}
+          {i === 1 && <span className="ml-auto text-note text-dim">Waits for your OK</span>}
+        </li>
+      ))}
+    </ol>
+  </section>
+);
+
 export function Home() {
   const { data, error, loading, reload } = useLoad("demo", api.demo);
-  if (data)
-    return (
-      <>
-        <RunBar view={data.experiment} recordedAt={data.recorded_at} />
-        <Story report={data}>
-          <div>
-            <BreakItSection />
-            <TitleTeaser />
-          </div>
-        </Story>
-      </>
-    );
-  if (loading)
-    return (
-      <div className="page min-h-screen">
-        <Loading what="the recorded run" />
-      </div>
-    );
   return (
     <>
-      <Welcome />
-      <div className="page pb-20">
-        {error?.status === 404 && (
-          <Nothing title="No run has been published yet">
-            <p>
-              When the owner publishes a finished experiment, it opens here with all of its evidence.
-            </p>
-          </Nothing>
+      <Hero>
+        {data && (
+          <a href="#run" className="button button-main">
+            Watch the recorded run
+          </a>
         )}
-        {error && error.status !== 404 && <Problem error={error} retry={reload} />}
-      </div>
-      <div className="pb-24">
-        <BreakItSection />
-      </div>
+        <a href="#break" className={`button ${data ? "" : "button-main"}`}>
+          Try to break a fix
+        </a>
+        {!data && (
+          <a href={SOURCE} className="button">
+            Read the source code
+          </a>
+        )}
+      </Hero>
+      {data && (
+        <div id="run" className="mt-20 scroll-mt-4">
+          <RunBar view={data.experiment} recordedAt={data.recorded_at} />
+          <Story report={data}>
+            <div>
+              <BreakItSection />
+              <TitleTeaser />
+            </div>
+          </Story>
+        </div>
+      )}
+      {loading && (
+        <div className="page min-h-screen">
+          <Loading what="the recorded run" />
+        </div>
+      )}
+      {!data && !loading && (
+        <div className="space-y-24 pt-24 pb-24">
+          <Rehearsal />
+          <BreakItSection />
+          <YourCall />
+          <div className="page">
+            {error?.status === 404 && (
+              <Nothing title="No run has been published yet">
+                <p>When the owner publishes a finished experiment, it opens here with all of its evidence.</p>
+              </Nothing>
+            )}
+            {error && error.status !== 404 && <Problem error={error} retry={reload} />}
+          </div>
+        </div>
+      )}
     </>
   );
 }

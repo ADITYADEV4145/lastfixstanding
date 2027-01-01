@@ -214,7 +214,7 @@ export function Multiverse({
               type="button"
               aria-pressed={layout === name}
               onClick={() => setLayout(name)}
-              className="button not-first:border-l-0 aria-pressed:bg-paper aria-pressed:font-bold aria-pressed:text-ink"
+              className="button rounded-none first:rounded-l-[0.7rem] last:rounded-r-[0.7rem] not-first:border-l-0 aria-pressed:bg-paper aria-pressed:font-bold aria-pressed:text-ink"
             >
               {name === "map" ? "Map" : "List"}
             </button>

@@ -61,19 +61,19 @@ function Result({ report }: { report: DemoReport }) {
   if (!oversale)
     return (
       <div className="grid grid-cols-1 items-end gap-x-10 gap-y-4 lg:grid-cols-[minmax(0,1fr)_23rem]">
-        <h1 className="figure text-[clamp(2.75rem,7vw,5rem)] leading-[0.98]">
+        <h2 className="figure text-[clamp(2.5rem,6vw,4.25rem)] leading-[1]">
           {view.spec.issue?.title ?? view.spec.goal}
-        </h1>
+        </h2>
         {about}
       </div>
     );
   return (
     <>
       <div className="grid grid-cols-1 items-end gap-x-10 gap-y-4 lg:grid-cols-[minmax(0,1fr)_23rem]">
-        <h1 className="hero figure">
+        <h2 className="hero figure">
           The shop had {plural(oversale.initial, "item")}.{" "}
           <span className="block text-fail">It sold {oversale.sold}.</span>
-        </h1>
+        </h2>
         {about}
       </div>
       <div className="mt-6 low:mt-4">
@@ -118,8 +118,8 @@ export function RunStage({ report }: { report: DemoReport }) {
   const stage = useRef<HTMLElement>(null);
   const toggle = () => {
     if (player.playing) return player.pause();
-    // On a phone the picture sits above the button, so bring its top into view first.
-    if (player.index === null && window.innerWidth < 1024)
+    // The picture sits above the button, so bring its top into view first.
+    if (player.index === null)
       stage.current?.scrollIntoView({ block: "start" });
     player.play();
   };
@@ -139,7 +139,7 @@ export function RunStage({ report }: { report: DemoReport }) {
       <div className="lg:min-h-[19.5rem] low:min-h-[15rem]">
         {scene && frame ? (
           <>
-            <h1 className="sr-only">Replay of the recorded run</h1>
+            <h2 className="sr-only">Replay of the recorded run</h2>
             <div
               key={frame.scene.id}
               data-scene={frame.scene.kind}

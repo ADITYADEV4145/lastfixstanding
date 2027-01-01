@@ -24,8 +24,12 @@ for (const [name, width, height, sample, expected] of [
     await page.setViewportSize({ width, height });
     await page.goto(`${base}/?sample=${sample}`);
     if (name === "desktop" && sample === "win") {
+      await page.getByRole("link", { name: "Watch the recorded run" }).click();
+      await page.waitForTimeout(600);
+      const top = await page.getByRole("heading", { name: /The shop had 1 item/ }).boundingBox();
       const last = await page.locator("[data-board]").last().boundingBox();
-      expect((last?.y ?? 0) + (last?.height ?? 900), "the whole result fits above the fold").toBeLessThan(900);
+      expect(top?.y ?? -1, "the result is not behind the strip").toBeGreaterThanOrEqual(0);
+      expect((last?.y ?? 0) + (last?.height ?? 900), "the whole result fits in one window").toBeLessThan(900);
     }
     await press(page, "Play the run");
     await press(page, "Pause");

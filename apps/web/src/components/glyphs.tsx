@@ -1,6 +1,7 @@
 import type { Verdict } from "@/api/types";
 import type { LaneTone } from "@/lib/lanes";
 import { verdictWords } from "@/lib/words";
+import { Figure } from "./hero/art";
 
 const verdictTone: Record<Verdict, string> = {
   pass: "text-pass",
@@ -99,14 +100,9 @@ export function LaneTag({ tag, tone, size = "md" }: { tag: string; tone: LaneTon
   );
 }
 
-/** One saved box, two branches: one carries on, one stops. */
-export function Mark({ size = 32 }: { size?: number }) {
-  return (
-    <svg viewBox="0 0 32 32" width={size} height={size} aria-hidden="true" fill="none">
-      <path d="M8 16C16 16 11 6 19 6h13" stroke="var(--color-paper)" strokeWidth="4" />
-      <path d="M8 16c8 0 3 8 12 8" stroke="var(--color-paper)" strokeWidth="4" />
-      <path d="M20 20h8v8h-8z" fill="var(--color-fail)" />
-      <path d="M2 12h10v8H2z" fill="var(--color-paper)" />
-    </svg>
-  );
-}
+/** The computer that is still standing. */
+export const Mark = ({ size = 40 }: { size?: number }) => (
+  <span className="block shrink-0" style={{ width: size, height: size }}>
+    <Figure pose="calm" className="size-full" />
+  </span>
+);

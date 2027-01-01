@@ -25,7 +25,7 @@ It follows the replay on the public page. The replay takes about 60 to 72 second
 | 1:18 | Held out | "Last come cases that were written before the fixes and kept back." |
 | 1:25 | Decision | "It recommends `[winner]`. It would also say no winner, or a tie." |
 | 1:33 | **Read the whole patch**, then the tab **Log** with the Sprite names | "This is the patch as the agent wrote it, and every Sprite by name. Nothing was merged. That stays my decision." |
-| 1:45 | Back to the first screen | "The whole run took `[minutes]` minutes. You can open this page and check every number. Last Fix Standing. Don't predict the future. Run it." |
+| 1:45 | Back to the first screen | "The whole run took `[minutes]` minutes. You can open this page and check every number. Last Fix Standing. Three fixes went in. One is left standing." |
 | 1:55 | Address on screen | |
 
 If no fix broke in the search, say at 1:05: "The extra tests found nothing new this time, and it says so." If nobody won, say at 1:25: "No fix passed everything, so it recommends none."

@@ -1,61 +1,62 @@
 <!doctype html>
 <meta charset="utf-8" />
 <style>
-  @import "../node_modules/@fontsource/barlow-condensed/latin-600.css";
-  @import "../node_modules/@fontsource/b612/latin-400.css";
+  @import "../node_modules/@fontsource-variable/newsreader/opsz.css";
+  @import "../node_modules/@fontsource-variable/newsreader/opsz-italic.css";
+  @import "../node_modules/@fontsource-variable/instrument-sans/wght.css";
   body {
     margin: 0;
     width: 1200px;
     height: 630px;
     overflow: hidden;
     position: relative;
-    background: #0f141c;
-    color: #ece8dd;
-    font-family: "B612";
+    background: linear-gradient(#b4dbff, #e9f3ff 55%, #fbfaff);
+    color: #16224a;
+    font-family: "Instrument Sans Variable";
+    text-align: center;
+  }
+  h1,
+  em {
+    display: block;
+    position: relative;
+    margin: 0;
+    font: 500 100px/1 "Newsreader Variable";
+    letter-spacing: -0.03em;
   }
   h1 {
-    position: absolute;
-    left: 72px;
-    top: 56px;
-    margin: 0;
-    width: 960px;
-    text-wrap: balance;
-    font: 600 148px/0.94 "Barlow Condensed";
-    letter-spacing: -0.01em;
+    padding-top: 44px;
   }
-  p {
+  em {
+    font-style: italic;
+    color: #2450d6;
+  }
+  img {
     position: absolute;
-    left: 72px;
-    bottom: 52px;
-    margin: 0;
-    font-size: 27px;
-    line-height: 1.5;
-    color: #a9b3c1;
+  }
+  .land {
+    left: 0;
+    bottom: 0;
+    width: 1200px;
+    mask: linear-gradient(transparent, #000 45%);
   }
   b {
-    font: 600 44px/1 "Barlow Condensed";
-    color: #ece8dd;
     position: absolute;
-    right: 72px;
-    bottom: 60px;
+    left: 48px;
+    bottom: 34px;
+    font-size: 30px;
   }
-  svg {
+  small {
     position: absolute;
-    left: 0;
-    top: 0;
+    right: 48px;
+    bottom: 36px;
+    font-size: 24px;
   }
 </style>
-<svg width="1200" height="630" fill="none">
-  <g stroke-width="7">
-    <path d="M160 415c70 0 50-54 120-54h920" stroke="#58a6e0" />
-    <path d="M160 415h560" stroke="#d077b8" stroke-dasharray="7 11" />
-    <path d="M160 415c70 0 50 54 120 54h180" stroke="#845cd4" stroke-dasharray="24 10" />
-  </g>
-  <path d="M728 397h36v36h-36zM468 451h36v36h-36z" fill="#f5735f" />
-  <path d="m737 406 18 18m0-18-18 18M477 460l18 18m0-18-18 18" stroke="#0f141c" stroke-width="5" />
-  <rect x="75" y="373" width="84" height="84" stroke="#ece8dd" stroke-width="6" />
-  <rect x="93" y="391" width="48" height="48" fill="#ece8dd" />
-</svg>
+<img class="land" src="../public/art/land.webp" />
 <h1></h1>
-<p>One bug. One saved computer, forked for every fix.<br />The same tests for all of them.</p>
+<em></em>
+<img src="../public/art/dead-full.webp" style="left: 225px; top: 300px; height: 230px" />
+<img src="../public/art/win-full.webp" style="left: 462px; top: 258px; height: 282px" />
+<img src="../public/art/dead-full.webp" style="left: 790px; top: 300px; height: 230px" />
 <b></b>
+<small>A personal agent for bugs, on Fly.io Sprites</small>
