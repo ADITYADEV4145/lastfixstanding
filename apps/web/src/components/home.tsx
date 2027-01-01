@@ -12,6 +12,7 @@ import { patchHref, recordHref } from "@/lib/tabs";
 import { SOURCE } from "@/lib/brand";
 import { caseName, describeScenario, modeWords, scenarioFacts, spell } from "@/lib/words";
 import { BreakItSection } from "./break-it";
+import { Film } from "./film";
 import { Figure, type Pose } from "./hero/art";
 import { Hero } from "./hero/hero";
 import { DecisionBlock } from "./record/comparison";
@@ -358,6 +359,9 @@ export function Home() {
           </a>
         )}
       </Hero>
+      <div className="pt-20">
+        <Film />
+      </div>
       {data && (
         <div id="run" className="mt-20 scroll-mt-4">
           <RunBar view={data.experiment} recordedAt={data.recorded_at} />
